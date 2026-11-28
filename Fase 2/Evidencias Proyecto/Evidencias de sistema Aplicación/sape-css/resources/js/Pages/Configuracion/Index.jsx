@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import HubIAConfiguracion from '@/Components/Configuracion/HubIAConfiguracion';
+import GestorTemporadasEscolares from '@/Components/Director/GestorTemporadasEscolares';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
@@ -98,14 +99,19 @@ export default function ConfiguracionIndex({
     historialImportaciones = [],
     bitacoraCorreos = [],
     miCargaDocente = { jefaturas: [], asignaturas: [] },
+    temporadaActual = null,
+    aniosDisponibles = [],
 }) {
-    const { auth } = usePage().props;
+    const { auth, flash, errors: pageErrors } = usePage().props;
     const [seccionActiva, setSeccionActiva] = useState(() => {
         if (typeof window !== 'undefined') {
             const params = new URLSearchParams(window.location.search);
             const seccionParam = params.get('seccion');
             if (seccionParam === 'ia_correo' || seccionParam === 'ia_whatsapp' || seccionParam === 'ia') {
                 return 'ia_correo';
+            }
+            if (seccionParam === 'temporadas' && rolInfo.esAdministrador) {
+                return 'temporadas';
             }
             if (seccionParam === 'rol_especifico' || seccionParam === 'diseno') {
                 return seccionParam;
@@ -167,6 +173,31 @@ export default function ConfiguracionIndex({
     const [consultandoCuota, setConsultandoCuota] = useState(false);
     const [reiniciandoMetricas, setReiniciandoMetricas] = useState(false);
     const [guardandoIA, setGuardandoIA] = useState(false);
+
+    useEffect(() => {
+        if (flash?.success) {
+            setErrorGuardado('');
+            setMensajeGuardado(flash.success);
+            const timer = setTimeout(() => setMensajeGuardado(''), 6000);
+            return () => clearTimeout(timer);
+        }
+        return undefined;
+    }, [flash]);
+
+    useEffect(() => {
+        const err =
+            pageErrors?.anio ||
+            pageErrors?.anio_origen ||
+            pageErrors?.anio_destino ||
+            pageErrors?.estado;
+        if (err) {
+            setMensajeGuardado('');
+            setErrorGuardado(err);
+            const timer = setTimeout(() => setErrorGuardado(''), 8000);
+            return () => clearTimeout(timer);
+        }
+        return undefined;
+    }, [pageErrors]);
 
     useEffect(() => {
         if (configuracionIA) {
@@ -413,6 +444,25 @@ export default function ConfiguracionIndex({
                 </svg>
             ),
         },
+        ...(rolInfo.esAdministrador
+            ? [
+                  {
+                      id: 'temporadas',
+                      titulo: 'Temporadas Escolares',
+                      subtitulo: 'Cambio de año e historial',
+                      icono: (
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth="2"
+                                  d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+                              />
+                          </svg>
+                      ),
+                  },
+              ]
+            : []),
         {
             id: 'rol_especifico',
             titulo: rolInfo.esAdministrador
@@ -574,7 +624,7 @@ export default function ConfiguracionIndex({
                                 animate={{ opacity: 1, y: 0 }}
                                 exit={{ opacity: 0, y: -12 }}
                                 transition={{ duration: 0.18 }}
-                                className="max-w-4xl space-y-6"
+                                className="w-full max-w-4xl mx-auto space-y-6"
                             >
                                 <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                     <div>
@@ -760,7 +810,7 @@ export default function ConfiguracionIndex({
                                 animate={{ opacity: 1, y: 0 }}
                                 exit={{ opacity: 0, y: -12 }}
                                 transition={{ duration: 0.18 }}
-                                className="max-w-4xl space-y-6"
+                                className="w-full max-w-4xl mx-auto space-y-6"
                             >
                                 {/* Cabecera y Sub-pestañas: Modelos (Principal) | Respuestas y Visuales | WhatsApp */}
                                 <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
@@ -1882,6 +1932,23 @@ export default function ConfiguracionIndex({
                             </motion.div>
                         )}
 
+                        {/* APARTADO: TEMPORADAS ESCOLARES (EXCLUSIVO DIRECCIÓN) */}
+                        {seccionActiva === 'temporadas' && rolInfo.esAdministrador && (
+                            <motion.div
+                                key="temporadas"
+                                initial={{ opacity: 0, y: 12 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -12 }}
+                                transition={{ duration: 0.18 }}
+                                className="w-full max-w-5xl mx-auto"
+                            >
+                                <GestorTemporadasEscolares
+                                    aniosDisponibles={aniosDisponibles}
+                                    temporadaActual={temporadaActual}
+                                />
+                            </motion.div>
+                        )}
+
                         {/* APARTADO 3: SECCIÓN DEPENDIENTE DEL ROL */}
                         {seccionActiva === 'rol_especifico' && (
                             <motion.div
@@ -1890,7 +1957,7 @@ export default function ConfiguracionIndex({
                                 animate={{ opacity: 1, y: 0 }}
                                 exit={{ opacity: 0, y: -12 }}
                                 transition={{ duration: 0.18 }}
-                                className="max-w-5xl space-y-6"
+                                className="w-full max-w-5xl mx-auto space-y-6"
                             >
                                 {rolInfo.esAdministrador ? (
                                     <>

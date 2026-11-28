@@ -24,6 +24,8 @@ import MapaTermicoRendimiento from '@/Components/MapaTermicoRendimiento';
 import ModalInformeIA from '@/Components/ModalInformeIA';
 import ModalCorreoGmail from '@/Components/ModalCorreoGmail';
 import IconoGmail from '@/Components/IconoGmail';
+import SelectorAnioEscolar from '@/Components/SelectorAnioEscolar';
+import HistorialAnualEstudiante from '@/Components/HistorialAnualEstudiante';
 
 const PALETAS_GRAFICO_ASIGNATURAS = [
     {
@@ -77,7 +79,7 @@ const PALETAS_GRAFICO_ASIGNATURAS = [
     },
 ];
 
-export default function PanelJefe({ auth, curso }) {
+export default function PanelJefe({ auth, curso, temporadaActual = null, aniosDisponibles = [] }) {
     const [vistaActiva, setVistaActiva] = useState('resumen');
     const [estudianteActivo, setEstudianteActivo] = useState(null);
     const [busqueda, setBusqueda] = useState('');
@@ -866,13 +868,21 @@ export default function PanelJefe({ auth, curso }) {
             <div className="w-full flex flex-col md:flex-row min-h-[calc(100vh-4rem)]">
                 <aside className="w-full md:w-60 bg-white border-b md:border-b-0 md:border-r border-slate-200/80 shadow-sm flex-shrink-0 relative z-10">
                     <div className="p-3 md:p-4 flex md:block items-center gap-2.5 overflow-x-auto md:overflow-visible">
-                        <div className="hidden md:block mb-4 pb-3 px-2 border-b border-slate-100">
-                            <h2 className="text-base font-extrabold text-sape-burdeo leading-tight">
-                                {curso.nivel}° Medio {curso.letra}
-                            </h2>
-                            <p className="text-[11px] font-semibold text-slate-500 mt-0.5">
-                                Jefatura Asignada
-                            </p>
+                        <div className="hidden md:block mb-4 pb-3 px-2 border-b border-slate-100 space-y-2.5">
+                            <div>
+                                <h2 className="text-base font-extrabold text-sape-burdeo leading-tight">
+                                    {curso.nivel}° Medio {curso.letra}
+                                </h2>
+                                <p className="text-[11px] font-semibold text-slate-500 mt-0.5 tabular-nums">
+                                    Jefatura Asignada · Año {curso.anioEscolar}
+                                </p>
+                            </div>
+                            <SelectorAnioEscolar
+                                temporadaActual={temporadaActual}
+                                aniosDisponibles={aniosDisponibles}
+                                rutaDestino={route('profesor.jefe')}
+                                compacto
+                            />
                         </div>
 
                         <nav aria-label="Vistas de Jefatura" className="flex md:flex-col gap-1 md:space-y-1 md:mb-5 shrink-0">
@@ -1531,6 +1541,12 @@ export default function PanelJefe({ auth, curso }) {
                                         </table>
                                     </div>
                                 </div>
+
+                                <HistorialAnualEstudiante
+                                    historialAnios={estudianteActivo.historial_anios || []}
+                                    promedioActual={calcularPromedio(estudianteActivo.calificaciones)}
+                                    anioActual={curso.anioEscolar}
+                                />
                             </motion.div>
                         )}
 

@@ -7,6 +7,7 @@ use App\Models\Curso;
 use App\Services\ConexionIA;
 use App\Services\ConfiguracionIAService;
 use App\Services\ProveedorIAAdapter;
+use App\Services\TemporadaEscolarService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,8 +17,11 @@ use Inertia\Response;
 
 class ConfiguracionController extends Controller
 {
-    public function index(Request $request, ConfiguracionIAService $iaService): Response
-    {
+    public function index(
+        Request $request,
+        ConfiguracionIAService $iaService,
+        TemporadaEscolarService $temporadas
+    ): Response {
         $user = $request->user();
         $esAdministrador = $user && method_exists($user, 'hasRole') && $user->hasRole('Administrador');
         $esProfesorJefe = $user && method_exists($user, 'hasRole') && $user->hasRole('Profesor Jefe');
@@ -106,6 +110,7 @@ class ConfiguracionController extends Controller
                     ->all();
             } else {
                 $jefaturas = Curso::where('profesor_jefe_id', $user->id)
+                    ->orderByDesc('anioEscolar')
                     ->orderBy('nivel')
                     ->orderBy('letra')
                     ->get()
@@ -128,6 +133,7 @@ class ConfiguracionController extends Controller
                         'cursos.letra',
                         'cursos.anioEscolar'
                     )
+                    ->orderByDesc('cursos.anioEscolar')
                     ->orderBy('cursos.nivel')
                     ->orderBy('cursos.letra')
                     ->get()
@@ -185,6 +191,8 @@ class ConfiguracionController extends Controller
             // Ignorar si las tablas aún no están migradas en entorno local
         }
 
+        $temporadaInfo = $esAdministrador ? $temporadas->resolverTemporada() : null;
+
         return Inertia::render('Configuracion/Index', [
             'iaConfigurada' => $iaConfigurada,
             'iaSistemaConfigurada' => $iaSistemaConfigurada,
@@ -207,6 +215,15 @@ class ConfiguracionController extends Controller
             'historialImportaciones' => $historialImportaciones,
             'bitacoraCorreos' => $bitacoraCorreos,
             'miCargaDocente' => $miCargaDocente,
+            'temporadaActual' => $temporadaInfo ? [
+                'anio' => (int) $temporadaInfo['anio'],
+                'anio_activo' => (int) $temporadaInfo['anio_activo'],
+                'estado' => (string) $temporadaInfo['estado'],
+                'es_actual' => (bool) $temporadaInfo['es_actual'],
+                'es_cerrado' => (bool) $temporadaInfo['es_cerrado'],
+                'es_historico' => (bool) $temporadaInfo['es_historico'],
+            ] : null,
+            'aniosDisponibles' => $temporadaInfo ? $temporadaInfo['anios_disponibles'] : [],
         ]);
     }
 

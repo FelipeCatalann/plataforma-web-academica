@@ -171,7 +171,8 @@ class ChatbotController extends Controller
             );
 
             $indiceCurso = $herramientasService->prepararIndiceCurso($curso, $mapa);
-            $contextoAcademico = $herramientasService->construirResumenCursoBase($curso, $indiceCurso, $alcance, false);
+            $aniosDisponibles = $herramientasService->aniosAutorizadosUsuario($user);
+            $contextoAcademico = $herramientasService->construirResumenCursoBase($curso, $indiceCurso, $alcance, false, $aniosDisponibles);
             $mensajeSeguro = $this->anonimizarRutsEnTexto($mensajeSeguro, $curso->estudiantes);
 
             // 3. Resolver modelo, API Key y preferencias del usuario (o fallback a Groq del sistema)
@@ -189,8 +190,8 @@ class ChatbotController extends Controller
             );
 
             $reglaFormato = $credenciales['formato_visual'] === 'texto_plano'
-                ? 'Responde en texto plano, con saltos de línea y listas con guiones. Evita negritas, tablas, barras verticales y etiquetas HTML como <br>.'
-                : 'Responde en Markdown con subtítulos breves (###), negritas y listas con viñetas. Prohibido usar tablas Markdown con barras verticales (|) o etiquetas HTML como <br>; para planes o comparativas con varios campos (ej. Fase, Objetivo, Acciones, Responsable, Plazo), usa un subtítulo por fase o caso y viñetas etiquetadas (- **Campo:** detalle).';
+                ? 'Responde en texto plano claro y fluido, con saltos de línea y listas con guiones simples. Evita negritas, casillas de verificación (- [ ], ✅), tablas, barras verticales y etiquetas HTML como <br>.'
+                : 'Responde en Markdown limpio y fluido con subtítulos breves (###), negritas y viñetas simples (-). Prohibido usar tablas Markdown con barras verticales (|), etiquetas HTML como <br>, casillas de verificación (- [ ], ✅) o símbolos decorativos; para planes o comparativas con varios campos, usa un subtítulo breve y viñetas claras (- **Campo:** detalle).';
 
             $reglaIdentidad = 'Al mencionar a un estudiante o su RUT, copia únicamente tokens exactos entregados por el contexto, el historial o las herramientas con sus corchetes ([ALUMNO_X] o [RUT_X]). Nunca inventes ni adivines un token [ALUMNO_X], nunca incluyas en listas de riesgo a estudiantes sin asignaturas ni promedio general bajo 4.0, ni inventes datos inexistentes (como asistencia por asignatura). Si aparece [ALUMNO_SIN_ESPECIFICAR], indica brevemente que hay más de un estudiante con ese nombre y pide precisar el apellido.';
 
@@ -207,16 +208,22 @@ class ChatbotController extends Controller
                 ? ' Las notas y los promedios corresponden a las asignaturas impartidas por este docente.'
                 : '';
 
-            $construirPromptSistema = static function (string $bloqueContexto, bool $conTools) use ($rol, $limiteAsignaturas, $reglaIdentidad, $credenciales, $reglaFormato, $extraInstrucciones): string {
+            $anioCursoActual = (int) $curso->anioEscolar;
+            $construirPromptSistema = static function (string $bloqueContexto, bool $conTools) use ($rol, $limiteAsignaturas, $reglaIdentidad, $credenciales, $reglaFormato, $extraInstrucciones, $anioCursoActual): string {
                 $guiaTools = $conTools
-                    ? ' Cuando pregunten por casos en riesgo, alumnos bajo 4.0, una asignatura específica, el detalle o plan de un estudiante ([ALUMNO_X]), asistencia, evolución semestral o comparativa de cursos, llama SIEMPRE primero a la herramienta correspondiente antes de nombrar estudiantes o dar cifras; nunca inventes datos.'
+                    ? ' Cuando pregunten por casos en riesgo, alumnos bajo 4.0, una asignatura específica, el detalle o plan de un estudiante ([ALUMNO_X]), asistencia, evolución semestral, comparativa de cursos, otro año escolar o historial anual de un alumno, llama SIEMPRE primero a la herramienta correspondiente antes de nombrar estudiantes o dar cifras; nunca inventes datos.'
                     : '';
+
+                $reglaTemporal = $conTools
+                    ? "Regla de año escolar: el año escolar actual en consulta es {$anioCursoActual}. Cuando no se indique otro año, asume SIEMPRE {$anioCursoActual}. Si el usuario pregunta por otro año escolar (ej. 2025, 2027 o 'el año pasado') o por años anteriores de un estudiante, verifica obligatoriamente ese año en el sistema con `consultar_anio_escolar`, `resumen_colegio_cursos` (con parámetro `anio`) o `historial_estudiante_anios` antes de responder; si ese año no tiene datos registrados, dilo explícitamente sin inventar cifras."
+                    : "Regla de año escolar: el año escolar actual en consulta es {$anioCursoActual}. Cuando no se indique otro año, asume SIEMPRE {$anioCursoActual}. Si se consulta otro año sin datos en el contexto entregado, indica claramente que no hay registros disponibles para ese año.";
 
                 return <<<PROMPT
                 Eres un asistente pedagógico experto y empático. Ayudas a un {$rol} de Chile.{$limiteAsignaturas}
 
                 {$bloqueContexto}
 
+                {$reglaTemporal}
                 Sé directo y profesional. Usa únicamente las cifras entregadas por el contexto o las herramientas.{$guiaTools} Al proponer estrategias, considera el porcentaje de calificaciones bajo 4.0 y distínguelo de los porcentajes de estudiantes. Sugiere acciones pedagógicas concretas, pautas de evaluación o dinámicas de clase según la consulta y el Decreto 67.
                 Presenta primero lo esencial y cierra la respuesta con una idea completa dentro de la extensión elegida.
                 {$reglaIdentidad}
@@ -295,7 +302,14 @@ class ChatbotController extends Controller
 
             // Degradación automática: si el modelo o proveedor no soporta tools (HTTP 400 / tool_use_failed), reintentar sin tools con nómina compacta
             if (ProveedorIAAdapter::esErrorSoporteHerramientas($response)) {
-                $contextoFallback = $herramientasService->construirResumenCursoBase($curso, $indiceCurso, $alcance, true);
+                $contextoFallback = $herramientasService->construirResumenCursoBase($curso, $indiceCurso, $alcance, true, $aniosDisponibles);
+                if (preg_match_all('/\b(20\d{2})\b/', (string) $request->mensaje, $coincidenciasAnio)) {
+                    foreach (array_unique(array_map('intval', $coincidenciasAnio[1])) as $anioMencionado) {
+                        if ($anioMencionado !== (int) $curso->anioEscolar) {
+                            $contextoFallback .= "\n".$herramientasService->construirResumenAnioFallback($anioMencionado, $user, $curso);
+                        }
+                    }
+                }
                 $this->registrarNumerosTokensExpuestos($contextoFallback, $numerosExpuestos);
                 $mensajesFallback = $mensajesPayload;
                 $mensajesFallback[0]['content'] = $privacidad->ocultarContactos($construirPromptSistema($contextoFallback, false));

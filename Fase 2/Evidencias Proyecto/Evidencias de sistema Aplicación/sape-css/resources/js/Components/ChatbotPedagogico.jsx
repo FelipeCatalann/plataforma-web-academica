@@ -16,13 +16,11 @@ import {
     calcularMetricasCurso,
     calcularMetricasEstudianteCompleto,
     detectarIntencionVisual,
-    extraerFasesPlan,
     generarAccionesSiguientes,
 } from './Chat/AnalizadorVisualChat';
 import TextoEnriquecidoChat from './Chat/TextoEnriquecidoChat';
 import {
     WidgetVisualRespuesta,
-    TarjetasPlanAccion,
     PortadaBienvenidaChat,
 } from './Chat/WidgetsRespuestaChat';
 
@@ -107,15 +105,20 @@ const limpiarTablasMarkdownChat = (texto) => {
         return texto;
     }
 
-    const tieneTabla = texto.includes('|');
-    const tieneBr = /<br\s*\/?>/i.test(texto);
-    const tieneColapsado = texto.includes(' — ');
+    // Normalizar cualquier casilla de verificación Markdown o símbolo suelto ("- [ ] ", "- [x] ", "✅ ") a viñetas limpias
+    const sinChecks = texto
+        .replace(/^(\s*[-*•])\s*\[[ xX]\]\s+/gm, '$1 ')
+        .replace(/^(\s*)[☐☑✅✔✓]\s+/gm, '$1- ');
+
+    const tieneTabla = sinChecks.includes('|');
+    const tieneBr = /<br\s*\/?>/i.test(sinChecks);
+    const tieneColapsado = sinChecks.includes(' — ');
 
     if (!tieneTabla && !tieneBr && !tieneColapsado) {
-        return texto;
+        return sinChecks;
     }
 
-    const normalizado = texto.replace(/\|\s+\|/g, '|\n|');
+    const normalizado = sinChecks.replace(/\|\s+\|/g, '|\n|');
     const lineas = normalizado.split('\n');
     const resultado = [];
     let encabezadosTabla = [];
@@ -1126,10 +1129,6 @@ export default function ChatbotPedagogico({
                                             index > 0
                                                 ? detectarEstudiantesEnTexto(msg.content, cursoContexto?.estudiantes)
                                                 : [];
-                                        const planFases =
-                                            preferencias.formatoVisualIA !== 'texto_plano'
-                                                ? extraerFasesPlan(textoLimpio)
-                                                : null;
                                         const intencionVisual =
                                             index > 0
                                                 ? detectarIntencionVisual(textoLimpio, msg.herramientasUsadas, metricasCurso)
@@ -1178,33 +1177,6 @@ export default function ChatbotPedagogico({
 
                                                     {preferencias.formatoVisualIA === 'texto_plano' ? (
                                                         <p className="whitespace-pre-wrap leading-7 text-slate-800">{textoLimpio}</p>
-                                                    ) : planFases ? (
-                                                        <div className="space-y-3">
-                                                            {planFases.introduccion && (
-                                                                <TextoEnriquecidoChat
-                                                                    contenido={planFases.introduccion}
-                                                                    estudiantesDetectados={detectados}
-                                                                    onClickEstudiante={onVerFicha}
-                                                                />
-                                                            )}
-                                                            <TarjetasPlanAccion
-                                                                fases={planFases.fases}
-                                                                renderTexto={(txt) => (
-                                                                    <TextoEnriquecidoChat
-                                                                        contenido={txt}
-                                                                        estudiantesDetectados={detectados}
-                                                                        onClickEstudiante={onVerFicha}
-                                                                    />
-                                                                )}
-                                                            />
-                                                            {planFases.cierre && (
-                                                                <TextoEnriquecidoChat
-                                                                    contenido={planFases.cierre}
-                                                                    estudiantesDetectados={detectados}
-                                                                    onClickEstudiante={onVerFicha}
-                                                                />
-                                                            )}
-                                                        </div>
                                                     ) : (
                                                         <TextoEnriquecidoChat
                                                             contenido={textoLimpio}

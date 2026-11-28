@@ -55,6 +55,8 @@ export default function SubidaExcelDirector({
     onQuitarCursoSugerido,
     onVerCursos,
     onExitoImportacion,
+    temporadaCerrada = false,
+    anioSeleccionado = null,
 }) {
     const internalFileInputRef = useRef(null);
     const inputRef = externalFileInputRef || internalFileInputRef;
@@ -395,6 +397,15 @@ export default function SubidaExcelDirector({
 
     return (
         <div className="space-y-4">
+            {temporadaCerrada && (
+                <div
+                    role="status"
+                    className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-xs sm:text-sm font-semibold text-amber-900"
+                >
+                    La temporada <strong className="tabular-nums">{anioSeleccionado}</strong> está cerrada y no acepta nuevas cargas. Puedes subir una planilla de otra temporada abierta (como el siguiente año) o reabrir {anioSeleccionado} en <strong>Configuración → Temporadas Escolares</strong>.
+                </div>
+            )}
+
             {cursoSugerido && (
                 <div className="bg-sape-burdeo/5 border border-sape-burdeo/20 rounded-2xl px-4 py-3 flex items-center justify-between gap-4">
                     <div className="text-xs sm:text-sm text-slate-800">
@@ -779,7 +790,15 @@ export default function SubidaExcelDirector({
                                     </div>
 
                                     {resumenRevision && (
-                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-emerald-200">
+                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-emerald-200">
+                                            <div>
+                                                <span className="block text-[11px] font-bold text-emerald-800">
+                                                    Año escolar
+                                                </span>
+                                                <span className="text-sm font-extrabold text-emerald-900 tabular-nums">
+                                                    {resumenRevision.anio_escolar ?? 'Detectado'}
+                                                </span>
+                                            </div>
                                             <div>
                                                 <span className="block text-[11px] font-bold text-emerald-800">
                                                     Curso detectado
@@ -809,6 +828,17 @@ export default function SubidaExcelDirector({
                                         </div>
                                     )}
                                 </div>
+
+                                {resumenRevision?.difiere_anio_activo && resumenRevision?.anio_escolar && (
+                                    <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs font-semibold text-amber-900 flex items-start gap-2.5">
+                                        <svg className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                        <span>
+                                            Esta planilla se guardará en la temporada abierta <strong className="tabular-nums">{resumenRevision.anio_escolar}</strong> sin modificar el año activo <span className="tabular-nums">{resumenRevision.anio_activo}</span>.
+                                        </span>
+                                    </div>
+                                )}
 
                                 {resumenRevision?.ya_procesada && (
                                     <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs font-semibold text-amber-900 flex items-start gap-2.5">

@@ -16,8 +16,10 @@ import ChatbotPedagogico from '@/Components/ChatbotPedagogico';
 import ModalInformeIA from '@/Components/ModalInformeIA';
 import ModalCorreoGmail from '@/Components/ModalCorreoGmail';
 import IconoGmail from '@/Components/IconoGmail';
+import SelectorAnioEscolar from '@/Components/SelectorAnioEscolar';
+import HistorialAnualEstudiante from '@/Components/HistorialAnualEstudiante';
 
-export default function PanelAsignatura({ auth, cursos }) {
+export default function PanelAsignatura({ auth, cursos, temporadaActual = null, aniosDisponibles = [] }) {
     const [vistaActiva, setVistaActiva] = useState('grafico');
     const [estudianteActivo, setEstudianteActivo] = useState(null);
     const [busqueda, setBusqueda] = useState('');
@@ -113,11 +115,21 @@ export default function PanelAsignatura({ auth, cursos }) {
             <AuthenticatedLayout user={auth.user}>
                 <Head title="Mis Asignaturas" />
                 <div className="min-h-[80vh] flex items-center justify-center p-4">
-                    <div className="p-8 bg-white rounded-2xl shadow-sm text-center border border-slate-200/80 max-w-md">
-                        <h2 className="text-xl font-extrabold text-slate-900">No tienes asignaturas activas asignadas.</h2>
-                        <p className="text-sm text-slate-600 mt-2">
-                            Verifica que los cursos donde impartes clases tengan su nómina Excel cargada en el sistema.
-                        </p>
+                    <div className="p-8 bg-white rounded-2xl shadow-sm text-center border border-slate-200 max-w-md w-full space-y-4">
+                        <SelectorAnioEscolar
+                            temporadaActual={temporadaActual}
+                            aniosDisponibles={aniosDisponibles}
+                            rutaDestino={route('profesor.asignatura')}
+                            compacto
+                        />
+                        <div>
+                            <h2 className="text-xl font-extrabold text-slate-900">
+                                No tienes asignaturas activas en {temporadaActual?.anio || 'esta temporada'}.
+                            </h2>
+                            <p className="text-sm text-slate-600 mt-2">
+                                Cambia de año escolar arriba o verifica que tus cursos tengan su nómina Excel cargada.
+                            </p>
+                        </div>
                     </div>
                 </div>
             </AuthenticatedLayout>
@@ -131,6 +143,14 @@ export default function PanelAsignatura({ auth, cursos }) {
             <div className="w-full flex flex-col md:flex-row min-h-[calc(100vh-4rem)] relative">
                 <aside className="w-full md:w-72 bg-white border-b md:border-b-0 md:border-r border-slate-200/80 shadow-sm flex-shrink-0 relative z-10">
                     <div className="p-3 md:p-6 flex md:block items-center gap-3 overflow-x-auto md:overflow-visible">
+                        <div className="hidden md:block mb-5">
+                            <SelectorAnioEscolar
+                                temporadaActual={temporadaActual}
+                                aniosDisponibles={aniosDisponibles}
+                                rutaDestino={route('profesor.asignatura')}
+                                compacto
+                            />
+                        </div>
                         <h2 className="hidden md:block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mb-3 px-3">
                             Panel de Control
                         </h2>
@@ -730,6 +750,11 @@ export default function PanelAsignatura({ auth, cursos }) {
                                         </table>
                                     </div>
                                 </div>
+
+                                <HistorialAnualEstudiante
+                                    historialAnios={estudianteActivo.historial_anios || []}
+                                    anioActual={cursoActivo?.anioEscolar}
+                                />
                             </motion.div>
                         )}
                     </AnimatePresence>

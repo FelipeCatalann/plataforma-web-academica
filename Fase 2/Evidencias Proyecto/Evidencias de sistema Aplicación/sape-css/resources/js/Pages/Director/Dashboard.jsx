@@ -3,6 +3,9 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import SearchableSelect from '@/Components/SearchableSelect';
 import AsistenteAsignacionIA from '@/Components/Director/AsistenteAsignacionIA';
 import SubidaExcelDirector from '@/Components/Director/SubidaExcelDirector';
+import ComparativaInteranual from '@/Components/Director/ComparativaInteranual';
+import TraspasoProfesoresTemporada from '@/Components/Director/TraspasoProfesoresTemporada';
+import SelectorAnioEscolar from '@/Components/SelectorAnioEscolar';
 import ModalCorreoGmail from '@/Components/ModalCorreoGmail';
 import IconoGmail from '@/Components/IconoGmail';
 import { Head, useForm, usePage, router } from '@inertiajs/react';
@@ -104,7 +107,12 @@ export default function PanelDirector({
     cursos = [],
     catalogoCursos = [],
     asignaturas = [],
+    temporadaActual = null,
+    aniosDisponibles = [],
+    comparativaAnual = [],
 }) {
+    const esTemporadaCerrada = Boolean(temporadaActual?.es_cerrado);
+    const anioSeleccionado = temporadaActual?.anio ?? new Date().getFullYear();
     const [vistaActiva, setVistaActiva] = useState('estadisticas');
     const { flash, errors: pageErrors } = usePage().props;
     const [alertaGlobal, setAlertaGlobal] = useState('');
@@ -208,8 +216,16 @@ export default function PanelDirector({
     }, [flash]);
 
     useEffect(() => {
-        if (pageErrors?.curso || pageErrors?.archivo_excel) {
-            setErrorGlobal(pageErrors.curso || pageErrors.archivo_excel);
+        const err =
+            pageErrors?.curso ||
+            pageErrors?.archivo_excel ||
+            pageErrors?.anio ||
+            pageErrors?.anio_origen ||
+            pageErrors?.anio_destino ||
+            pageErrors?.estado ||
+            pageErrors?.curso_ids;
+        if (err) {
+            setErrorGlobal(err);
             const timer = setTimeout(() => setErrorGlobal(''), 12000);
             return () => clearTimeout(timer);
         }
@@ -843,6 +859,12 @@ export default function PanelDirector({
             <div className="w-full flex flex-col md:flex-row min-h-[calc(100vh-4rem)]">
                 <aside className="w-full md:w-72 bg-white border-r border-slate-200/80 shadow-sm flex-shrink-0 relative z-10">
                     <div className="p-6 space-y-6">
+                        <SelectorAnioEscolar
+                            temporadaActual={temporadaActual}
+                            aniosDisponibles={aniosDisponibles}
+                            rutaDestino={route('admin.director')}
+                            etiqueta="Temporada escolar"
+                        />
                         {['Centro de Mando', 'Administración'].map((seccionNombre) => (
                             <div key={seccionNombre} className="flex md:block items-center gap-1.5 shrink-0">
                                 <h2 className="hidden md:block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mb-3 px-3">
@@ -911,6 +933,28 @@ export default function PanelDirector({
                 </aside>
 
                 <section aria-label="Área de trabajo de Dirección" className="flex-1 p-4 sm:p-6 md:p-8 bg-slate-50/70 overflow-y-auto">
+                    {esTemporadaCerrada && (
+                        <div
+                            role="status"
+                            className="mb-6 bg-amber-50 border border-amber-200 rounded-2xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm"
+                        >
+                            <div className="text-amber-900 font-semibold">
+                                <strong className="font-extrabold">Modo histórico (Año {anioSeleccionado}):</strong>{' '}
+                                consulta en solo lectura. Los borrados de planillas y cambios de asignación están protegidos.
+                            </div>
+                            {temporadaActual?.anio_activo && temporadaActual.anio_activo !== anioSeleccionado && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        router.get(route('admin.director'), { anio: temporadaActual.anio_activo }, { preserveScroll: true })
+                                    }
+                                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-sape-burdeo text-sape-amarillo hover:bg-sape-burdeo-hover transition-colors shrink-0 self-start sm:self-auto"
+                                >
+                                    Ir al año activo ({temporadaActual.anio_activo})
+                                </button>
+                            )}
+                        </div>
+                    )}
                     <AnimatePresence mode="wait">
                         {vistaActiva === 'estadisticas' && (
                             <motion.div
@@ -1746,6 +1790,16 @@ export default function PanelDirector({
                                         </ResponsiveContainer>
                                     </div>
                                 </motion.div>
+
+                                <motion.div variants={fadeInUp}>
+                                    <ComparativaInteranual
+                                        comparativaAnual={comparativaAnual}
+                                        anioSeleccionado={anioSeleccionado}
+                                        onSeleccionarAnio={(anio) =>
+                                            router.get(route('admin.director'), { anio }, { preserveScroll: true })
+                                        }
+                                    />
+                                </motion.div>
                             </motion.div>
                         )}
 
@@ -1829,6 +1883,13 @@ export default function PanelDirector({
                                         </button>
                                     </div>
                                 </div>
+
+                                <TraspasoProfesoresTemporada
+                                    temporadaActual={temporadaActual}
+                                    aniosDisponibles={aniosDisponibles}
+                                    cursosCount={cursos.length}
+                                    onIrAImportar={() => setVistaActiva('importar')}
+                                />
 
                                 <AnimatePresence initial={false}>
                                     {mostrarCrearProfesor && (
@@ -2172,6 +2233,8 @@ export default function PanelDirector({
                                     <AsistenteAsignacionIA
                                         profesores={profesores}
                                         cursos={cursos}
+                                        anioEscolar={anioSeleccionado}
+                                        soloLectura={esTemporadaCerrada}
                                         onLoteAplicado={(mensaje) => {
                                             setAlertaGlobal(mensaje);
                                             setTimeout(() => setAlertaGlobal(''), 6500);
@@ -2928,15 +2991,21 @@ export default function PanelDirector({
                                                         </div>
                                                     </div>
 
-                                                    <div className="px-5 py-3.5 bg-slate-50/80 border-t border-slate-200/80 flex justify-end">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setCursoPorBorrar(item)}
-                                                            disabled={borrandoCursoId === item.curso_id}
-                                                            className="w-full inline-flex items-center justify-center gap-2 bg-white border border-red-300 text-red-700 hover:bg-red-600 hover:text-white hover:border-red-600 font-bold text-xs px-4 py-2 rounded-xl transition-colors disabled:opacity-50"
-                                                        >
-                                                            <span>Borrar Excel del Curso</span>
-                                                        </button>
+                                                    <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+                                                        {esTemporadaCerrada ? (
+                                                            <span className="text-xs font-bold text-slate-500">
+                                                                Temporada cerrada (protegido)
+                                                            </span>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setCursoPorBorrar(item)}
+                                                                disabled={borrandoCursoId === item.curso_id}
+                                                                className="w-full inline-flex items-center justify-center gap-2 bg-white border border-red-300 text-red-700 hover:bg-red-600 hover:text-white hover:border-red-600 font-bold text-xs px-4 py-2 rounded-xl transition-colors disabled:opacity-50"
+                                                            >
+                                                                <span>Borrar Excel del Curso</span>
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 </motion.div>
                                             ))}
@@ -3048,6 +3117,8 @@ export default function PanelDirector({
                                     cursoSugerido={cursoSugeridoImportacion}
                                     onQuitarCursoSugerido={() => setCursoSugeridoImportacion(null)}
                                     onVerCursos={() => setVistaActiva('cursos')}
+                                    temporadaCerrada={esTemporadaCerrada}
+                                    anioSeleccionado={anioSeleccionado}
                                 />
 
                                 {/* ESTADO DE SINCRONIZACIÓN ANUAL EN TIEMPO REAL */}

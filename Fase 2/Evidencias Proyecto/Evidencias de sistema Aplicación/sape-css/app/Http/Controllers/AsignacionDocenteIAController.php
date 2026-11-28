@@ -6,6 +6,7 @@ use App\Models\Curso;
 use App\Services\AgenteAsignacionIAService;
 use App\Services\AsignacionDocenteService;
 use App\Services\ExtractorExcelDocenteService;
+use App\Services\TemporadaEscolarService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -15,9 +16,14 @@ class AsignacionDocenteIAController extends Controller
 {
     private const SESSION_KEY_EXCEL = 'asignacion_ia_excel_contexto';
 
-    public function descargarPlantilla(ExtractorExcelDocenteService $extractor): Response
-    {
+    public function descargarPlantilla(
+        Request $request,
+        ExtractorExcelDocenteService $extractor,
+        TemporadaEscolarService $temporadas
+    ): Response {
+        $anio = $request->filled('anio') ? (int) $request->input('anio') : $temporadas->anioActivo();
         $cursos = Curso::with('asignaturas')
+            ->where('anioEscolar', $anio)
             ->orderBy('nivel')
             ->orderBy('letra')
             ->get();
@@ -26,7 +32,7 @@ class AsignacionDocenteIAController extends Controller
 
         return response($binario, 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition' => 'attachment; filename="Plantilla_Carga_Docente_SAPE.xlsx"',
+            'Content-Disposition' => "attachment; filename=\"Plantilla_Carga_Docente_SAPE_{$anio}.xlsx\"",
             'Cache-Control' => 'no-store',
         ]);
     }
@@ -39,6 +45,7 @@ class AsignacionDocenteIAController extends Controller
             [
                 'archivo_excel' => ['required', 'file', 'mimes:xlsx,xls', 'max:5120'],
                 'nota_contexto' => ['nullable', 'string', 'max:600'],
+                'anio_escolar' => ['nullable', 'integer', 'min:2020', 'max:2100'],
             ],
             [
                 'archivo_excel.required' => 'Selecciona un archivo Excel de profesores (.xlsx o .xls).',
@@ -47,14 +54,17 @@ class AsignacionDocenteIAController extends Controller
             ]
         );
 
+        $anioEscolar = $request->filled('anio_escolar') ? (int) $request->input('anio_escolar') : null;
         $resultado = $agente->analizarExcel(
             $request->user(),
             $request->file('archivo_excel'),
-            $request->input('nota_contexto')
+            $request->input('nota_contexto'),
+            $anioEscolar
         );
 
         $request->session()->put(self::SESSION_KEY_EXCEL, [
             'contexto' => $resultado['contexto_sesion'],
+            'anio_escolar' => $anioEscolar,
             'expira' => now()->addMinutes(15)->timestamp,
         ]);
 
@@ -72,6 +82,7 @@ class AsignacionDocenteIAController extends Controller
                 'instrucciones' => ['required', 'string', 'min:4', 'max:12000'],
                 'propuesta_actual' => ['nullable', 'array'],
                 'reanalizar_excel' => ['nullable', 'boolean'],
+                'anio_escolar' => ['nullable', 'integer', 'min:2020', 'max:2100'],
             ],
             [
                 'instrucciones.required' => 'Escribe o pega las instrucciones de asignación docente.',
@@ -90,11 +101,13 @@ class AsignacionDocenteIAController extends Controller
             $contextoExcel = $guardado['contexto'] ?? null;
         }
 
+        $anioEscolar = isset($validado['anio_escolar']) ? (int) $validado['anio_escolar'] : null;
         $propuesta = $agente->analizarTexto(
             $request->user(),
             (string) $validado['instrucciones'],
             $validado['propuesta_actual'] ?? null,
-            $contextoExcel
+            $contextoExcel,
+            $anioEscolar
         );
 
         return response()

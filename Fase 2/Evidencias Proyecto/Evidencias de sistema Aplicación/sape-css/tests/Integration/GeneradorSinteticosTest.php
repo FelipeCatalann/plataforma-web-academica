@@ -54,8 +54,8 @@ class GeneradorSinteticosTest extends TestCase
         $this->assertSame(
             ['ANO', 'COD_ENSENANZA', 'GRADO', 'CURSO', 'RUN_TOKEN', 'NOMBRES',
                 'APELLIDOS', 'FECHA_INCORPORACION', 'FECHA_RETIRO',
-                'ASISTENCIA_PCT', 'TELEFONO_APODERADO'],
-            $libro->getSheetByName('NOMINA')->rangeToArray('A1:K1')[0]
+                'ASISTENCIA_PCT', 'TELEFONO_APODERADO', 'CORREO_APODERADO'],
+            $libro->getSheetByName('NOMINA')->rangeToArray('A1:L1')[0]
         );
         $this->assertSame(
             ['ANO', 'COD_ENSENANZA', 'GRADO', 'CURSO', 'RUN_TOKEN',
@@ -64,7 +64,7 @@ class GeneradorSinteticosTest extends TestCase
             $libro->getSheetByName('CALIFICACIONES')->rangeToArray('A1:L1')[0]
         );
         // 10 alumnos x 7 subsectores x 2 semestres x notas parciales (D10).
-        $nomina = $this->filasDeDatos($libro, 'NOMINA', 'K');
+        $nomina = $this->filasDeDatos($libro, 'NOMINA', 'L');
         $runsNomina = array_column($nomina, 4);
         $this->assertCount(10, $nomina);
         $this->assertCount(10, array_unique(array_filter($runsNomina)), 'La nómina tiene un RUN por alumno.');
@@ -81,7 +81,7 @@ class GeneradorSinteticosTest extends TestCase
     {
         $this->generar($this->salidaA);
         $libro = IOFactory::load($this->salidaA);
-        $nomina = $this->filasDeDatos($libro, 'NOMINA', 'K');
+        $nomina = $this->filasDeDatos($libro, 'NOMINA', 'L');
         $cal = $this->filasDeDatos($libro, 'CALIFICACIONES', 'L');
 
         // Retirado con fecha.
@@ -100,21 +100,30 @@ class GeneradorSinteticosTest extends TestCase
         }
     }
 
-    /** CA-4: bloque RUN por seed con DV válido y teléfonos ficticios (D10). */
+    /** CA-4: bloque RUN por seed con DV válido, teléfonos y correos ficticios (D10). */
     public function test_datos_verificablemente_ficticios(): void
     {
         $this->generar($this->salidaA);
-        $nomina = $this->filasDeDatos(IOFactory::load($this->salidaA), 'NOMINA', 'K');
+        $nomina = $this->filasDeDatos(IOFactory::load($this->salidaA), 'NOMINA', 'L');
 
         // Bloque del seed 1601: 22000000 + 1601*100 + índice (10 alumnos).
         $baseBloque = 22000000 + 1601 * 100;
+        $correosVistos = [];
         foreach ($nomina as $i => $f) {
             [$base, $dv] = explode('-', (string) $f[4]);
             $this->assertGreaterThanOrEqual($baseBloque, (int) $base, 'RUN en bloque del seed');
             $this->assertLessThan($baseBloque + 10, (int) $base, 'RUN dentro del bloque (sin colisión entre cursos)');
             $this->assertSame(self::dv((int) $base), $dv, "DV válido para {$f[4]}");
             $this->assertSame('+569'.str_pad((string) ($i + 1), 8, '0', STR_PAD_LEFT), (string) $f[10]);
+
+            $correo = (string) $f[11];
+            $this->assertNotFalse(filter_var($correo, FILTER_VALIDATE_EMAIL), "Correo válido para {$f[4]}");
+            $this->assertStringStartsWith('apoderado.', $correo);
+            $this->assertStringEndsWith('@ejemplo.cl', $correo);
+            $correosVistos[] = $correo;
         }
+
+        $this->assertCount(10, array_unique($correosVistos), 'Cada alumno tiene un correo de apoderado sintético único');
     }
 
     /** CA-5: mismo seed genera el mismo contenido (hojas completas). */
@@ -126,8 +135,8 @@ class GeneradorSinteticosTest extends TestCase
         $a = IOFactory::load($this->salidaA);
         $b = IOFactory::load($this->salidaB);
         $this->assertSame(
-            $this->filasDeDatos($a, 'NOMINA', 'K'),
-            $this->filasDeDatos($b, 'NOMINA', 'K'),
+            $this->filasDeDatos($a, 'NOMINA', 'L'),
+            $this->filasDeDatos($b, 'NOMINA', 'L'),
             'Contenido idéntico en NOMINA con mismo seed'
         );
         $this->assertSame(

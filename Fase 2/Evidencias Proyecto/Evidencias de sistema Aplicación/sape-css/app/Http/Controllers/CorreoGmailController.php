@@ -8,6 +8,7 @@ use App\Models\Curso;
 use App\Models\Matricula;
 use App\Models\RegistroBitacora;
 use App\Models\User;
+use App\Services\TemporadaEscolarService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,13 +21,16 @@ class CorreoGmailController extends Controller
      * Directorio interno de directivos y docentes del establecimiento
      * para comunicación por correo Gmail entre colegas o con Dirección/UTP.
      */
-    public function directorio(Request $request): JsonResponse
+    public function directorio(Request $request, TemporadaEscolarService $temporadas): JsonResponse
     {
         $usuarioActualId = $request->user()->id;
+        $anioActivo = $temporadas->anioActivo();
 
         $jefaturasPorUsuario = Curso::query()
             ->whereNotNull('profesor_jefe_id')
-            ->orderByDesc('anioEscolar')
+            ->where('anioEscolar', $anioActivo)
+            ->orderBy('nivel')
+            ->orderBy('letra')
             ->get(['profesor_jefe_id', 'nivel', 'letra'])
             ->groupBy('profesor_jefe_id')
             ->map(function ($cursos) {

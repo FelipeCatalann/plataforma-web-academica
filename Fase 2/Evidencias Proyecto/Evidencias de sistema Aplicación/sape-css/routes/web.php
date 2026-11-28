@@ -70,6 +70,12 @@ Route::middleware(['auth', 'verified', 'role:Administrador'])->group(function ()
     // 3. Eliminar los datos Excel cargados de un curso específico (DELETE)
     Route::delete('/admin/cursos/{curso}/excel', [ImportController::class, 'eliminarDatosCurso'])->name('admin.cursos.eliminarExcel');
 
+    // 4. Gestión lineal de Temporadas Escolares (pasar al año siguiente, deshacer si está vacío, reabrir/cerrar históricos, clonar asignaciones)
+    Route::post('/admin/temporadas', [DashboardController::class, 'abrirTemporada'])->name('admin.temporadas.abrir');
+    Route::post('/admin/temporadas/deshacer', [DashboardController::class, 'deshacerAvanceTemporada'])->name('admin.temporadas.deshacer');
+    Route::patch('/admin/temporadas/{anio}/estado', [DashboardController::class, 'cambiarEstadoTemporada'])->whereNumber('anio')->name('admin.temporadas.estado');
+    Route::post('/admin/temporadas/{anio}/clonar-asignaciones', [DashboardController::class, 'clonarAsignacionesTemporada'])->whereNumber('anio')->name('admin.temporadas.clonar');
+
     Route::get('/panel-director', [DashboardController::class, 'panelDirector'])->name('admin.director');
 
     Route::get('/ver-modelos-groq', function () {

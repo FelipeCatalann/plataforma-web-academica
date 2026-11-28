@@ -50,7 +50,13 @@ function extraerMensajeError(err, respaldo) {
     return data?.message || data?.error || respaldo;
 }
 
-export default function AsistenteAsignacionIA({ profesores = [], cursos = [], onLoteAplicado }) {
+export default function AsistenteAsignacionIA({
+    profesores = [],
+    cursos = [],
+    anioEscolar = null,
+    soloLectura = false,
+    onLoteAplicado,
+}) {
     const [canalActivo, setCanalActivo] = useState('excel'); // 'excel' | 'texto'
     const [archivoExcel, setArchivoExcel] = useState(null);
     const [arrastrando, setArrastrando] = useState(false);
@@ -143,6 +149,9 @@ export default function AsistenteAsignacionIA({ profesores = [], cursos = [], on
             if (notaExcel.trim()) {
                 formData.append('nota_contexto', notaExcel.trim());
             }
+            if (anioEscolar) {
+                formData.append('anio_escolar', String(anioEscolar));
+            }
 
             const { data } = await axios.post(route('admin.asignacion-ia.analizar-excel'), formData, {
                 headers: { Accept: 'application/json' },
@@ -172,6 +181,7 @@ export default function AsistenteAsignacionIA({ profesores = [], cursos = [], on
         try {
             const payload = {
                 instrucciones: texto,
+                anio_escolar: anioEscolar || undefined,
                 propuesta_actual: esRefinamiento && propuesta
                     ? {
                           docentes_nuevos: propuesta.docentes_nuevos,
@@ -408,7 +418,16 @@ export default function AsistenteAsignacionIA({ profesores = [], cursos = [], on
 
     return (
         <div className="space-y-5">
+            {soloLectura && (
+                <div
+                    role="status"
+                    className="bg-amber-50 border border-amber-200 rounded-2xl px-5 py-4 text-xs sm:text-sm font-semibold text-amber-900"
+                >
+                    La temporada {anioEscolar} está cerrada (modo histórico). Reábrela en <strong>Configuración → Temporadas Escolares</strong> si necesitas modificar asignaciones con IA.
+                </div>
+            )}
             {/* Tarjeta de entrada del Agente IA */}
+            {!soloLectura && (
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                     <div>
@@ -537,7 +556,7 @@ export default function AsistenteAsignacionIA({ profesores = [], cursos = [], on
                             </div>
                             <div className="sm:col-span-4 flex flex-wrap sm:justify-end gap-2">
                                 <a
-                                    href={route('admin.asignacion-ia.plantilla')}
+                                    href={route('admin.asignacion-ia.plantilla', anioEscolar ? { anio: anioEscolar } : {})}
                                     className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors"
                                 >
                                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -690,6 +709,7 @@ export default function AsistenteAsignacionIA({ profesores = [], cursos = [], on
                     </div>
                 )}
             </div>
+            )}
 
             {/* BARRA DE AJUSTE CONVERSACIONAL + MENÚ DE COMPROBACIÓN OBLIGATORIO */}
             {propuesta && (

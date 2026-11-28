@@ -24,6 +24,8 @@ class HerramientasPedagogicasService
         'comparar_semestres_curso' => 'Comparativa semestral',
         'buscar_nomina_curso' => 'Nómina del curso',
         'resumen_colegio_cursos' => 'Panorama de cursos',
+        'consultar_anio_escolar' => 'Consulta por año escolar',
+        'historial_estudiante_anios' => 'Historial anual del estudiante',
     ];
 
     public static function etiquetaPublica(string $nombre): string
@@ -131,8 +133,8 @@ class HerramientasPedagogicasService
                 'function' => [
                     'name' => 'resumen_colegio_cursos',
                     'description' => $esAdmin
-                        ? 'Entrega métricas agregadas de todos los cursos del colegio (matrícula, promedio, % de notas bajo 4.0, asistencia y asignatura crítica).'
-                        : 'Entrega métricas agregadas únicamente de los cursos asignados a este docente (matrícula, promedio, % de notas bajo 4.0 y asignatura crítica).',
+                        ? "Entrega métricas agregadas de todos los cursos del colegio para un año escolar (por defecto {$curso->anioEscolar}: matrícula, promedio, % de notas bajo 4.0, asistencia y asignatura crítica)."
+                        : "Entrega métricas agregadas únicamente de los cursos asignados a este docente para un año escolar (por defecto {$curso->anioEscolar}).",
                     'parameters' => [
                         'type' => 'object',
                         'properties' => [
@@ -140,7 +142,61 @@ class HerramientasPedagogicasService
                                 'type' => 'string',
                                 'description' => 'Filtro opcional de nivel escolar (ej. 1, 2, 3, 4).',
                             ],
+                            'anio' => [
+                                'type' => 'integer',
+                                'description' => "Año escolar opcional (ej. 2025, 2026, 2027). Si se omite, usa el año escolar actual ({$curso->anioEscolar}).",
+                            ],
                         ],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
+                    'name' => 'consultar_anio_escolar',
+                    'description' => "Verifica si existen datos en el sistema para un año escolar específico (distinto al actual {$curso->anioEscolar}, ej. 2025 o 2027) y devuelve sus métricas reales respetando permisos del rol. Úsala SIEMPRE que el usuario pregunte por otro año.",
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'anio' => [
+                                'type' => 'integer',
+                                'description' => 'Año escolar de 4 dígitos a consultar (ej. 2025, 2026, 2027).',
+                            ],
+                            'nivel' => [
+                                'type' => 'string',
+                                'description' => 'Filtro opcional de nivel escolar (ej. 1, 2, 3, 4).',
+                            ],
+                            'letra' => [
+                                'type' => 'string',
+                                'description' => 'Filtro opcional de letra de curso (ej. A, B, C).',
+                            ],
+                            'asignatura' => [
+                                'type' => 'string',
+                                'description' => 'Filtro opcional de asignatura (ej. Matemática).',
+                            ],
+                        ],
+                        'required' => ['anio'],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
+                    'name' => 'historial_estudiante_anios',
+                    'description' => 'Consulta la trayectoria histórica de un estudiante ([ALUMNO_X]) a través de otros años escolares registrados en el sistema (cursos previos, promedios anuales/semestrales y asignaturas en alerta).',
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'token_alumno' => [
+                                'type' => 'string',
+                                'description' => 'Token exacto del estudiante, por ejemplo [ALUMNO_1].',
+                            ],
+                            'anio' => [
+                                'type' => 'integer',
+                                'description' => 'Año escolar específico opcional a verificar (si se omite, devuelve todos los años registrados del estudiante).',
+                            ],
+                        ],
+                        'required' => ['token_alumno'],
                     ],
                 ],
             ],
@@ -301,6 +357,7 @@ class HerramientasPedagogicasService
             $promSem2 = count($porSemestre[2]) > 0 ? round(array_sum($porSemestre[2]) / count($porSemestre[2]), 1) : null;
 
             $registro = [
+                'estudiante_id' => (string) $estudiante->id,
                 'numero' => $contador,
                 'token' => $tokenAlumno,
                 'rut_token' => $tokenRut,
@@ -362,11 +419,68 @@ class HerramientasPedagogicasService
     }
 
     /**
+     * Lista los años escolares con cursos autorizados para el usuario.
+     *
+     * @return list<int>
+     */
+    public function aniosAutorizadosUsuario(User $user): array
+    {
+        if ($user->hasRole('Administrador')) {
+            return Curso::query()
+                ->select('anioEscolar')
+                ->distinct()
+                ->orderByDesc('anioEscolar')
+                ->pluck('anioEscolar')
+                ->map(static fn ($a) => (int) $a)
+                ->values()
+                ->all();
+        }
+
+        $anios = [];
+        if ($user->hasRole('Profesor Jefe')) {
+            $anios = array_merge(
+                $anios,
+                Curso::query()
+                    ->where('profesor_jefe_id', $user->id)
+                    ->distinct()
+                    ->pluck('anioEscolar')
+                    ->map(static fn ($a) => (int) $a)
+                    ->all()
+            );
+        }
+
+        if ($user->hasRole('Profesor de Asignatura')) {
+            $anios = array_merge(
+                $anios,
+                DB::table('asignatura_curso')
+                    ->join('cursos', 'asignatura_curso.curso_id', '=', 'cursos.id')
+                    ->where('asignatura_curso.profesor_id', $user->id)
+                    ->distinct()
+                    ->pluck('cursos.anioEscolar')
+                    ->map(static fn ($a) => (int) $a)
+                    ->all()
+            );
+        }
+
+        $unicos = array_values(array_unique($anios));
+        rsort($unicos);
+
+        return $unicos;
+    }
+
+    /**
      * Genera el contexto agregado liviano del curso (sin volcar los 35+ alumnos en cada turno).
      * Si $incluirNominaCompacta es true, adjunta también la nómina compacta (usado como fallback en modelos sin tools).
+     *
+     * @param  list<int>  $aniosDisponibles
      */
-    public function construirResumenCursoBase(Curso $curso, array $indice, array $alcance, bool $incluirNominaCompacta = false): string
-    {
+    public function construirResumenCursoBase(
+        Curso $curso,
+        array $indice,
+        array $alcance,
+        bool $incluirNominaCompacta = false,
+        array $aniosDisponibles = []
+    ): string {
         $totalAlumnos = (int) $indice['total_alumnos'];
         $totalNotas = (int) $indice['total_notas'];
         $notasBajo4 = (int) $indice['notas_bajo_4'];
@@ -386,10 +500,14 @@ class HerramientasPedagogicasService
             : '';
 
         $lineas = [
-            "- Curso: {$curso->nivel}° Medio {$curso->letra} ({$totalAlumnos} estudiantes). Promedio general: {$indice['promedio_curso']}.{$asistenciaTexto}",
+            "- Curso: {$curso->nivel}° Medio {$curso->letra} · Año escolar {$curso->anioEscolar} ({$totalAlumnos} estudiantes). Promedio general: {$indice['promedio_curso']}.{$asistenciaTexto}",
             $resumenNotas,
             "- Estudiantes en riesgo académico: {$indice['alumnos_promedio_bajo_4']}/{$totalAlumnos} ({$pctPromedioBajo4}%) con promedio general <4.0; {$indice['alumnos_asignatura_bajo_4']}/{$totalAlumnos} ({$pctAsignaturaBajo4}%) con al menos una asignatura con promedio <4.0; {$indice['alumnos_nota_individual_bajo_4']}/{$totalAlumnos} ({$pctNotaIndividualBajo4}%) con alguna evaluación individual <4.0; {$indice['alumnos_ambos_criterios']} cumplen ambos criterios (promedio general y asignatura <4.0).",
         ];
+
+        if ($aniosDisponibles !== []) {
+            $lineas[] = '- Años escolares con registros disponibles para tu rol: '.implode(', ', $aniosDisponibles).". (Año actual en consulta: {$curso->anioEscolar}).";
+        }
 
         $textoAsignaturas = implode('; ', array_column($indice['resumen_asignaturas'], 'texto'));
         if ($textoAsignaturas !== '') {
@@ -447,6 +565,8 @@ class HerramientasPedagogicasService
             'comparar_semestres_curso' => $this->toolCompararSemestresCurso($argumentos, $indice),
             'buscar_nomina_curso' => $this->toolBuscarNominaCurso($argumentos, $alcance, $indice),
             'resumen_colegio_cursos' => $this->toolResumenColegioCursos($argumentos, $user, $curso),
+            'consultar_anio_escolar' => $this->toolConsultarAnioEscolar($argumentos, $user, $curso),
+            'historial_estudiante_anios' => $this->toolHistorialEstudianteAnios($argumentos, $user, $curso, $alcance, $indice),
             default => ['error' => 'Herramienta no disponible en el catálogo autorizado.'],
         };
 
@@ -758,9 +878,12 @@ class HerramientasPedagogicasService
     {
         $esAdmin = $user->hasRole('Administrador');
         $nivelFiltro = trim((string) ($args['nivel'] ?? ''));
+        $anioObjetivo = isset($args['anio']) && is_numeric($args['anio'])
+            ? (int) $args['anio']
+            : (int) $cursoActual->anioEscolar;
 
         $queryCursos = Curso::query()
-            ->where('anioEscolar', $cursoActual->anioEscolar)
+            ->where('anioEscolar', $anioObjetivo)
             ->orderBy('nivel')
             ->orderBy('letra');
 
@@ -772,13 +895,18 @@ class HerramientasPedagogicasService
 
         if (! $esAdmin) {
             $cursosJefeIds = $user->hasRole('Profesor Jefe')
-                ? Curso::where('profesor_jefe_id', $user->id)->pluck('id')->all()
+                ? Curso::where('profesor_jefe_id', $user->id)
+                    ->where('anioEscolar', $anioObjetivo)
+                    ->pluck('id')
+                    ->all()
                 : [];
 
             $asignaturasDocente = $user->hasRole('Profesor de Asignatura')
                 ? DB::table('asignatura_curso')
-                    ->where('profesor_id', $user->id)
-                    ->get(['id', 'curso_id'])
+                    ->join('cursos', 'asignatura_curso.curso_id', '=', 'cursos.id')
+                    ->where('asignatura_curso.profesor_id', $user->id)
+                    ->where('cursos.anioEscolar', $anioObjetivo)
+                    ->get(['asignatura_curso.id', 'asignatura_curso.curso_id'])
                 : collect();
 
             foreach ($asignaturasDocente as $fila) {
@@ -793,8 +921,12 @@ class HerramientasPedagogicasService
             if ($cursosPermitidos === []) {
                 return [
                     'alcance' => 'docente',
+                    'anio_escolar' => $anioObjetivo,
+                    'existe_en_sistema' => false,
+                    'anios_disponibles' => $this->aniosAutorizadosUsuario($user),
                     'total_cursos' => 0,
                     'cursos' => [],
+                    'mensaje' => "No tienes cursos asignados con registros en el año escolar {$anioObjetivo}.",
                 ];
             }
 
@@ -807,8 +939,12 @@ class HerramientasPedagogicasService
         if ($cursoIds === []) {
             return [
                 'alcance' => $esAdmin ? 'colegio_completo' : 'cursos_docente',
+                'anio_escolar' => $anioObjetivo,
+                'existe_en_sistema' => false,
+                'anios_disponibles' => $this->aniosAutorizadosUsuario($user),
                 'total_cursos' => 0,
                 'cursos' => [],
+                'mensaje' => "No hay cursos registrados en el sistema para el año escolar {$anioObjetivo}.",
             ];
         }
 
@@ -894,10 +1030,373 @@ class HerramientasPedagogicasService
 
         return [
             'alcance' => $esAdmin ? 'colegio_completo' : 'cursos_docente',
-            'anio_escolar' => $cursoActual->anioEscolar,
+            'anio_escolar' => $anioObjetivo,
+            'existe_en_sistema' => true,
             'total_cursos' => count($resumenCursos),
             'cursos' => $resumenCursos,
         ];
+    }
+
+    private function toolConsultarAnioEscolar(array $args, User $user, Curso $cursoActual): array
+    {
+        $anio = isset($args['anio']) && is_numeric($args['anio'])
+            ? (int) $args['anio']
+            : (int) $cursoActual->anioEscolar;
+
+        $esAdmin = $user->hasRole('Administrador');
+        $nivelFiltro = trim((string) ($args['nivel'] ?? ''));
+        $letraFiltro = strtoupper(trim((string) ($args['letra'] ?? '')));
+        $asignaturaBusqueda = trim((string) ($args['asignatura'] ?? ''));
+
+        $aniosDisponibles = $this->aniosAutorizadosUsuario($user);
+
+        $queryCursos = Curso::query()
+            ->where('anioEscolar', $anio)
+            ->orderBy('nivel')
+            ->orderBy('letra');
+
+        if ($nivelFiltro !== '' && preg_match('/^\d{1,2}$/', $nivelFiltro)) {
+            $queryCursos->where('nivel', $nivelFiltro);
+        }
+        if ($letraFiltro !== '' && preg_match('/^[A-Z]$/', $letraFiltro)) {
+            $queryCursos->whereRaw('UPPER(letra) = ?', [$letraFiltro]);
+        }
+
+        $asignaturasPorCursoPermitidas = [];
+        if (! $esAdmin) {
+            $cursosJefeIds = $user->hasRole('Profesor Jefe')
+                ? Curso::where('profesor_jefe_id', $user->id)
+                    ->where('anioEscolar', $anio)
+                    ->pluck('id')
+                    ->all()
+                : [];
+
+            $asignaturasDocente = $user->hasRole('Profesor de Asignatura')
+                ? DB::table('asignatura_curso')
+                    ->join('cursos', 'asignatura_curso.curso_id', '=', 'cursos.id')
+                    ->where('asignatura_curso.profesor_id', $user->id)
+                    ->where('cursos.anioEscolar', $anio)
+                    ->get(['asignatura_curso.id', 'asignatura_curso.curso_id'])
+                : collect();
+
+            foreach ($asignaturasDocente as $fila) {
+                $asignaturasPorCursoPermitidas[$fila->curso_id][] = $fila->id;
+            }
+
+            $cursosPermitidos = array_values(array_unique(array_merge(
+                $cursosJefeIds,
+                array_keys($asignaturasPorCursoPermitidas)
+            )));
+
+            if ($cursosPermitidos === []) {
+                return [
+                    'anio_solicitado' => $anio,
+                    'existe_en_sistema' => false,
+                    'anios_disponibles' => $aniosDisponibles,
+                    'mensaje' => "No hay cursos autorizados registrados para tu perfil en el año escolar {$anio}.",
+                ];
+            }
+
+            $queryCursos->whereIn('id', $cursosPermitidos);
+        }
+
+        $cursos = $queryCursos->get(['id', 'nivel', 'letra', 'anioEscolar', 'profesor_jefe_id']);
+        if ($cursos->isEmpty()) {
+            return [
+                'anio_solicitado' => $anio,
+                'existe_en_sistema' => false,
+                'anios_disponibles' => $aniosDisponibles,
+                'mensaje' => "No se encontraron registros en el sistema para el año escolar {$anio} con los filtros indicados.",
+            ];
+        }
+
+        $cursoIds = $cursos->pluck('id')->all();
+
+        $matriculasStats = DB::table('matriculas')
+            ->whereIn('curso_id', $cursoIds)
+            ->where('vigente', true)
+            ->groupBy('curso_id')
+            ->selectRaw('curso_id, COUNT(*) as total_alumnos, AVG(asistencia_pct) as asistencia_prom')
+            ->get()
+            ->keyBy('curso_id');
+
+        $calificacionesRows = DB::table('calificaciones')
+            ->join('matriculas', 'calificaciones.matricula_id', '=', 'matriculas.id')
+            ->join('asignatura_curso', 'calificaciones.asignatura_curso_id', '=', 'asignatura_curso.id')
+            ->join('asignaturas', 'asignatura_curso.asignatura_id', '=', 'asignaturas.id')
+            ->whereIn('matriculas.curso_id', $cursoIds)
+            ->where('matriculas.vigente', true)
+            ->whereColumn('asignatura_curso.curso_id', 'matriculas.curso_id')
+            ->whereBetween('calificaciones.valor', [1.0, 7.0])
+            ->select(
+                'matriculas.curso_id',
+                'asignatura_curso.id as asignatura_curso_id',
+                'asignaturas.nombre as asignatura_nombre',
+                DB::raw('COUNT(*) as total_notas'),
+                DB::raw('SUM(CASE WHEN calificaciones.valor < 4.0 THEN 1 ELSE 0 END) as notas_bajo_4'),
+                DB::raw('AVG(calificaciones.valor) as promedio')
+            )
+            ->groupBy('matriculas.curso_id', 'asignatura_curso.id', 'asignaturas.nombre')
+            ->get();
+
+        $totalEstudiantesAnio = 0;
+        $totalNotasAnio = 0;
+        $notasBajo4Anio = 0;
+        $sumaPonderadaAnio = 0.0;
+        $asistenciasAutorizadas = [];
+        $detalleCursos = [];
+
+        foreach ($cursos as $curso) {
+            $esJefeDeEste = $esAdmin || ($user->hasRole('Profesor Jefe') && (string) $curso->profesor_jefe_id === (string) $user->id);
+            $asigsPermitidas = $esJefeDeEste ? null : ($asignaturasPorCursoPermitidas[$curso->id] ?? []);
+
+            $filasCurso = $calificacionesRows->filter(function ($fila) use ($curso, $asigsPermitidas, $asignaturaBusqueda) {
+                if ((string) $fila->curso_id !== (string) $curso->id) {
+                    return false;
+                }
+                if ($asigsPermitidas !== null && ! in_array($fila->asignatura_curso_id, $asigsPermitidas, true)) {
+                    return false;
+                }
+                if ($asignaturaBusqueda !== '') {
+                    $normFila = Str::lower(Str::ascii((string) $fila->asignatura_nombre));
+                    $normBusq = Str::lower(Str::ascii($asignaturaBusqueda));
+
+                    return str_contains($normFila, $normBusq) || str_contains($normBusq, $normFila);
+                }
+
+                return true;
+            });
+
+            $matStat = $matriculasStats->get($curso->id);
+            $estCount = (int) ($matStat->total_alumnos ?? 0);
+            $totalEstudiantesAnio += $estCount;
+
+            $totalNotas = 0;
+            $notasBajo4 = 0;
+            $sumaPonderada = 0.0;
+            $asigResumen = [];
+
+            foreach ($filasCurso as $fila) {
+                $n = (int) $fila->total_notas;
+                $promAsig = round((float) $fila->promedio, 1);
+                $totalNotas += $n;
+                $notasBajo4 += (int) $fila->notas_bajo_4;
+                $sumaPonderada += ((float) $fila->promedio) * $n;
+                $asigResumen[] = [
+                    'asignatura' => $fila->asignatura_nombre,
+                    'promedio' => $promAsig,
+                    'pct_bajo_4' => $n > 0 ? round(((int) $fila->notas_bajo_4 / $n) * 100) : 0,
+                ];
+            }
+
+            usort($asigResumen, fn ($a, $b) => $a['promedio'] <=> $b['promedio']);
+
+            $totalNotasAnio += $totalNotas;
+            $notasBajo4Anio += $notasBajo4;
+            $sumaPonderadaAnio += $sumaPonderada;
+
+            $itemCurso = [
+                'curso' => "{$curso->nivel}° Medio {$curso->letra}",
+                'estudiantes' => $estCount,
+                'promedio' => $totalNotas > 0 ? round($sumaPonderada / $totalNotas, 1) : null,
+                'pct_notas_bajo_4' => $totalNotas > 0 ? round(($notasBajo4 / $totalNotas) * 100) : 0,
+                'asignatura_mas_critica' => ! empty($asigResumen[0]) ? "{$asigResumen[0]['asignatura']} ({$asigResumen[0]['promedio']})" : null,
+            ];
+
+            if ($cursos->count() === 1 || $asignaturaBusqueda !== '') {
+                $itemCurso['asignaturas'] = array_slice($asigResumen, 0, 12);
+            }
+
+            if ($esJefeDeEste && $matStat && $matStat->asistencia_prom !== null) {
+                $asist = round((float) $matStat->asistencia_prom, 1);
+                $itemCurso['asistencia_promedio_pct'] = $asist;
+                $asistenciasAutorizadas[] = $asist;
+            }
+
+            $detalleCursos[] = $itemCurso;
+        }
+
+        usort($detalleCursos, fn ($a, $b) => ($a['promedio'] ?? 7.1) <=> ($b['promedio'] ?? 7.1));
+
+        $respuesta = [
+            'anio_solicitado' => $anio,
+            'es_anio_actual_consulta' => $anio === (int) $cursoActual->anioEscolar,
+            'existe_en_sistema' => true,
+            'alcance' => $esAdmin ? 'colegio_completo' : 'cursos_docente',
+            'total_cursos' => count($detalleCursos),
+            'total_estudiantes' => $totalEstudiantesAnio,
+            'promedio_general' => $totalNotasAnio > 0 ? round($sumaPonderadaAnio / $totalNotasAnio, 1) : null,
+            'pct_notas_bajo_4' => $totalNotasAnio > 0 ? round(($notasBajo4Anio / $totalNotasAnio) * 100) : 0,
+            'cursos' => $detalleCursos,
+        ];
+
+        if ($asistenciasAutorizadas !== []) {
+            $respuesta['asistencia_promedio_pct'] = round(array_sum($asistenciasAutorizadas) / count($asistenciasAutorizadas), 1);
+        }
+
+        return $respuesta;
+    }
+
+    private function toolHistorialEstudianteAnios(
+        array $args,
+        User $user,
+        Curso $cursoActual,
+        array $alcance,
+        array $indice
+    ): array {
+        $rawToken = trim((string) ($args['token_alumno'] ?? ''));
+        $tokenNormalizado = $this->normalizarTokenAlumno($rawToken);
+
+        if ($tokenNormalizado === null || ! isset($indice['por_token'][$tokenNormalizado])) {
+            return [
+                'error' => 'No se encontró un estudiante vigente con ese token en el curso actual.',
+                'total_estudiantes_curso' => $indice['total_alumnos'],
+            ];
+        }
+
+        $est = $indice['por_token'][$tokenNormalizado];
+        $estudianteId = (string) ($est['estudiante_id'] ?? '');
+        $anioFiltro = isset($args['anio']) && is_numeric($args['anio']) ? (int) $args['anio'] : null;
+        $puedeVerTodo = $alcance['asignaturas'] === null;
+
+        $nombresAsigPermitidas = null;
+        if (! $puedeVerTodo) {
+            $nombresAsigPermitidas = array_map(
+                static fn (string $n) => Str::lower(Str::ascii($n)),
+                array_keys($est['asignaturas'] ?? [])
+            );
+        }
+
+        $matriculas = DB::table('matriculas')
+            ->join('cursos', 'matriculas.curso_id', '=', 'cursos.id')
+            ->where('matriculas.estudiante_id', $estudianteId)
+            ->orderByDesc('cursos.anioEscolar')
+            ->select(
+                'matriculas.id as matricula_id',
+                'matriculas.curso_id',
+                'matriculas.estado',
+                'matriculas.vigente',
+                'matriculas.asistencia_pct',
+                'cursos.anioEscolar',
+                'cursos.nivel',
+                'cursos.letra'
+            )
+            ->get();
+
+        $aniosRegistrados = $matriculas
+            ->pluck('anioEscolar')
+            ->map(static fn ($a) => (int) $a)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($anioFiltro !== null) {
+            $matriculas = $matriculas->filter(static fn ($m) => (int) $m->anioEscolar === $anioFiltro)->values();
+            if ($matriculas->isEmpty()) {
+                return [
+                    'alumno' => $est['token'],
+                    'rut' => $est['rut_token'],
+                    'anio_solicitado' => $anioFiltro,
+                    'existe_en_sistema' => false,
+                    'anios_registrados_estudiante' => $aniosRegistrados,
+                    'mensaje' => "El estudiante {$est['token']} no tiene matrícula registrada en el año {$anioFiltro}.",
+                ];
+            }
+        }
+
+        $matriculaIds = $matriculas->pluck('matricula_id')->all();
+        $calificaciones = DB::table('calificaciones')
+            ->join('asignatura_curso', 'calificaciones.asignatura_curso_id', '=', 'asignatura_curso.id')
+            ->join('asignaturas', 'asignatura_curso.asignatura_id', '=', 'asignaturas.id')
+            ->whereIn('calificaciones.matricula_id', $matriculaIds)
+            ->whereBetween('calificaciones.valor', [1.0, 7.0])
+            ->select(
+                'calificaciones.matricula_id',
+                'calificaciones.valor',
+                'calificaciones.semestre',
+                'asignaturas.nombre as asignatura_nombre'
+            )
+            ->get()
+            ->groupBy('matricula_id');
+
+        $trayectoria = [];
+        foreach ($matriculas as $mat) {
+            $notasMat = $calificaciones->get($mat->matricula_id, collect());
+            $vals = [];
+            $porSem = [1 => [], 2 => []];
+            $porAsig = [];
+            $bajo4 = 0;
+
+            foreach ($notasMat as $nota) {
+                $asigNombre = trim((string) ($nota->asignatura_nombre ?? 'General')) ?: 'General';
+                if ($nombresAsigPermitidas !== null && ! in_array(Str::lower(Str::ascii($asigNombre)), $nombresAsigPermitidas, true)) {
+                    continue;
+                }
+                $v = (float) $nota->valor;
+                $vals[] = $v;
+                $sem = in_array((int) ($nota->semestre ?? 1), [1, 2], true) ? (int) $nota->semestre : 1;
+                $porSem[$sem][] = $v;
+                $porAsig[$asigNombre][] = $v;
+                if ($v < 4.0) {
+                    $bajo4++;
+                }
+            }
+
+            $asigsRojas = [];
+            foreach ($porAsig as $asig => $lista) {
+                $promA = round(array_sum($lista) / count($lista), 1);
+                if ($promA < 4.0) {
+                    $asigsRojas[] = "{$asig} ({$promA})";
+                }
+            }
+
+            $itemAnio = [
+                'anio_escolar' => (int) $mat->anioEscolar,
+                'es_anio_actual_consulta' => (int) $mat->anioEscolar === (int) $cursoActual->anioEscolar,
+                'curso' => "{$mat->nivel}° Medio {$mat->letra}",
+                'estado_matricula' => $mat->estado,
+                'promedio_general' => count($vals) > 0 ? round(array_sum($vals) / count($vals), 1) : null,
+                'promedio_semestre_1' => count($porSem[1]) > 0 ? round(array_sum($porSem[1]) / count($porSem[1]), 1) : null,
+                'promedio_semestre_2' => count($porSem[2]) > 0 ? round(array_sum($porSem[2]) / count($porSem[2]), 1) : null,
+                'total_notas' => count($vals),
+                'notas_bajo_4' => $bajo4,
+                'asignaturas_bajo_4' => $asigsRojas,
+            ];
+
+            if ($puedeVerTodo && is_numeric($mat->asistencia_pct)) {
+                $itemAnio['asistencia_pct'] = round((float) $mat->asistencia_pct, 1);
+            }
+
+            $trayectoria[] = $itemAnio;
+        }
+
+        return [
+            'alumno' => $est['token'],
+            'rut' => $est['rut_token'],
+            'existe_en_sistema' => true,
+            'anios_registrados_estudiante' => $aniosRegistrados,
+            'trayectoria' => $trayectoria,
+        ];
+    }
+
+    /**
+     * Resumen compacto de un año específico para modelos sin soporte de Tool Calling.
+     */
+    public function construirResumenAnioFallback(int $anio, User $user, Curso $cursoActual): string
+    {
+        $datos = $this->toolConsultarAnioEscolar(['anio' => $anio], $user, $cursoActual);
+        if (! ($datos['existe_en_sistema'] ?? false)) {
+            $disp = ! empty($datos['anios_disponibles']) ? implode(', ', $datos['anios_disponibles']) : 'ninguno';
+
+            return "- Verificación año escolar {$anio}: NO existen registros autorizados en el sistema (años disponibles: {$disp}).";
+        }
+
+        $cursosTxt = implode('; ', array_map(
+            static fn ($c) => "{$c['curso']} (prom {$c['promedio']}, {$c['estudiantes']} est., {$c['pct_notas_bajo_4']}% notas <4.0)",
+            array_slice($datos['cursos'] ?? [], 0, 12)
+        ));
+
+        return "- Verificación año escolar {$anio}: {$datos['total_cursos']} curso(s), {$datos['total_estudiantes']} estudiantes, promedio general {$datos['promedio_general']}, {$datos['pct_notas_bajo_4']}% calificaciones <4.0. Cursos: {$cursosTxt}.";
     }
 
     private function normalizarTokenAlumno(string $raw): ?string

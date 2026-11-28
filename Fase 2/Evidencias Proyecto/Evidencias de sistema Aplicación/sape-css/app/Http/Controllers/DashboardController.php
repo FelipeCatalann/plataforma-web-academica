@@ -6,19 +6,25 @@ use App\Models\Asignatura;
 use App\Models\Curso;
 use App\Models\User;
 use App\Services\AsignacionDocenteService;
+use App\Services\TemporadaEscolarService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class DashboardController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, TemporadaEscolarService $temporadas)
     {
         $user = $request->user();
 
         // 1. Cargar profesores, cursos enriquecidos, catálogo disponible y asignaturas cuando el Administrador ingresa a /dashboard
         if ($user->hasRole('Administrador')) {
-            return Inertia::render('Director/Dashboard', $this->armarPropsDirector());
+            $anioQuery = $request->filled('anio') && is_numeric($request->input('anio'))
+                ? (int) $request->input('anio')
+                : null;
+
+            return Inertia::render('Director/Dashboard', $this->armarPropsDirector($temporadas, $anioQuery));
         }
 
         if ($user->hasRole('Profesor Jefe') || $user->hasRole('Profesor de Asignatura')) {
@@ -28,52 +34,71 @@ class DashboardController extends Controller
         return Inertia::render('Dashboard');
     }
 
-    public function panelDirector()
+    public function panelDirector(Request $request, TemporadaEscolarService $temporadas)
     {
-        return Inertia::render('Director/Dashboard', $this->armarPropsDirector());
+        $anioQuery = $request->filled('anio') && is_numeric($request->input('anio'))
+            ? (int) $request->input('anio')
+            : null;
+
+        return Inertia::render('Director/Dashboard', $this->armarPropsDirector($temporadas, $anioQuery));
     }
 
     /**
-     * Construye todas las propiedades para el Panel de Dirección / Administración,
-     * incluyendo métricas reales por curso subido y el catálogo de cursos disponibles.
+     * Construye todas las propiedades para el Panel de Dirección / Administración
+     * estrictamente acotadas al año escolar seleccionado, más la comparativa interanual.
      */
-    private function armarPropsDirector(): array
+    private function armarPropsDirector(TemporadaEscolarService $temporadas, ?int $anioQuery = null): array
     {
+        $temporada = $temporadas->resolverTemporada($anioQuery);
+        $anioSeleccionado = (int) $temporada['anio'];
+
         $cursosModel = Curso::with(['asignaturas', 'profesorJefe'])
+            ->where('anioEscolar', $anioSeleccionado)
             ->orderBy('nivel')
             ->orderBy('letra')
             ->get();
 
-        // Conteo de matrículas por curso
-        $matriculasPorCurso = DB::table('matriculas')
-            ->select('curso_id', DB::raw('COUNT(*) as total_estudiantes'))
-            ->groupBy('curso_id')
-            ->pluck('total_estudiantes', 'curso_id');
+        $cursoIds = $cursosModel->pluck('id')->all();
+
+        // Conteo de matrículas por curso (solo del año seleccionado)
+        $matriculasPorCurso = $cursoIds !== []
+            ? DB::table('matriculas')
+                ->whereIn('curso_id', $cursoIds)
+                ->select('curso_id', DB::raw('COUNT(*) as total_estudiantes'))
+                ->groupBy('curso_id')
+                ->pluck('total_estudiantes', 'curso_id')
+            : collect();
 
         // Conteo y promedio de calificaciones numéricas (> 0) por curso
-        $statsCalificacionesPorCurso = DB::table('calificaciones')
-            ->join('matriculas', 'calificaciones.matricula_id', '=', 'matriculas.id')
-            ->select(
-                'matriculas.curso_id',
-                DB::raw('COUNT(calificaciones.id) as total_calificaciones'),
-                DB::raw('AVG(CASE WHEN calificaciones.valor > 0 THEN calificaciones.valor ELSE NULL END) as promedio_curso')
-            )
-            ->groupBy('matriculas.curso_id')
-            ->get()
-            ->keyBy('curso_id');
+        $statsCalificacionesPorCurso = $cursoIds !== []
+            ? DB::table('calificaciones')
+                ->join('matriculas', 'calificaciones.matricula_id', '=', 'matriculas.id')
+                ->whereIn('matriculas.curso_id', $cursoIds)
+                ->select(
+                    'matriculas.curso_id',
+                    DB::raw('COUNT(calificaciones.id) as total_calificaciones'),
+                    DB::raw('AVG(CASE WHEN calificaciones.valor > 0 THEN calificaciones.valor ELSE NULL END) as promedio_curso')
+                )
+                ->groupBy('matriculas.curso_id')
+                ->get()
+                ->keyBy('curso_id')
+            : collect();
 
         // Promedios por estudiante y asignatura en cada curso (evita hidratar 26.000+ modelos Eloquent en memoria)
-        $promediosPorEstudianteAsig = DB::table('calificaciones')
-            ->join('matriculas', 'calificaciones.matricula_id', '=', 'matriculas.id')
-            ->where('calificaciones.valor', '>', 0)
-            ->select(
-                'matriculas.curso_id',
-                'matriculas.estudiante_id',
-                'calificaciones.asignatura_curso_id',
-                DB::raw('AVG(calificaciones.valor) as promedio_asignatura')
-            )
-            ->groupBy('matriculas.curso_id', 'matriculas.estudiante_id', 'calificaciones.asignatura_curso_id')
-            ->get();
+        $promediosPorEstudianteAsig = $cursoIds !== []
+            ? DB::table('calificaciones')
+                ->join('matriculas', 'calificaciones.matricula_id', '=', 'matriculas.id')
+                ->whereIn('matriculas.curso_id', $cursoIds)
+                ->where('calificaciones.valor', '>', 0)
+                ->select(
+                    'matriculas.curso_id',
+                    'matriculas.estudiante_id',
+                    'calificaciones.asignatura_curso_id',
+                    DB::raw('AVG(calificaciones.valor) as promedio_asignatura')
+                )
+                ->groupBy('matriculas.curso_id', 'matriculas.estudiante_id', 'calificaciones.asignatura_curso_id')
+                ->get()
+            : collect();
 
         $estudiantesResumenPorCurso = [];
         foreach ($promediosPorEstudianteAsig as $fila) {
@@ -94,13 +119,29 @@ class DashboardController extends Controller
             $estudiantesResumenPorCurso[$cursoId] = array_values($mapaEstudiantes);
         }
 
-        // Últimos archivos Excel procesados
+        // Vínculo exacto de archivo Excel por curso mediante tabla pivote (con respaldo por nombre + año)
+        $importacionPorCursoId = $cursoIds !== []
+            ? DB::table('importacion_excel_curso')
+                ->join('importacion_excels', 'importacion_excel_curso.importacion_excel_id', '=', 'importacion_excels.id')
+                ->whereIn('importacion_excel_curso.curso_id', $cursoIds)
+                ->where('importacion_excels.estadoImportacion', 'PROCESADA')
+                ->orderByDesc('importacion_excels.finalizadaEn')
+                ->get(['importacion_excel_curso.curso_id', 'importacion_excels.archivoOriginal', 'importacion_excels.finalizadaEn'])
+                ->unique('curso_id')
+                ->keyBy('curso_id')
+            : collect();
+
         $importacionesProcesadas = DB::table('importacion_excels')
             ->where('estadoImportacion', 'PROCESADA')
             ->orderByDesc('finalizadaEn')
             ->get();
 
-        $cursosEnriquecidos = $cursosModel->map(function (Curso $curso) use ($matriculasPorCurso, $statsCalificacionesPorCurso, $importacionesProcesadas) {
+        $cursosEnriquecidos = $cursosModel->map(function (Curso $curso) use (
+            $matriculasPorCurso,
+            $statsCalificacionesPorCurso,
+            $importacionPorCursoId,
+            $importacionesProcesadas
+        ) {
             $estudiantesCount = (int) ($matriculasPorCurso[$curso->id] ?? 0);
             $statCal = $statsCalificacionesPorCurso->get($curso->id);
             $calificacionesCount = (int) ($statCal->total_calificaciones ?? 0);
@@ -108,14 +149,23 @@ class DashboardController extends Controller
                 ? round((float) $statCal->promedio_curso, 1)
                 : null;
 
-            // Buscar archivo Excel coincidente por patrón (ej. _1MA.xlsx, _1MB.xlsx)
-            $patron1 = "_{$curso->nivel}M{$curso->letra}";
-            $patron2 = "_{$curso->nivel}{$curso->letra}";
-            $importacionAsociada = $importacionesProcesadas->first(function ($imp) use ($patron1, $patron2) {
-                $nombre = strtoupper((string) $imp->archivoOriginal);
+            $importacionAsociada = $importacionPorCursoId->get($curso->id);
+            if (! $importacionAsociada) {
+                $patronAnio1 = "{$curso->anioEscolar}_{$curso->nivel}M{$curso->letra}";
+                $patronAnio2 = "{$curso->anioEscolar}_{$curso->nivel}{$curso->letra}";
+                $patron1 = "_{$curso->nivel}M{$curso->letra}";
+                $patron2 = "_{$curso->nivel}{$curso->letra}";
 
-                return str_contains($nombre, strtoupper($patron1)) || str_contains($nombre, strtoupper($patron2));
-            });
+                $importacionAsociada = $importacionesProcesadas->first(function ($imp) use ($patronAnio1, $patronAnio2) {
+                    $nombre = strtoupper((string) $imp->archivoOriginal);
+
+                    return str_contains($nombre, strtoupper($patronAnio1)) || str_contains($nombre, strtoupper($patronAnio2));
+                }) ?? $importacionesProcesadas->first(function ($imp) use ($patron1, $patron2) {
+                    $nombre = strtoupper((string) $imp->archivoOriginal);
+
+                    return str_contains($nombre, strtoupper($patron1)) || str_contains($nombre, strtoupper($patron2));
+                });
+            }
 
             $curso->setAttribute('estudiantes_count', $estudiantesCount);
             $curso->setAttribute('calificaciones_count', $calificacionesCount);
@@ -131,7 +181,7 @@ class DashboardController extends Controller
             ->filter(fn ($c) => $c->estudiantes_count > 0 || $c->calificaciones_count > 0)
             ->values();
 
-        // Catálogo oficial de los 12 cursos de Enseñanza Media (1° a 4° Medio, letras A, B, C)
+        // Catálogo oficial de los 12 cursos de Enseñanza Media (1° a 4° Medio, letras A, B, C) para el año seleccionado
         $catalogoCursos = [];
         $niveles = ['1', '2', '3', '4'];
         $letras = ['A', 'B', 'C'];
@@ -139,7 +189,7 @@ class DashboardController extends Controller
         foreach ($niveles as $nivel) {
             foreach ($letras as $letra) {
                 $cursoSubido = $cursosEnriquecidos->first(
-                    fn ($c) => (int) $c->anioEscolar === now()->year
+                    fn ($c) => (int) $c->anioEscolar === $anioSeleccionado
                         && (string) $c->nivel === $nivel && strtoupper((string) $c->letra) === $letra
                 );
 
@@ -149,7 +199,7 @@ class DashboardController extends Controller
                     'letra' => $letra,
                     'subido' => $cursoSubido !== null,
                     'curso_id' => $cursoSubido?->id,
-                    'anioEscolar' => $cursoSubido?->anioEscolar ?? now()->year,
+                    'anioEscolar' => $cursoSubido?->anioEscolar ?? $anioSeleccionado,
                     'estudiantes_count' => $cursoSubido?->estudiantes_count ?? 0,
                     'calificaciones_count' => $cursoSubido?->calificaciones_count ?? 0,
                     'asignaturas_count' => $cursoSubido ? $cursoSubido->asignaturas->count() : 0,
@@ -163,7 +213,7 @@ class DashboardController extends Controller
             }
         }
 
-        // Si hubiera algún curso extra fuera de A/B/C subido en BD, también lo agregamos
+        // Si hubiera algún curso extra fuera de A/B/C subido en el año seleccionado, también lo agregamos
         foreach ($cursosEnriquecidos as $cursoExtra) {
             $existeEnCatalogo = collect($catalogoCursos)->contains(
                 fn ($item) => $item['curso_id'] === $cursoExtra->id
@@ -175,7 +225,7 @@ class DashboardController extends Controller
                     'letra' => strtoupper((string) $cursoExtra->letra),
                     'subido' => true,
                     'curso_id' => $cursoExtra->id,
-                    'anioEscolar' => $cursoExtra->anioEscolar ?? now()->year,
+                    'anioEscolar' => $cursoExtra->anioEscolar ?? $anioSeleccionado,
                     'estudiantes_count' => $cursoExtra->estudiantes_count,
                     'calificaciones_count' => $cursoExtra->calificaciones_count,
                     'asignaturas_count' => $cursoExtra->asignaturas->count(),
@@ -194,7 +244,216 @@ class DashboardController extends Controller
             'cursos' => $cursosEnriquecidos,
             'catalogoCursos' => $catalogoCursos,
             'asignaturas' => Asignatura::all(),
+            'temporadaActual' => [
+                'anio' => $anioSeleccionado,
+                'anio_activo' => (int) $temporada['anio_activo'],
+                'estado' => (string) $temporada['estado'],
+                'es_actual' => (bool) $temporada['es_actual'],
+                'es_cerrado' => (bool) $temporada['es_cerrado'],
+                'es_historico' => (bool) $temporada['es_historico'],
+            ],
+            'aniosDisponibles' => $temporada['anios_disponibles'],
+            'comparativaAnual' => $this->construirComparativaAnual($temporada['anios_disponibles']),
+            'rangoAniosPermitidos' => $temporadas->rangoAniosPermitidos(),
         ];
+    }
+
+    /**
+     * Calcula la serie agregada interanual (matrícula, promedio institucional y riesgo Decreto 67 por año).
+     *
+     * @param  list<array<string, mixed>>  $aniosDisponibles
+     * @return list<array<string, mixed>>
+     */
+    private function construirComparativaAnual(array $aniosDisponibles): array
+    {
+        if ($aniosDisponibles === []) {
+            return [];
+        }
+
+        $aniosOrdenados = collect($aniosDisponibles)
+            ->sortBy('anio')
+            ->values();
+
+        $aniosLista = $aniosOrdenados->pluck('anio')->all();
+
+        $totalesPorAnio = DB::table('calificaciones')
+            ->join('matriculas', 'calificaciones.matricula_id', '=', 'matriculas.id')
+            ->join('cursos', 'matriculas.curso_id', '=', 'cursos.id')
+            ->whereIn('cursos.anioEscolar', $aniosLista)
+            ->where('calificaciones.valor', '>', 0)
+            ->select(
+                'cursos.anioEscolar as anio',
+                DB::raw('COUNT(calificaciones.id) as total_calificaciones'),
+                DB::raw('AVG(calificaciones.valor) as promedio_general')
+            )
+            ->groupBy('cursos.anioEscolar')
+            ->get()
+            ->keyBy(static fn ($r) => (int) $r->anio);
+
+        // Promedio por estudiante y asignatura en cada año para aplicar regla Decreto 67 de repitencia
+        $promediosEstAsig = DB::table('calificaciones')
+            ->join('matriculas', 'calificaciones.matricula_id', '=', 'matriculas.id')
+            ->join('cursos', 'matriculas.curso_id', '=', 'cursos.id')
+            ->whereIn('cursos.anioEscolar', $aniosLista)
+            ->where('calificaciones.valor', '>', 0)
+            ->select(
+                'cursos.anioEscolar as anio',
+                'matriculas.id as matricula_id',
+                'calificaciones.asignatura_curso_id',
+                DB::raw('AVG(calificaciones.valor) as prom_asig')
+            )
+            ->groupBy('cursos.anioEscolar', 'matriculas.id', 'calificaciones.asignatura_curso_id')
+            ->get();
+
+        $agrupadoEst = [];
+        foreach ($promediosEstAsig as $fila) {
+            $a = (int) $fila->anio;
+            $m = (string) $fila->matricula_id;
+            $agrupadoEst[$a][$m][] = (float) $fila->prom_asig;
+        }
+
+        $riesgoPorAnio = [];
+        foreach ($agrupadoEst as $anio => $matriculas) {
+            $enRiesgo = 0;
+            foreach ($matriculas as $promediosAsigs) {
+                $countAsig = count($promediosAsigs);
+                if ($countAsig === 0) {
+                    continue;
+                }
+                $rojas = count(array_filter($promediosAsigs, static fn (float $p) => $p < 4.0));
+                $promFinal = round(array_sum($promediosAsigs) / $countAsig, 1);
+
+                if (
+                    $rojas >= 3
+                    || ($rojas === 2 && $promFinal < 5.0)
+                    || ($rojas === 1 && $promFinal < 4.5)
+                    || $promFinal < 4.0
+                ) {
+                    $enRiesgo++;
+                }
+            }
+            $riesgoPorAnio[$anio] = $enRiesgo;
+        }
+
+        return $aniosOrdenados->map(static function (array $item) use ($totalesPorAnio, $riesgoPorAnio): array {
+            $anio = (int) $item['anio'];
+            $tot = $totalesPorAnio->get($anio);
+            $estCount = (int) ($item['estudiantes_count'] ?? 0);
+            $riesgo = (int) ($riesgoPorAnio[$anio] ?? 0);
+
+            return [
+                'anio' => $anio,
+                'etiqueta' => (string) $anio,
+                'estado' => (string) $item['estado'],
+                'es_actual' => (bool) $item['es_actual'],
+                'cursos_count' => (int) ($item['cursos_count'] ?? 0),
+                'estudiantes_count' => $estCount,
+                'calificaciones_count' => (int) ($tot->total_calificaciones ?? 0),
+                'promedio_institucional' => $tot && $tot->promedio_general !== null
+                    ? round((float) $tot->promedio_general, 1)
+                    : null,
+                'alumnos_riesgo' => $riesgo,
+                'porcentaje_riesgo' => $estCount > 0 ? round(($riesgo / $estCount) * 100, 1) : 0.0,
+            ];
+        })->values()->all();
+    }
+
+    public function abrirTemporada(Request $request, TemporadaEscolarService $temporadas)
+    {
+        $anioActual = $temporadas->anioActivo();
+        $anioSiguiente = $anioActual + 1;
+
+        $validado = $request->validate(
+            [
+                'anio' => ['required', 'integer'],
+                'confirmacion_anio' => ['required', 'digits:4'],
+            ],
+            [
+                'anio.required' => "Solo puedes pasar hacia el año escolar siguiente ({$anioSiguiente}).",
+                'anio.integer' => 'El año escolar debe ser un número válido.',
+                'confirmacion_anio.required' => "Escribe {$anioSiguiente} para confirmar el cambio de año.",
+                'confirmacion_anio.digits' => "Escribe exactamente {$anioSiguiente} para confirmar.",
+            ]
+        );
+
+        $anio = (int) $validado['anio'];
+        if ((int) $validado['confirmacion_anio'] !== $anio) {
+            throw ValidationException::withMessages([
+                'confirmacion_anio' => "Debes escribir exactamente {$anio} para confirmar el cambio de temporada.",
+            ]);
+        }
+
+        $temporadas->abrirTemporada($request->user(), $anio);
+
+        return back()->with(
+            'success',
+            "Sistema actualizado al año {$anio}. La temporada {$anioActual} quedó cerrada en modo histórico; puedes traspasar profesores desde Asignar Profesores."
+        );
+    }
+
+    public function deshacerAvanceTemporada(Request $request, TemporadaEscolarService $temporadas)
+    {
+        $validado = $request->validate(
+            [
+                'confirmacion_texto' => ['required', 'string'],
+            ],
+            [
+                'confirmacion_texto.required' => 'Escribe "confirmar" para deshacer el cambio de año.',
+            ]
+        );
+
+        if (mb_strtolower(trim((string) $validado['confirmacion_texto'])) !== 'confirmar') {
+            throw ValidationException::withMessages([
+                'confirmacion_texto' => 'Debes escribir exactamente "confirmar" para volver al año anterior.',
+            ]);
+        }
+
+        $restaurado = $temporadas->deshacerUltimoAvance($request->user());
+
+        return back()->with(
+            'success',
+            "Se deshizo el cambio. El sistema volvió a la temporada {$restaurado->anio} como año actual."
+        );
+    }
+
+    public function cambiarEstadoTemporada(Request $request, int $anio, TemporadaEscolarService $temporadas)
+    {
+        $validado = $request->validate([
+            'estado' => ['required', 'in:activo,cerrado'],
+        ]);
+
+        $temporadas->cambiarEstado($request->user(), $anio, (string) $validado['estado']);
+
+        $mensaje = $validado['estado'] === 'cerrado'
+            ? "Temporada {$anio} cerrada nuevamente en modo histórico (solo lectura)."
+            : "Temporada {$anio} reabierta temporalmente para corrección (el año actual sigue intacto).";
+
+        return back()->with('success', $mensaje);
+    }
+
+    public function clonarAsignacionesTemporada(Request $request, int $anio, AsignacionDocenteService $asignacionService)
+    {
+        $validado = $request->validate([
+            'anio_origen' => ['required', 'integer', 'min:2020', 'max:2100'],
+            'sobrescribir' => ['nullable', 'boolean'],
+        ]);
+
+        $anioOrigen = (int) $validado['anio_origen'];
+        $sobrescribir = (bool) ($validado['sobrescribir'] ?? false);
+
+        $res = $asignacionService->clonarCargaDesdeAnio(
+            $request->user(),
+            $anioOrigen,
+            $anio,
+            $sobrescribir
+        );
+
+        $totalCopiadas = $res['jefaturas_copiadas'] + $res['asignaturas_copiadas'];
+        $mensaje = $totalCopiadas > 0
+            ? "Se copiaron {$res['jefaturas_copiadas']} jefatura(s) y {$res['asignaturas_copiadas']} asignatura(s) desde {$anioOrigen} hacia {$anio}."
+            : "No hubo vacantes nuevas por copiar desde {$anioOrigen} hacia {$anio} (las asignaciones ya estaban cubiertas o faltan cursos por subir).";
+
+        return back()->with('success', $mensaje);
     }
 
     /**

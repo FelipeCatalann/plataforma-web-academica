@@ -582,5 +582,26 @@ html[data-theme="dark"] .sape-toast-exito-cerrar:hover {
     }
 }
 
+/* 14. Botón cerrar (X) del modal de correo Gmail: fondo blanco en tema claro y rojo sólido en temas oscuros */
+.sape-modal-gmail-cerrar {
+    background-color: #ffffff;
+    color: #6f1d2c;
+    border: 1px solid #e2e8f0;
+}
+.sape-modal-gmail-cerrar:hover {
+    background-color: #f1f5f9;
+    color: #541420;
+}
+html[data-theme="dark"] .sape-modal-gmail-cerrar {
+    background-color: #dc2626 !important;
+    color: #ffffff !important;
+    border-color: #ef4444 !important;
+}
+html[data-theme="dark"] .sape-modal-gmail-cerrar:hover {
+    background-color: #b91c1c !important;
+    color: #ffffff !important;
+    border-color: #f87171 !important;
+}
+
 
 

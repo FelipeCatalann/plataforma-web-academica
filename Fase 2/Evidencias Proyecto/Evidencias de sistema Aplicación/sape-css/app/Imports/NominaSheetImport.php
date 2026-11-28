@@ -99,7 +99,12 @@ class NominaSheetImport implements ToCollection, WithHeadingRow
                     ? DB::table('apoderados')->where('correo', $correoApoderado)->first()
                     : null;
                 if (! $apoderado && $telefonoApoderado) {
-                    $apoderado = DB::table('apoderados')->where('telefono', $telefonoApoderado)->first();
+                    $consultaTelefono = DB::table('apoderados')->where('telefono', $telefonoApoderado);
+                    if ($correoApoderado !== null) {
+                        // Evitar colisionar con otro apoderado que ya tiene un correo distinto asignado
+                        $consultaTelefono->whereNull('correo');
+                    }
+                    $apoderado = $consultaTelefono->first();
                 }
                 $apoderadoId = $apoderado ? $apoderado->id : (string) Str::uuid();
 
@@ -178,6 +183,9 @@ class NominaSheetImport implements ToCollection, WithHeadingRow
             }
             if ($asistencia !== null && (float) ($matriculaExistente->asistencia_pct ?? -1) !== $asistencia) {
                 $cambios['asistencia_pct'] = $asistencia;
+            }
+            if ($apoderadoId !== null && $matriculaExistente->apoderado_id !== $apoderadoId) {
+                $cambios['apoderado_id'] = $apoderadoId;
             }
             if ($cambios !== []) {
                 DB::table('matriculas')->where('id', $matriculaExistente->id)

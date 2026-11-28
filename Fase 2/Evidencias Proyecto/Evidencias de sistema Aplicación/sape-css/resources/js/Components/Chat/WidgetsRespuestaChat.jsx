@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
 import { detectarAsignaturasMencionadas } from './AnalizadorVisualChat';
 
@@ -296,96 +296,6 @@ export function WidgetVisualRespuesta({ tipo, metricasCurso, textoRespuesta, cur
     }
 
     return null;
-}
-
-export function TarjetasPlanAccion({ fases = [], renderTexto }) {
-    const [marcadas, setMarcadas] = useState({});
-
-    const toggleAccion = (clave) => {
-        setMarcadas((prev) => ({ ...prev, [clave]: !prev[clave] }));
-    };
-
-    return (
-        <div className="space-y-3 my-3">
-            {fases.map((fase) => (
-                <div
-                    key={fase.numero}
-                    className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5"
-                >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="w-7 h-7 rounded-xl bg-sape-burdeo text-sape-amarillo text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums">
-                                {fase.numero}
-                            </span>
-                            <h4 className="font-extrabold text-sm text-slate-900 leading-snug">
-                                {fase.titulo}
-                            </h4>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                            {fase.responsable && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-slate-700">
-                                    <svg className="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
-                                    </svg>
-                                    {fase.responsable}
-                                </span>
-                            )}
-                            {fase.tiempo && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-slate-700 tabular-nums">
-                                    <svg className="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                                    </svg>
-                                    {fase.tiempo}
-                                </span>
-                            )}
-                        </div>
-                    </div>
-
-                    {fase.objetivo && (
-                        <div className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                            <span className="font-bold text-slate-900">Objetivo: </span>
-                            {renderTexto ? renderTexto(fase.objetivo) : fase.objetivo}
-                        </div>
-                    )}
-
-                    {fase.acciones.length > 0 && (
-                        <ul className="space-y-1.5 pt-1">
-                            {fase.acciones.map((acc, idx) => {
-                                const clave = `${fase.numero}-${idx}`;
-                                const hecha = Boolean(marcadas[clave]);
-                                return (
-                                    <li key={clave}>
-                                        <label className="flex items-start gap-2.5 cursor-pointer text-xs sm:text-sm text-slate-800 select-none">
-                                            <input
-                                                type="checkbox"
-                                                checked={hecha}
-                                                onChange={() => toggleAccion(clave)}
-                                                className="mt-1 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 shrink-0"
-                                            />
-                                            <span className={hecha ? 'line-through text-slate-400' : 'leading-relaxed'}>
-                                                {renderTexto ? renderTexto(acc) : acc}
-                                            </span>
-                                        </label>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    )}
-
-                    {fase.otros.length > 0 && (
-                        <div className="space-y-1 pt-1 border-t border-slate-200">
-                            {fase.otros.map((item, idx) => (
-                                <p key={idx} className="text-xs text-slate-700">
-                                    <strong className="text-slate-900">{item.clave}:</strong> {item.valor}
-                                </p>
-                            ))}
-                        </div>
-                    )}
-                </div>
-            ))}
-        </div>
-    );
 }
 
 export function PortadaBienvenidaChat({ cursoContexto, metricasCurso, cargando, onElegirAccion }) {

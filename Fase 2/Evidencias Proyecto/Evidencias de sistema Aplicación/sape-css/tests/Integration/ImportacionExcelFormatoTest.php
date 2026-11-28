@@ -95,6 +95,32 @@ class ImportacionExcelFormatoTest extends TestCase
         $this->assertDatabaseCount('importacion_excels', 1);
     }
 
+    public function test_importar_dos_cursos_guarda_correos_de_apoderado_unicos_sin_colisionar_por_telefono(): void
+    {
+        $rutaA = $this->archivoExcelTemporal();
+        $rutaB = $this->archivoExcelTemporal();
+
+        $this->artisan('sape:generar-sinteticos', [
+            'grado' => '1', 'letra' => 'A', 'ano' => '2026', '--alumnos' => '4', '--seed' => '1201', '--salida' => $rutaA,
+        ])->assertSuccessful();
+        $this->artisan('sape:generar-sinteticos', [
+            'grado' => '1', 'letra' => 'B', 'ano' => '2026', '--alumnos' => '4', '--seed' => '1202', '--salida' => $rutaB,
+        ])->assertSuccessful();
+
+        foreach ([[$rutaA, 'curso_1MA.xlsx'], [$rutaB, 'curso_1MB.xlsx']] as [$ruta, $nombre]) {
+            $archivo = fn () => ['archivo_excel' => new UploadedFile($ruta, $nombre, null, null, true)];
+            $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk();
+            $this->post(route('admin.importar.store'), $archivo())->assertRedirect()->assertSessionHasNoErrors();
+        }
+
+        $correos = DB::table('apoderados')->whereNotNull('correo')->pluck('correo')->all();
+        $this->assertCount(8, $correos);
+        $this->assertCount(8, array_unique($correos));
+        foreach ($correos as $correo) {
+            $this->assertStringEndsWith('@ejemplo.cl', $correo);
+        }
+    }
+
     private function libroSintetico(string $formato, bool $incompleto = false): string
     {
         $ruta = $this->archivoExcelTemporal();

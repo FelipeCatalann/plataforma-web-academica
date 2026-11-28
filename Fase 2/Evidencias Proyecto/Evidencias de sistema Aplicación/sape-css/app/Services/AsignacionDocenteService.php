@@ -186,8 +186,15 @@ class AsignacionDocenteService
         string $tipoRol,
         ?Asignatura $asignatura = null
     ): array {
+        if (app(TemporadaEscolarService::class)->esCerrado((int) $curso->anioEscolar)) {
+            throw ValidationException::withMessages([
+                'curso_id' => "La temporada escolar {$curso->anioEscolar} está cerrada y no permite modificar asignaciones.",
+            ]);
+        }
+
         if ($tipoRol === 'jefe') {
             Curso::where('profesor_jefe_id', $profesor->id)
+                ->where('anioEscolar', $curso->anioEscolar)
                 ->where('id', '!=', $curso->id)
                 ->update(['profesor_jefe_id' => null]);
 
@@ -305,6 +312,15 @@ class AsignacionDocenteService
             throw ValidationException::withMessages([
                 'curso_ids' => 'Uno o más cursos seleccionados ya no existen.',
             ]);
+        }
+
+        $temporadas = app(TemporadaEscolarService::class);
+        foreach ($cursos as $cursoCheck) {
+            if ($temporadas->esCerrado((int) $cursoCheck->anioEscolar)) {
+                throw ValidationException::withMessages([
+                    'curso_ids' => "La temporada escolar {$cursoCheck->anioEscolar} está cerrada (modo histórico). Reábrela antes de modificar asignaciones.",
+                ]);
+            }
         }
 
         if ($tipoRol === 'jefe') {
@@ -529,6 +545,13 @@ class AsignacionDocenteService
                 ]);
             }
 
+            $cursoDestino = $cursosExistentes->get($cursoId);
+            if (app(TemporadaEscolarService::class)->esCerrado((int) $cursoDestino->anioEscolar)) {
+                throw ValidationException::withMessages([
+                    "asignaciones.{$idx}.curso_id" => "La temporada escolar {$cursoDestino->anioEscolar} está cerrada (modo histórico).",
+                ]);
+            }
+
             if (! in_array($tipoRol, ['jefe', 'asignatura'], true)) {
                 throw ValidationException::withMessages([
                     "asignaciones.{$idx}.tipo_rol" => 'Tipo de asignación no válido.',
@@ -543,18 +566,18 @@ class AsignacionDocenteService
 
             if ($tipoRol === 'jefe') {
                 if (isset($jefesPorCurso[$cursoId]) && $jefesPorCurso[$cursoId] !== $profRef) {
-                    $cursoConf = $cursosExistentes->get($cursoId);
                     throw ValidationException::withMessages([
-                        "asignaciones.{$idx}.curso_id" => "Conflicto: hay más de un Profesor Jefe asignado al {$cursoConf->nivel}° Medio {$cursoConf->letra}.",
+                        "asignaciones.{$idx}.curso_id" => "Conflicto: hay más de un Profesor Jefe asignado al {$cursoDestino->nivel}° Medio {$cursoDestino->letra} ({$cursoDestino->anioEscolar}).",
                     ]);
                 }
-                if (isset($cursosPorJefe[$profRef]) && $cursosPorJefe[$profRef] !== $cursoId) {
+                $claveJefeAnio = "{$profRef}|{$cursoDestino->anioEscolar}";
+                if (isset($cursosPorJefe[$claveJefeAnio]) && $cursosPorJefe[$claveJefeAnio] !== $cursoId) {
                     throw ValidationException::withMessages([
-                        "asignaciones.{$idx}.profesor_ref" => 'Conflicto: un mismo docente no puede ser Profesor Jefe de dos cursos distintos.',
+                        "asignaciones.{$idx}.profesor_ref" => "Conflicto: un mismo docente no puede ser Profesor Jefe de dos cursos distintos en el año {$cursoDestino->anioEscolar}.",
                     ]);
                 }
                 $jefesPorCurso[$cursoId] = $profRef;
-                $cursosPorJefe[$profRef] = $cursoId;
+                $cursosPorJefe[$claveJefeAnio] = $cursoId;
             }
 
             $asignacionesLimpias[] = [
@@ -643,6 +666,159 @@ class AsignacionDocenteService
                 'subsectores_aplicados' => $subsectoresAplicados,
             ],
             'credenciales_creadas' => $credencialesCreadas,
+        ];
+    }
+
+    /**
+     * Clona jefaturas y asignaturas docentes desde una temporada origen hacia una temporada destino
+     * (solo sobre cursos ya cargados en el año destino y sin sobrescribir asignaciones vigentes por defecto).
+     *
+     * @return array{jefaturas_copiadas: int, asignaturas_copiadas: int, omitidas: int, cursos_sin_par: int}
+     */
+    public function clonarCargaDesdeAnio(
+        User $admin,
+        int $anioOrigen,
+        int $anioDestino,
+        bool $sobrescribir = false
+    ): array {
+        if ($anioOrigen === $anioDestino) {
+            throw ValidationException::withMessages([
+                'anio_origen' => 'El año de origen y destino deben ser distintos.',
+            ]);
+        }
+
+        if (app(TemporadaEscolarService::class)->esCerrado($anioDestino)) {
+            throw ValidationException::withMessages([
+                'anio_destino' => "La temporada escolar {$anioDestino} está cerrada y no permite copiar asignaciones.",
+            ]);
+        }
+
+        $cursosOrigen = Curso::with(['asignaturas', 'profesorJefe'])
+            ->where('anioEscolar', $anioOrigen)
+            ->get();
+
+        if ($cursosOrigen->isEmpty()) {
+            throw ValidationException::withMessages([
+                'anio_origen' => "No existen cursos cargados en la temporada {$anioOrigen} para copiar.",
+            ]);
+        }
+
+        $cursosDestino = Curso::with(['asignaturas'])
+            ->where('anioEscolar', $anioDestino)
+            ->get();
+
+        if ($cursosDestino->isEmpty()) {
+            throw ValidationException::withMessages([
+                'anio_destino' => "Primero sube al menos una planilla Excel en la temporada {$anioDestino} antes de copiar asignaciones.",
+            ]);
+        }
+
+        $destinoPorClave = $cursosDestino->keyBy(
+            static fn (Curso $c) => "{$c->nivel}|".strtoupper((string) $c->letra)
+        );
+        $usuariosPorId = User::query()->get()->keyBy(static fn (User $u) => (string) $u->id);
+
+        $jefesOcupadosDestino = [];
+        foreach ($cursosDestino as $cDest) {
+            if ($cDest->profesor_jefe_id) {
+                $jefesOcupadosDestino[(string) $cDest->profesor_jefe_id] = (string) $cDest->id;
+            }
+        }
+
+        $jefaturasCopiadas = 0;
+        $asignaturasCopiadas = 0;
+        $omitidas = 0;
+        $cursosSinPar = 0;
+
+        DB::transaction(function () use (
+            $admin,
+            $anioOrigen,
+            $anioDestino,
+            $sobrescribir,
+            $cursosOrigen,
+            $destinoPorClave,
+            $usuariosPorId,
+            &$jefesOcupadosDestino,
+            &$jefaturasCopiadas,
+            &$asignaturasCopiadas,
+            &$omitidas,
+            &$cursosSinPar
+        ) {
+            foreach ($cursosOrigen as $cursoOrigen) {
+                $clave = "{$cursoOrigen->nivel}|".strtoupper((string) $cursoOrigen->letra);
+                /** @var ?Curso $cursoDest */
+                $cursoDest = $destinoPorClave->get($clave);
+                if (! $cursoDest) {
+                    $cursosSinPar++;
+
+                    continue;
+                }
+
+                // 1. Clonar Profesor Jefe (respetando unicidad por año)
+                if ($cursoOrigen->profesor_jefe_id) {
+                    $jefeId = (string) $cursoOrigen->profesor_jefe_id;
+                    $profJefe = $usuariosPorId->get($jefeId);
+                    $destinoYaTieneJefe = ! empty($cursoDest->profesor_jefe_id);
+                    $jefeOcupadoEnOtroCurso = isset($jefesOcupadosDestino[$jefeId])
+                        && $jefesOcupadosDestino[$jefeId] !== (string) $cursoDest->id;
+
+                    if ($profJefe && (! $destinoYaTieneJefe || $sobrescribir) && ! $jefeOcupadoEnOtroCurso) {
+                        $this->aplicarAsignacionUnitaria($profJefe, $cursoDest, 'jefe');
+                        $jefesOcupadosDestino[$jefeId] = (string) $cursoDest->id;
+                        $jefaturasCopiadas++;
+                    } else {
+                        $omitidas++;
+                    }
+                }
+
+                // 2. Clonar asignaturas por nombre normalizado
+                $asigsDestinoPorNombre = $cursoDest->asignaturas->keyBy(
+                    fn (Asignatura $a) => $this->normalizarTexto((string) $a->nombre)
+                );
+
+                foreach ($cursoOrigen->asignaturas as $asigOrigen) {
+                    $profAsigId = $asigOrigen->pivot?->profesor_id;
+                    if (! $profAsigId) {
+                        continue;
+                    }
+
+                    $profAsig = $usuariosPorId->get((string) $profAsigId);
+                    $nombreNorm = $this->normalizarTexto((string) $asigOrigen->nombre);
+                    /** @var ?Asignatura $asigDest */
+                    $asigDest = $asigsDestinoPorNombre->get($nombreNorm);
+
+                    if (! $profAsig || ! $asigDest) {
+                        $omitidas++;
+
+                        continue;
+                    }
+
+                    $destinoYaTieneProf = ! empty($asigDest->pivot?->profesor_id);
+                    if (! $destinoYaTieneProf || $sobrescribir) {
+                        $this->aplicarAsignacionUnitaria($profAsig, $cursoDest, 'asignatura', $asigDest);
+                        $asignaturasCopiadas++;
+                    } else {
+                        $omitidas++;
+                    }
+                }
+            }
+
+            $this->registrarBitacora($admin, 'CLONAR_CARGA_DOCENTE_ANUAL', [
+                'anio_origen' => $anioOrigen,
+                'anio_destino' => $anioDestino,
+                'sobrescribir' => $sobrescribir,
+                'jefaturas_copiadas' => $jefaturasCopiadas,
+                'asignaturas_copiadas' => $asignaturasCopiadas,
+                'omitidas' => $omitidas,
+                'cursos_sin_par' => $cursosSinPar,
+            ]);
+        });
+
+        return [
+            'jefaturas_copiadas' => $jefaturasCopiadas,
+            'asignaturas_copiadas' => $asignaturasCopiadas,
+            'omitidas' => $omitidas,
+            'cursos_sin_par' => $cursosSinPar,
         ];
     }
 

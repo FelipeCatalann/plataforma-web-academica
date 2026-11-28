@@ -313,16 +313,26 @@ export default function ModalCorreoGmail({
         setCargando(false);
     }, [isOpen, estudiante?.id, destinatarioInicial?.correo, destinatarioInicial?.tipo]);
 
+    // Bloquear scroll del fondo mientras el modal de correo esté abierto (compensando ancho de scrollbar)
     useEffect(() => {
-        if (!isOpen) return;
-        const handleKeyDown = (e) => {
-            if (e.key === 'Escape' && !cargando) {
-                onClose();
-            }
+        if (!isOpen) return undefined;
+        const htmlOverflowPrevio = document.documentElement.style.overflow;
+        const bodyOverflowPrevio = document.body.style.overflow;
+        const bodyPaddingPrevio = document.body.style.paddingRight;
+        const anchoBarra = window.innerWidth - document.documentElement.clientWidth;
+
+        document.documentElement.style.overflow = 'hidden';
+        document.body.style.overflow = 'hidden';
+        if (anchoBarra > 0) {
+            document.body.style.paddingRight = `${anchoBarra}px`;
+        }
+
+        return () => {
+            document.documentElement.style.overflow = htmlOverflowPrevio;
+            document.body.style.overflow = bodyOverflowPrevio;
+            document.body.style.paddingRight = bodyPaddingPrevio;
         };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isOpen, cargando, onClose]);
+    }, [isOpen]);
 
     const cambiarTipoDestinatario = (nuevoTipo) => {
         setTipoDestinatario(nuevoTipo);
@@ -507,12 +517,7 @@ export default function ModalCorreoGmail({
         tipoDestinatario === 'equipo_docente' || tipoDestinatario === 'direccion_utp';
 
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
-            onClick={(e) => {
-                if (e.target === e.currentTarget && !cargando) onClose();
-            }}
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
             <div
                 role="dialog"
                 aria-modal="true"
@@ -538,17 +543,19 @@ export default function ModalCorreoGmail({
                         type="button"
                         onClick={onClose}
                         disabled={cargando}
-                        aria-label="Cerrar ventana de correo Gmail"
-                        className="text-white/80 hover:text-sape-amarillo p-1.5 rounded-lg hover:bg-sape-burdeo-hover transition-colors disabled:opacity-50"
+                        aria-label="Presione aquí para salir"
+                        title="Presione aquí para salir"
+                        className="sape-modal-gmail-cerrar px-3 py-2 rounded-xl inline-flex items-center gap-1.5 text-xs font-bold shadow-sm transition-colors disabled:opacity-50 shrink-0 whitespace-nowrap"
                     >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                        <span>Presione aquí para salir</span>
+                        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" />
                         </svg>
                     </button>
                 </div>
 
                 {/* CUERPO */}
-                <div className="p-5 sm:p-6 overflow-y-auto bg-slate-50 flex-grow space-y-4">
+                <div className="p-5 sm:p-6 overflow-y-auto overscroll-contain bg-slate-50 flex-grow space-y-4">
                     {/* Contexto de estudiante si existe */}
                     {estudiante && (
                         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -891,13 +898,6 @@ export default function ModalCorreoGmail({
                     </button>
 
                     <div className="flex items-center gap-2.5">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="bg-white text-slate-700 font-bold px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-100 transition-colors text-sm"
-                        >
-                            Cerrar
-                        </button>
                         <button
                             type="button"
                             disabled={cargando || !cuerpo.trim() || !correoDestino.trim() || !asunto.trim()}

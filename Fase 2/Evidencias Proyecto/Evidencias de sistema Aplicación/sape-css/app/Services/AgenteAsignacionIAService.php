@@ -75,9 +75,11 @@ class AgenteAsignacionIAService
         User $admin,
         string $instrucciones,
         ?array $propuestaActual = null,
-        ?array $contextoExcel = null
+        ?array $contextoExcel = null,
+        ?int $anioEscolar = null
     ): array {
-        $catalogo = $this->construirCatalogo();
+        $anioObjetivo = $this->resolverAnioEditable($anioEscolar);
+        $catalogo = $this->construirCatalogo($anioObjetivo);
         $systemPrompt = $this->construirSystemPrompt($catalogo);
 
         $partesUsuario = [];
@@ -136,10 +138,15 @@ class AgenteAsignacionIAService
      *
      * @return array{propuesta: array<string, mixed>, contexto_sesion: array<string, mixed>}
      */
-    public function analizarExcel(User $admin, UploadedFile $archivo, ?string $notaContexto = null): array
-    {
+    public function analizarExcel(
+        User $admin,
+        UploadedFile $archivo,
+        ?string $notaContexto = null,
+        ?int $anioEscolar = null
+    ): array {
+        $anioObjetivo = $this->resolverAnioEditable($anioEscolar);
         $extraido = $this->extractorExcel->extraer($archivo);
-        $catalogo = $this->construirCatalogo();
+        $catalogo = $this->construirCatalogo($anioObjetivo);
 
         // Ruta rápida determinista si el archivo corresponde a la Plantilla Oficial SAPE
         if ($extraido['es_plantilla_oficial']) {
@@ -274,12 +281,27 @@ class AgenteAsignacionIAService
         ];
     }
 
+    private function resolverAnioEditable(?int $anioEscolar): int
+    {
+        $temporadas = app(TemporadaEscolarService::class);
+        $anio = $anioEscolar ?? $temporadas->anioActivo();
+
+        if ($temporadas->esCerrado($anio)) {
+            throw ValidationException::withMessages([
+                'anio_escolar' => "La temporada escolar {$anio} está cerrada (modo histórico). Reábrela antes de asignar docentes.",
+            ]);
+        }
+
+        return $anio;
+    }
+
     /**
      * @return array<string, mixed>
      */
-    private function construirCatalogo(): array
+    private function construirCatalogo(int $anioEscolar): array
     {
         $cursos = Curso::with(['asignaturas', 'profesorJefe'])
+            ->where('anioEscolar', $anioEscolar)
             ->orderBy('nivel')
             ->orderBy('letra')
             ->get();
@@ -312,6 +334,7 @@ class AgenteAsignacionIAService
         }
 
         return [
+            'anio_escolar' => $anioEscolar,
             'cursos' => $cursos,
             'profesores' => $profesores,
             'todos_usuarios' => $todosUsuarios,
@@ -405,8 +428,11 @@ class AgenteAsignacionIAService
         $resumenVacantes = 'Cursos sin Profesor Jefe: '.($cursosSinJefe !== [] ? implode(', ', $cursosSinJefe) : 'ninguno')
             ." | Subsectores sin docente asignado: {$subsectoresPendientes}";
 
+        $anioCatalogo = (int) ($catalogo['anio_escolar'] ?? now()->year);
+
         return <<<PROMPT
 Eres el Agente de Asignación Docente de S.A.P.E CSS. Interpreta órdenes del Director o planillas Excel externas de profesores (nómina pura, tabla libre, compacto o matriz) y responde ÚNICAMENTE JSON válido sin texto adicional.
+AÑO ESCOLAR ACTIVO DE TRABAJO: {$anioCatalogo} (todas las asignaciones se aplican exclusivamente sobre los cursos cargados en {$anioCatalogo}).
 
 REGLAS:
 1. Solo JSON válido (sin markdown ni texto fuera del JSON).

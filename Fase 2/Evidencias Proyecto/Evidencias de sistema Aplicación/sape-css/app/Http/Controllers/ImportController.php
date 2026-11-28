@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Imports\ImportadorSyscol;
+use App\Services\TemporadaEscolarService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -21,7 +22,7 @@ class ImportController extends Controller
         return Inertia::render('Admin/ImportarNotas');
     }
 
-    public function revisar(Request $request)
+    public function revisar(Request $request, TemporadaEscolarService $temporadas)
     {
         $request->session()->forget('importacion_revisada');
         $request->validate(self::REGLAS_ARCHIVO);
@@ -33,7 +34,14 @@ class ImportController extends Controller
             ->where('estadoImportacion', 'PROCESADA')
             ->exists() && DB::table('calificaciones')->count() > 0;
 
+        $temporadas->sincronizarDesdeCursos();
+        $anioActivo = $temporadas->anioActivo();
+        $anioDetectado = null;
+
         $resumen = [
+            'anio_escolar' => null,
+            'anio_activo' => $anioActivo,
+            'difiere_anio_activo' => false,
             'cursos' => [],
             'estudiantes' => 0,
             'calificaciones' => 0,
@@ -47,26 +55,51 @@ class ImportController extends Controller
             Excel::import($importador, $archivo);
 
             $cursosIds = $importador->cursosProcesados();
-            if ($cursosIds !== []) {
-                $resumen['cursos'] = DB::table('cursos')
-                    ->whereIn('id', $cursosIds)
-                    ->orderBy('anioEscolar')
-                    ->orderBy('nivel')
-                    ->orderBy('letra')
-                    ->get()
-                    ->map(fn ($curso) => "{$curso->nivel}° Medio {$curso->letra} ({$curso->anioEscolar})")
-                    ->values()
-                    ->all();
-
-                $resumen['estudiantes'] = DB::table('matriculas')
-                    ->whereIn('curso_id', $cursosIds)
-                    ->count();
-
-                $resumen['calificaciones'] = DB::table('calificaciones')
-                    ->join('matriculas', 'calificaciones.matricula_id', '=', 'matriculas.id')
-                    ->whereIn('matriculas.curso_id', $cursosIds)
-                    ->count();
+            if ($cursosIds === []) {
+                throw ValidationException::withMessages([
+                    'archivo_excel' => 'No se detectó ningún curso ni año escolar válido en la hoja NOMINA.',
+                ]);
             }
+
+            $cursosDetectados = DB::table('cursos')
+                ->whereIn('id', $cursosIds)
+                ->orderBy('anioEscolar')
+                ->orderBy('nivel')
+                ->orderBy('letra')
+                ->get(['id', 'anioEscolar', 'nivel', 'letra']);
+
+            $aniosDetectados = $cursosDetectados
+                ->pluck('anioEscolar')
+                ->map(static fn ($a) => (int) $a)
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+
+            if (count($aniosDetectados) !== 1) {
+                throw ValidationException::withMessages([
+                    'archivo_excel' => 'La planilla mezcla más de un año escolar ('.implode(', ', $aniosDetectados).'). Sube un archivo por año escolar.',
+                ]);
+            }
+
+            $anioDetectado = (int) $aniosDetectados[0];
+            $temporadas->validarTemporadaHabilitadaParaImportacion($anioDetectado);
+
+            $resumen['anio_escolar'] = $anioDetectado;
+            $resumen['difiere_anio_activo'] = $anioDetectado !== $anioActivo;
+            $resumen['cursos'] = $cursosDetectados
+                ->map(fn ($curso) => "{$curso->nivel}° Medio {$curso->letra} ({$curso->anioEscolar})")
+                ->values()
+                ->all();
+
+            $resumen['estudiantes'] = DB::table('matriculas')
+                ->whereIn('curso_id', $cursosIds)
+                ->count();
+
+            $resumen['calificaciones'] = DB::table('calificaciones')
+                ->join('matriculas', 'calificaciones.matricula_id', '=', 'matriculas.id')
+                ->whereIn('matriculas.curso_id', $cursosIds)
+                ->count();
         } catch (ValidationException $e) {
             throw $e;
         } catch (\Throwable $e) {
@@ -80,6 +113,7 @@ class ImportController extends Controller
 
         $request->session()->put('importacion_revisada', [
             'hash' => $hash,
+            'anio' => $anioDetectado,
             'expira' => now()->addMinutes(15)->timestamp,
         ]);
 
@@ -89,7 +123,7 @@ class ImportController extends Controller
         ]);
     }
 
-    public function importar(Request $request)
+    public function importar(Request $request, TemporadaEscolarService $temporadas)
     {
         // 1. AUMENTAR EL TIEMPO LÍMITE A 5 MINUTOS (300 segundos)
         set_time_limit(300);
@@ -103,6 +137,12 @@ class ImportController extends Controller
             throw ValidationException::withMessages([
                 'archivo_excel' => 'Revisa esta planilla antes de confirmar la importación.',
             ]);
+        }
+
+        $temporadas->sincronizarDesdeCursos();
+        $anioRevision = isset($revision['anio']) ? (int) $revision['anio'] : null;
+        if ($anioRevision !== null) {
+            $temporadas->validarTemporadaHabilitadaParaImportacion($anioRevision);
         }
 
         // CA-2 (INDG-15/INDG-16), hash idempotencia: la re-carga idéntica no duplica
@@ -144,7 +184,26 @@ class ImportController extends Controller
             $importador = new ImportadorSyscol;
             Excel::import($importador, $archivo);
 
-            foreach ($importador->cursosProcesados() as $cursoProcesadoId) {
+            $cursosProcesados = $importador->cursosProcesados();
+            $aniosProcesados = DB::table('cursos')
+                ->whereIn('id', $cursosProcesados)
+                ->distinct()
+                ->pluck('anioEscolar')
+                ->map(static fn ($a) => (int) $a)
+                ->unique()
+                ->values()
+                ->all();
+
+            if (count($aniosProcesados) !== 1) {
+                throw ValidationException::withMessages([
+                    'archivo_excel' => 'No se pudo identificar un único año escolar en la planilla.',
+                ]);
+            }
+
+            $anioImportado = (int) $aniosProcesados[0];
+            $temporadas->validarTemporadaHabilitadaParaImportacion($anioImportado);
+
+            foreach ($cursosProcesados as $cursoProcesadoId) {
                 DB::table('importacion_excel_curso')->insertOrIgnore([
                     'importacion_excel_id' => $importacionId,
                     'curso_id' => $cursoProcesadoId,
@@ -160,7 +219,7 @@ class ImportController extends Controller
 
             DB::commit();
 
-            return back()->with('success', 'El archivo ha sido procesado e importado exitosamente.');
+            return back()->with('success', "El archivo ha sido procesado e importado exitosamente en la temporada {$anioImportado}.");
         } catch (ValidationException $e) {
             DB::rollBack();
 
@@ -179,12 +238,18 @@ class ImportController extends Controller
      * huérfanos y registro de checksum de importación) para que no queden datos fantasma
      * en los gráficos ni bloqueos al volver a subir el archivo.
      */
-    public function eliminarDatosCurso(string $cursoId)
+    public function eliminarDatosCurso(string $cursoId, TemporadaEscolarService $temporadas)
     {
         $curso = DB::table('cursos')->where('id', $cursoId)->first();
 
         if (! $curso) {
             return back()->withErrors(['curso' => 'El curso seleccionado ya no existe o fue eliminado.']);
+        }
+
+        if ($temporadas->esCerrado((int) $curso->anioEscolar)) {
+            return back()->withErrors([
+                'curso' => "La temporada escolar {$curso->anioEscolar} está cerrada (modo histórico). Reábrela primero si necesitas eliminar un archivo.",
+            ]);
         }
 
         $etiquetaCurso = "{$curso->nivel}° Medio {$curso->letra}";
