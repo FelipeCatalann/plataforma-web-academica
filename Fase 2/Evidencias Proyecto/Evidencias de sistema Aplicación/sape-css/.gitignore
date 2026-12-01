@@ -57,3 +57,6 @@ src/plugins/impeccable-live.client.ts
 # impeccable-live-ignore-end
 
 .impeccable/
+
+cypress.env.json
+cypress/results/

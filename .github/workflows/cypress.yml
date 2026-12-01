@@ -1,0 +1,138 @@
+name: Cypress Tests
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cypress-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        containers: [1, 2]
+    defaults:
+      run:
+        working-directory: 'Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css'
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: sape_e2e
+          POSTGRES_PASSWORD: sape_e2e_password
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd="pg_isready -U sape_e2e -d postgres"
+          --health-interval=5s --health-timeout=5s --health-retries=10
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      APP_URL: http://127.0.0.1:8000
+      E2E_BASE_URL: http://127.0.0.1:8000
+      E2E_ENABLED: 'true'
+      E2E_PROVIDER_MODE: controlled
+      DB_CONNECTION: pgsql
+      DB_URL: '(null)'
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_USERNAME: sape_e2e
+      DB_PASSWORD: sape_e2e_password
+      CACHE_STORE: database
+      SESSION_DRIVER: database
+      SESSION_COOKIE: sape_cypress_session
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      BROADCAST_CONNECTION: 'null'
+      BCRYPT_ROUNDS: '4'
+      LOG_CHANNEL: stderr
+      GROQ_API_KEY: clave-ficticia-cypress
+      SAPE_WHATSAPP_HABILITADO: 'false'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Comprobar Record Key
+        env:
+          CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}
+        run: |
+          if [ -z "$CYPRESS_RECORD_KEY" ]; then
+            echo '::error::Configura el secreto CYPRESS_RECORD_KEY en Settings > Secrets and variables > Actions.'
+            exit 1
+          fi
+
+      - name: Preparar PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, pgsql, mbstring, gd, zip, intl
+          coverage: none
+
+      - name: Preparar Node 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Instalar dependencias PHP
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Preparar estado aislado de Cypress
+        env:
+          CONTAINER_INDEX: ${{ matrix.containers }}
+        run: |
+          worker="${GITHUB_RUN_ID}${GITHUB_RUN_ATTEMPT}${CONTAINER_INDEX}"
+          state_dir="$(mktemp -d "$RUNNER_TEMP/sape-cypress.XXXXXX")"
+          mkdir "$state_dir/excel"
+          password="$(php -r 'echo bin2hex(random_bytes(24));')"
+          key="$(php -r 'echo "base64:".base64_encode(random_bytes(32));')"
+          echo "::add-mask::$password"
+          echo "::add-mask::$key"
+          {
+            echo "E2E_WORKER=$worker"
+            echo "E2E_CYPRESS_RUN=$(php -r 'echo bin2hex(random_bytes(16));')"
+            echo "DB_DATABASE=sape_e2e_worker_$worker"
+            echo "E2E_ACCOUNT_PASSWORD=$password"
+            echo "APP_KEY=$key"
+            echo "E2E_CYPRESS_STATE=$state_dir"
+            echo "E2E_FILES_DIR=$state_dir/excel"
+          } >> "$GITHUB_ENV"
+
+      - name: Crear, migrar y sembrar la base desechable
+        run: |
+          php cypress/tasks/database.php create
+          php artisan migrate --force --no-interaction --database=pgsql
+          php cypress/tasks/database.php mark
+          php cypress/tasks/fixtures.php reset > /dev/null
+          php cypress/tasks/imports.php "$E2E_FILES_DIR"
+
+      - name: Ejecutar Cypress y registrar en Cloud
+        id: cloud
+        uses: cypress-io/github-action@v7
+        with:
+          working-directory: 'Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css'
+          build: npm run build
+          start: php -d upload_max_filesize=16M -d post_max_size=20M -S 127.0.0.1:8000 -t public cypress/tasks/server.php
+          wait-on: 'http://127.0.0.1:8000/up'
+          wait-on-timeout: 120
+          browser: chrome
+          record: true
+          parallel: true
+          group: SAPE CSS Chrome
+          ci-build-id: '${{ github.workflow }}-${{ github.run_id }}-${{ github.run_attempt }}'
+        env:
+          CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Guardar reportes ordinarios
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: cypress-evidencias-${{ matrix.containers }}-${{ github.run_attempt }}
+          path: 'Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/cypress/results/'
+          if-no-files-found: ignore
+          retention-days: 14
