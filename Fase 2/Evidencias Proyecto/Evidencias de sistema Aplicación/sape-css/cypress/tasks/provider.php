@@ -57,7 +57,8 @@ Http::fake([
         if ($modo === 'slow') {
             usleep(2_000_000);
         }
-        $content = '[ALUMNO_1] requiere apoyo focalizado. Revisa Matemática y registra el seguimiento con evidencia de aprendizaje.';
+        $identidad = str_contains($serialized, 'Redacta un informe pedagógico') ? '[ESTUDIANTE]' : '[ALUMNO_1]';
+        $content = $identidad.' requiere apoyo focalizado. Revisa Matemática y registra el seguimiento con evidencia de aprendizaje.';
         $finish = $modo === 'truncated' ? 'length' : 'stop';
         $message = ['role' => 'assistant', 'content' => $modo === 'empty' ? '' : $content];
         if ($modo === 'assignment') {

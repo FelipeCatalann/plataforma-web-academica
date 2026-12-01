@@ -77,9 +77,9 @@ describe('E2E · Experiencia de uso en escritorio y móvil', () => {
                 row(/Lucía/i).should('be.visible');
                 cy.press(Cypress.Keyboard.Keys.TAB);
                 cy.focused().should('be.visible');
-                row(/Lucía/i).contains('button', /Informe IA/i).focus();
-                cy.press(Cypress.Keyboard.Keys.ENTER);
-                dialog().should('be.visible');
+                row(/Lucía/i).contains('button', /Informe IA/i).focus().should('be.focused');
+                cy.press(Cypress.Keyboard.Keys.SPACE);
+                dialog().should('be.visible').and('contain.text', 'Lucía');
                 cy.press(Cypress.Keyboard.Keys.ESC);
                 cy.get('[aria-label="Cerrar modal de informe IA"]').should('not.exist');
             }
