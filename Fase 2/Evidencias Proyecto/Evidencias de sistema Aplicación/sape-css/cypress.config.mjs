@@ -6,6 +6,9 @@ const runDirectory = `cypress/results/${new Date().toISOString().replace(/[:.]/g
 export default defineConfig({
     projectId: '3wya1g',
     defaultBrowser: 'chrome',
+    expose: {
+        requiereVerificacionCorreo: process.env.E2E_EXPECT_EMAIL_VERIFICATION !== 'false',
+    },
     viewportWidth: 1280,
     viewportHeight: 720,
     video: true,

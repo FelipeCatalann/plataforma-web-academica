@@ -870,7 +870,7 @@ export default function PanelDirector({
                                 <h2 className="hidden md:block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mb-3 px-3">
                                     {seccionNombre}
                                 </h2>
-                                <nav aria-label={seccionNombre} className="flex md:flex-col gap-1.5">
+                                <nav aria-label={seccionNombre} className="flex min-w-0 flex-wrap gap-1.5 md:flex-col md:flex-nowrap">
                                     {itemsNavegacion
                                         .filter((item) => item.seccion === seccionNombre)
                                         .map((item) => {

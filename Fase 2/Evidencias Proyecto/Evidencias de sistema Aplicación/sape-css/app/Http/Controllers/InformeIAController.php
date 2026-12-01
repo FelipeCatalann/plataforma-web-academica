@@ -216,7 +216,13 @@ class InformeIAController extends Controller
 
             if ($response->successful()) {
                 $iaService->registrarConsumoYCuota($request->user(), $credenciales, $response);
-                $informeTokenizado = $extraida['content'] ?? 'No se pudo generar el contenido.';
+                $informeTokenizado = trim((string) ($extraida['content'] ?? ''));
+
+                if ($informeTokenizado === '') {
+                    return response()->json([
+                        'error' => 'El proveedor de IA devolvió una respuesta vacía. Intenta generar el informe nuevamente.',
+                    ], 502);
+                }
 
                 // 6. RESTAURACIÓN DE DATOS (Des-enmascaramiento)
                 $informeFinal = str_replace(

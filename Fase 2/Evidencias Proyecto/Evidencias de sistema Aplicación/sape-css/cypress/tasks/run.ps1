@@ -20,6 +20,7 @@ if (-not $env:DB_USERNAME -or -not $env:DB_PASSWORD) {
 $env:APP_ENV = 'testing'
 $env:APP_DEBUG = 'false'
 $env:E2E_ENABLED = 'true'
+if (-not $env:E2E_EXPECT_EMAIL_VERIFICATION) { $env:E2E_EXPECT_EMAIL_VERIFICATION = 'false' }
 $env:DB_CONNECTION = 'pgsql'
 $env:DB_HOST = '127.0.0.1'
 if (-not $env:DB_PORT) { $env:DB_PORT = '5432' }

@@ -51,19 +51,26 @@ describe('Autenticación y sesión', () => {
         request('GET', '/dashboard').its('status').should('eq', 401);
     });
 
-    it('CYP-AUT-006 cuenta sin verificar debe ir a verificación al abrir el dashboard', () => {
+    it('CYP-AUT-006 respeta la política de verificación y conserva el acceso al perfil', () => {
+        const requiereVerificacion = Cypress.expose('requiereVerificacionCorreo');
+
+        state('account-status', 'no_verificado').should('deep.eq', { verified: false, roles: [] });
         credentials('no_verificado').then(({ email, password }) => submitLogin(email, password));
-        cy.location('pathname').should('not.eq', '/login');
-        cy.location('pathname').then((destination) => {
-            cy.visit('/profile');
-            cy.get('#name').should('be.visible');
-            cy.then(() => expect(destination, 'Destino de la cuenta aún no verificada').to.eq('/verify-email'));
-        });
+        cy.location('pathname').should('eq', requiereVerificacion ? '/verify-email' : '/dashboard');
+        if (!requiereVerificacion) {
+            cy.contains(/Cuenta pendiente de asignación escolar/i).should('be.visible');
+        }
+        cy.visit('/profile');
+        cy.get('#name').should('be.visible');
+        request('GET', '/panel-director').its('status').should('eq', 403);
     });
 
     it('CYP-AUT-007 cuenta verificada sin rol ve el estado pendiente', () => {
         login('sin_rol');
         cy.contains(/Cuenta pendiente de asignación escolar/i).should('be.visible');
+        for (const panel of ['/panel-director', '/panel-jefe', '/panel-asignatura']) {
+            request('GET', panel).its('status').should('eq', 403);
+        }
     });
 
     it('CYP-AUT-008 revocar el rol retira el acceso de la sesión abierta', () => {
