@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Imports\ImportadorSyscol;
+use App\Models\MensajeChat;
 use App\Models\SesionChat;
 use App\Models\User;
+use App\Services\ConfiguracionIAService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -288,5 +290,118 @@ class ChatbotPrivacidadTest extends TestCase
 
             return end($mensajes) === ['role' => 'user', 'content' => $mensaje];
         });
+    }
+
+    public function test_chatbot_hace_fallback_automatico_ante_429_y_503_hasta_modelo_salvavidas(): void
+    {
+        Http::fake([
+            'api.groq.com/openai/v1/chat/completions' => Http::sequence()
+                ->push(['error' => ['message' => 'rate limit']], 429)
+                ->push(['error' => ['message' => 'service unavailable']], 503)
+                ->push(['error' => ['message' => 'rate limit']], 429)
+                ->push([
+                    'choices' => [[
+                        'message' => ['content' => 'Respuesta de respaldo para [ALUMNO_1].'],
+                    ]],
+                ], 200),
+        ]);
+
+        $this->actingAs($this->docente);
+        $respuesta = $this->postJson(route('chat.pedagogico'), [
+            'mensaje' => $this->mensajeConNombres(),
+            'curso_id' => $this->cursoId,
+        ]);
+
+        $respuesta->assertOk()
+            ->assertJsonPath('modelo', ConfiguracionIAService::MODELO_SALVAVIDAS_GROQ)
+            ->assertJsonPath('modelo_nombre', 'Llama 3.1 8B Instant');
+
+        $this->assertStringNotContainsString('[ALUMNO_1]', $respuesta->json('respuesta'));
+        $this->assertDatabaseHas('mensaje_chats', [
+            'sesion_id' => $respuesta->json('sesion_id'),
+            'autor' => 'ASISTENTE_IA',
+            'modelo_nombre' => 'Llama 3.1 8B Instant',
+        ]);
+
+        $modelosIntentados = Http::recorded()->map(fn ($par) => $par[0]['model'] ?? null)->all();
+        $this->assertSame([
+            ConfiguracionIAService::MODELO_PREDETERMINADO,
+            'openai/gpt-oss-20b',
+            'qwen/qwen3.8-27b',
+            ConfiguracionIAService::MODELO_SALVAVIDAS_GROQ,
+        ], $modelosIntentados);
+    }
+
+    public function test_chatbot_compacta_contexto_por_alumno_mencionado_y_recorta_historial(): void
+    {
+        Http::fake([
+            'api.groq.com*' => Http::response([
+                'choices' => [['message' => ['content' => 'Análisis listo.']]],
+            ], 200),
+        ]);
+
+        $this->actingAs($this->docente);
+
+        // 1. Consulta general: formato compacto sin sección duplicada de Casos reales prioritarios
+        $primera = $this->postJson(route('chat.pedagogico'), [
+            'mensaje' => 'Resumen general del curso',
+            'curso_id' => $this->cursoId,
+        ])->assertOk();
+
+        $promptGeneral = Http::recorded()[0][0]['messages'][0]['content'];
+        $this->assertStringNotContainsString('Casos reales prioritarios', $promptGeneral);
+        $this->assertStringContainsString('[ALUMNO_1]|RUT:[RUT_1]|Prom:', $promptGeneral);
+        $this->assertStringContainsString('[ALUMNO_9]|RUT:[RUT_9]|Prom:', $promptGeneral);
+
+        // 2. Poblar 3 turnos (6 mensajes) con una respuesta de IA > 500 caracteres en la misma sesión
+        $sesionId = $primera->json('sesion_id');
+        $respuestaLarga = str_repeat('Detalle pedagógico extenso. ', 40); // > 1000 chars
+        for ($i = 1; $i <= 3; $i++) {
+            $msgDocente = MensajeChat::create([
+                'sesion_id' => $sesionId,
+                'autor' => 'DOCENTE',
+                'contenido' => "Turno docente {$i}",
+            ]);
+            $msgDocente->forceFill([
+                'created_at' => now()->addSeconds($i * 2),
+                'updated_at' => now()->addSeconds($i * 2),
+            ])->save();
+
+            $msgIa = MensajeChat::create([
+                'sesion_id' => $sesionId,
+                'autor' => 'ASISTENTE_IA',
+                'contenido' => "Turno IA {$i}: {$respuestaLarga}",
+                'modelo_nombre' => 'GPT-OSS 120B',
+            ]);
+            $msgIa->forceFill([
+                'created_at' => now()->addSeconds($i * 2 + 1),
+                'updated_at' => now()->addSeconds($i * 2 + 1),
+            ])->save();
+        }
+
+        // 3. Consulta mencionando a un alumno específico: solo ese alumno en contexto + historial de máx 4 mensajes + asistente <= 500 chars
+        [$n1, , $a1] = $this->nombresReales;
+        $this->postJson(route('chat.pedagogico'), [
+            'mensaje' => "¿Cómo va {$n1} {$a1}?",
+            'curso_id' => $this->cursoId,
+            'sesion_id' => $sesionId,
+        ])->assertOk();
+
+        $mensajesSegunda = Http::recorded()[1][0]['messages'];
+        // 1 system + 4 historial + 1 user actual = 6 mensajes totales
+        $this->assertCount(6, $mensajesSegunda);
+
+        $promptEspecifico = $mensajesSegunda[0]['content'];
+        $this->assertStringContainsString('Estudiantes consultados:', $promptEspecifico);
+        $this->assertStringContainsString('[ALUMNO_1]|RUT:[RUT_1]|Prom:', $promptEspecifico);
+        $this->assertStringNotContainsString('Nómina (menor a mayor prom.):', $promptEspecifico);
+        $this->assertStringNotContainsString('[ALUMNO_9]|RUT:[RUT_9]', $promptEspecifico);
+
+        $mensajesAsistente = array_values(array_filter($mensajesSegunda, fn ($m) => $m['role'] === 'assistant'));
+        $this->assertCount(2, $mensajesAsistente);
+        foreach ($mensajesAsistente as $msgAsistente) {
+            $this->assertLessThanOrEqual(500, mb_strlen($msgAsistente['content']));
+            $this->assertStringEndsWith('...', $msgAsistente['content']);
+        }
     }
 }

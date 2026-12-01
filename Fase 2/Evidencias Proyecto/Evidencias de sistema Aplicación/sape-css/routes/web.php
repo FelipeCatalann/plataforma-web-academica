@@ -9,15 +9,15 @@ use App\Http\Controllers\InformeIAController;
 use App\Http\Controllers\ProfesorController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SeguimientoPedagogicoController;
-use App\Http\Middleware\AsegurarAccesoAcademico;
 use App\Http\Middleware\VerificarWhatsAppHabilitado;
 use App\Services\ConexionIA;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/', function () {
-    if (auth()->check()) {
+    if (Auth::check()) {
         return redirect()->route('dashboard');
     }
 
@@ -27,14 +27,14 @@ Route::get('/', function () {
     ]);
 });
 
-Route::middleware(['auth', AsegurarAccesoAcademico::class])->group(function () {
+Route::middleware(['auth'])->group(function () {
     Route::get('/chat-pedagogico/sesiones', [ChatbotController::class, 'listarSesiones'])->name('chat.sesiones');
     Route::delete('/chat-pedagogico/sesiones/{sesion}', [ChatbotController::class, 'eliminarSesion'])->name('chat.sesiones.eliminar');
     Route::post('/chat-pedagogico', [ChatbotController::class, 'sendMessage'])->middleware('throttle:ia')->name('chat.pedagogico');
     Route::post('/generar-informe-ia', [InformeIAController::class, 'generarInforme'])->middleware('throttle:ia')->name('informes.generar');
 });
 
-Route::get('/dashboard', [DashboardController::class, 'index'])->middleware(['auth', AsegurarAccesoAcademico::class])->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'index'])->middleware(['auth'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -42,7 +42,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
-Route::middleware(['auth', AsegurarAccesoAcademico::class])->group(function () {
+Route::middleware(['auth'])->group(function () {
     Route::get('/panel-jefe', [ProfesorController::class, 'panelJefe'])->middleware('role:Profesor Jefe')->name('profesor.jefe');
     Route::get('/panel-asignatura', [ProfesorController::class, 'panelAsignatura'])
         ->middleware('role:Profesor Jefe|Profesor de Asignatura')->name('profesor.asignatura');
@@ -58,7 +58,7 @@ Route::middleware(['auth', AsegurarAccesoAcademico::class])->group(function () {
     Route::post('/configuracion/probar-ia', [ConfiguracionController::class, 'probarConexionIA'])->middleware('throttle:ia')->name('configuracion.probar-ia');
 });
 
-Route::middleware(['auth', 'verified', 'role:Administrador'])->group(function () {
+Route::middleware(['auth', 'role:Administrador'])->group(function () {
     Route::post('/admin/asignar-curso', [DashboardController::class, 'asignarCurso'])->name('admin.asignar.curso');
     Route::post('/admin/profesores', [DashboardController::class, 'crearProfesor'])->name('admin.profesores.store');
     // 1. Mostrar la pantalla del formulario (GET)

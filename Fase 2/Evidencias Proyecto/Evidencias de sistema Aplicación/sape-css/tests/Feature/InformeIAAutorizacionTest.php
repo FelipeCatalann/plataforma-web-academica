@@ -156,6 +156,28 @@ class InformeIAAutorizacionTest extends TestCase
             ->assertJsonPath('codigo', 'IA_PROVEEDOR_SIN_CONEXION');
     }
 
+    public function test_informe_hace_fallback_automatico_cuando_primer_modelo_responde_429(): void
+    {
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+                ->push(['error' => ['message' => 'rate limit exceeded']], 429)
+                ->push([
+                    'choices' => [['message' => ['content' => 'Informe respaldo para [ESTUDIANTE] ([RUN]) de [CURSO].']]],
+                ], 200),
+        ]);
+
+        $this->actingAs($this->jefe)->postJson(route('informes.generar'), $this->solicitud())
+            ->assertOk()
+            ->assertJsonPath('modelo', 'openai/gpt-oss-20b')
+            ->assertJsonPath('modelo_nombre', 'GPT-OSS 20B')
+            ->assertJsonPath('informe', 'Informe respaldo para Estudiante Sintético Prueba (RUN-SINTETICO-001) de 1° Medio A.');
+
+        $modelosIntentados = Http::recorded()->map(fn ($par) => $par[0]['model'] ?? null)->all();
+        $this->assertSame(['modelo-ficticio', 'openai/gpt-oss-20b'], $modelosIntentados);
+    }
+
     public function test_el_apoyo_usa_evidencia_de_alerta_y_el_acuerdo_se_guarda_solo_en_su_jefatura(): void
     {
         $destino = route('profesor.seguimiento.guardar', [$this->cursoId, $this->estudianteId]);

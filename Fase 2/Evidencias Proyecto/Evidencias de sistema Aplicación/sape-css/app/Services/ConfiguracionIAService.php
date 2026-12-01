@@ -54,6 +54,31 @@ class ConfiguracionIAService
 
     public const MODELO_PREDETERMINADO = 'openai/gpt-oss-120b';
 
+    public const MODELO_SALVAVIDAS_GROQ = 'llama-3.1-8b-instant';
+
+    public const MODELOS_RESPALDO_GROQ = [
+        [
+            'id' => 'openai/gpt-oss-20b',
+            'model_id' => 'openai/gpt-oss-20b',
+            'nombre' => 'GPT-OSS 20B',
+        ],
+        [
+            'id' => 'qwen/qwen3.8-27b',
+            'model_id' => 'qwen/qwen3.8-27b',
+            'nombre' => 'Qwen 3.8 27B',
+        ],
+        [
+            'id' => self::MODELO_PREDETERMINADO,
+            'model_id' => self::MODELO_PREDETERMINADO,
+            'nombre' => 'GPT-OSS 120B',
+        ],
+        [
+            'id' => self::MODELO_SALVAVIDAS_GROQ,
+            'model_id' => self::MODELO_SALVAVIDAS_GROQ,
+            'nombre' => 'Llama 3.1 8B Instant',
+        ],
+    ];
+
     public const MODELOS_SISTEMA = [
         [
             'id' => self::MODELO_PREDETERMINADO,
