@@ -116,7 +116,7 @@ jobs:
         with:
           working-directory: 'Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css'
           build: npm run build
-          start: php -d upload_max_filesize=16M -d post_max_size=20M -S 127.0.0.1:8000 -t public cypress/tasks/server.php
+          start: php -d upload_max_filesize=16M -d post_max_size=20M -d max_execution_time=90 -S 127.0.0.1:8000 -t public cypress/tasks/server.php
           wait-on: 'http://127.0.0.1:8000/up'
           wait-on-timeout: 120
           browser: chrome
@@ -128,11 +128,15 @@ jobs:
           CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Resumir resultados por ID de caso
+        if: always()
+        run: php cypress/tasks/report.php | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Guardar reportes ordinarios
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: cypress-evidencias-${{ matrix.containers }}-${{ github.run_attempt }}
-          path: 'Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/cypress/results/'
+          path: 'Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/cypress/results/**/junit-*.xml'
           if-no-files-found: ignore
           retention-days: 14

@@ -35,6 +35,7 @@ try {
     );
     if ($action === 'create') {
         $pdo->exec('CREATE DATABASE '.$database.' WITH TEMPLATE template0 ENCODING \'UTF8\'');
+        $pdo->exec('ALTER DATABASE '.$database.' SET synchronous_commit TO off');
     } else {
         $pdo->beginTransaction();
         $pdo->exec('CREATE TABLE cypress_fixture_scope (run_id varchar(32) PRIMARY KEY)');

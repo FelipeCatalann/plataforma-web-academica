@@ -1,10 +1,10 @@
-import { asignaturaLibro, button, jefeLibro, login, reset, row } from '../support/ensayo';
+import { asignaturaLibro, button, dialog, inertia, jefeLibro, login, reset, row, state } from '../support/ensayo';
 
 const roles = { director: '/dashboard', jefe: '/panel-jefe', asignatura: '/panel-asignatura' };
 
 function setTheme(dark) {
     cy.visit('/configuracion');
-    button(dark ? /Modo Oscuro/ : /CSS \(Claro\)/).first().click();
+    cy.contains('button[aria-pressed]', dark ? /Modo Oscuro/ : /CSS \(Claro\)/).click();
     if (dark) cy.get('html').should('have.attr', 'data-theme', 'dark');
     else cy.get('html').should('not.have.attr', 'data-theme', 'dark');
 }
@@ -44,7 +44,9 @@ describe('E2E · Experiencia de uso en escritorio y móvil', () => {
             if (role !== 'director') {
                 cy.get('input[aria-label*="Buscar estudiante"]').filter(':visible').first().type('Lucía');
                 row(/Lucía/i).should('be.visible');
-                row(/Lucía/i).find('button[title],button[aria-label]').first().should('be.enabled');
+                row(/Lucía/i).contains('button', /Informe IA/i).click();
+                dialog().should('contain.text', 'Lucía');
+                dialog().find('[aria-label="Cerrar modal de informe IA"]').click();
             } else {
                 button(/Importar Datos/i).should('be.visible').click();
                 cy.get('main').should('be.visible');
@@ -65,21 +67,37 @@ describe('E2E · Experiencia de uso en escritorio y móvil', () => {
             login(role);
             openPanel(role);
             if (role === 'director') {
-                button(/Importar Datos/i).focus().should('be.focused');
-                cy.press(Cypress.Keyboard.Keys.ENTER);
-                cy.get('input[type=file]').should('exist');
+                cy.visit('/configuracion');
+                cy.contains('button[aria-pressed]', /Modo Oscuro/).focus().should('be.focused');
+                cy.press(Cypress.Keyboard.Keys.SPACE);
+                cy.get('html').should('have.attr', 'data-theme', 'dark');
             } else {
                 const search = () => cy.get('input[aria-label*="Buscar estudiante"]').filter(':visible').first();
                 search().focus().should('be.focused').type('Lucía');
                 row(/Lucía/i).should('be.visible');
                 cy.press(Cypress.Keyboard.Keys.TAB);
                 cy.focused().should('be.visible');
+                row(/Lucía/i).contains('button', /Informe IA/i).focus();
+                cy.press(Cypress.Keyboard.Keys.ENTER);
+                dialog().should('be.visible');
+                cy.press(Cypress.Keyboard.Keys.ESC);
+                cy.get('[aria-label="Cerrar modal de informe IA"]').should('not.exist');
             }
         });
 
-        it('CYP-UX-004 conserva el panel al regresar de configuración con el rol ' + role, () => {
+        it('CYP-UX-004 consulta una nómina extensa y vuelve al panel con el rol ' + role, () => {
+            state('dense-course').should('eq', 30);
             login(role);
             openPanel(role);
+            if (role === 'director') {
+                inertia('/dashboard', ({ props }) => {
+                    expect(props.cursos.find(({ letra }) => letra === 'A').estudiantes_count).to.eq(34);
+                });
+                cy.contains(/Total Estudiantes/i).should('be.visible');
+            } else {
+                cy.get('tbody tr').should('have.length.at.least', 33);
+                row(/Ensayo30/i).scrollIntoView().should('be.visible');
+            }
             cy.visit('/configuracion');
             cy.go('back');
             cy.location('pathname').should('eq', path);

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 export function setupNodeEvents(on, config, profile = 'core') {
     const tasks = [
         'reset', 'clear-login-limit', 'expire-session', 'grant-jefe', 'revoke-roles', 'account-status',
-        'counts', 'seasons', 'assignments', 'whatsapp-count',
+        'counts', 'seasons', 'assignments', 'whatsapp-count', 'dense-course',
     ];
     const privateValues = new Set(['MUESTRA_FICTICIA_IA_921']);
     if (profile === 'protected') tasks.push('verification-link', 'reset-token', 'user-configuration-protected');
@@ -65,7 +65,7 @@ export function setupNodeEvents(on, config, profile = 'core') {
             }
             try {
                 const result = JSON.parse(execFileSync('php', ['cypress/tasks/fixtures.php', action, account, variant], {
-                    cwd: config.projectRoot, encoding: 'utf8', timeout: 30_000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+                    cwd: config.projectRoot, encoding: 'utf8', timeout: 75_000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
                 }));
                 if (profile === 'protected' && typeof result === 'string') {
                     privateValues.add(result);

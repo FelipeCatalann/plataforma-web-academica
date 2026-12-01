@@ -54,9 +54,11 @@ describe('Autenticación y sesión', () => {
     it('CYP-AUT-006 cuenta sin verificar debe ir a verificación al abrir el dashboard', () => {
         credentials('no_verificado').then(({ email, password }) => submitLogin(email, password));
         cy.location('pathname').should('not.eq', '/login');
-        cy.location('pathname', { timeout: 1_500 }).should('eq', '/verify-email');
-        cy.visit('/profile');
-        cy.get('#name').should('be.visible');
+        cy.location('pathname').then((destination) => {
+            cy.visit('/profile');
+            cy.get('#name').should('be.visible');
+            cy.then(() => expect(destination, 'Destino de la cuenta aún no verificada').to.eq('/verify-email'));
+        });
     });
 
     it('CYP-AUT-007 cuenta verificada sin rol ve el estado pendiente', () => {

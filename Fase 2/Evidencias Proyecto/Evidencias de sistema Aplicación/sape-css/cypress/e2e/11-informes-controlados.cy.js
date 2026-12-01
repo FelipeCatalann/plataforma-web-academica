@@ -65,8 +65,7 @@ describe('E2E · Informes pedagógicos con proveedor controlado', () => {
         generateInModal();
         cy.window().then((win) => cy.stub(win.navigator.clipboard, 'writeText').resolves().as('copy'));
         draft().invoke('val').then((original) => {
-            draft().clear();
-            draft().type(reviewed);
+            draft().type('{selectall}' + reviewed);
             button(/Copiar informe/i).click();
             cy.get('@copy').should('have.been.calledWithExactly', reviewed);
             button(/Restaurar original IA/i).click();
@@ -79,8 +78,7 @@ describe('E2E · Informes pedagógicos con proveedor controlado', () => {
         login('jefe');
         generateInModal();
         cy.window().then((win) => cy.stub(win, 'open').as('external'));
-        draft().clear();
-        draft().type(reviewed);
+        draft().type('{selectall}' + reviewed);
         cy.get('#informe-gmail-para').clear();
         cy.get('#informe-gmail-para').type('contacto-lucia@sape-e2e.test');
         cy.get('#informe-gmail-asunto').clear();

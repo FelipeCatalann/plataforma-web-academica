@@ -46,6 +46,7 @@ $account = static function () use ($catalogo, $arg): User {
 $academic = static fn (): array => app(PreparadorAcademico::class)->preparar($worker);
 $response = match ($action) {
     'reset' => DB::transaction(static function () use ($run, $worker, $academic): array {
+        DB::statement('set local synchronous_commit to off');
         DB::selectOne('select pg_advisory_xact_lock(hashtext(?))', ['cypress-fixtures-'.$run]);
         // La marca única de arriba limita este reinicio a la base desechable de esta corrida.
         DB::statement('truncate table users, roles, apoderados, estudiantes, cursos, asignaturas, anios_escolares, importacion_excels, sessions, cache, password_reset_tokens, configuracion_ia_institucional restart identity cascade');
@@ -117,6 +118,34 @@ $response = match ($action) {
     )),
     'seasons' => DB::table('anios_escolares')->orderBy('anio')->get(['anio', 'estado', 'es_actual'])->all(),
     'whatsapp-count' => DB::table((new App\Models\EnlaceWhatsApp)->getTable())->count(),
+    'dense-course' => DB::transaction(static function () use ($worker): int {
+        $course = DB::table('cursos')->where('anioEscolar', 2026)->where('letra', 'A')->sole();
+        $subject = DB::table('asignatura_curso as ac')->join('asignaturas as a', 'a.id', '=', 'ac.asignatura_id')
+            ->where('ac.curso_id', $course->id)->where('a.codigo', 'MAT')->sole(['ac.id']);
+        $students = $enrollments = $grades = [];
+        foreach (range(1, 30) as $number) {
+            $student = (string) Uuid::uuid5(Uuid::NAMESPACE_URL, "sape-css/e2e/$worker/nomina/estudiante/$number");
+            $enrollment = (string) Uuid::uuid5(Uuid::NAMESPACE_URL, "sape-css/e2e/$worker/nomina/matricula/$number");
+            $students[] = [
+                'id' => $student, 'nombres' => sprintf('Ensayo%02d', $number), 'apellidos' => 'Nómina sintética',
+                'identificadorInterno' => "E2E-$worker-nomina-$number", 'activo' => true,
+            ];
+            $enrollments[] = [
+                'id' => $enrollment, 'estudiante_id' => $student, 'curso_id' => $course->id,
+                'fechaIngreso' => '2026-03-02', 'estado' => 'ACTIVO', 'vigente' => true, 'asistencia_pct' => 90,
+            ];
+            $grades[] = [
+                'id' => (string) Uuid::uuid5(Uuid::NAMESPACE_URL, "sape-css/e2e/$worker/nomina/nota/$number"),
+                'matricula_id' => $enrollment, 'asignatura_curso_id' => $subject->id, 'valor' => 5.0,
+                'ponderacion' => 1.0, 'evaluacion' => 'REGULAR', 'semestre' => 1, 'fecha' => '2026-05-13',
+            ];
+        }
+        DB::table('estudiantes')->insert($students);
+        DB::table('matriculas')->insert($enrollments);
+        DB::table('calificaciones')->insert($grades);
+
+        return count($students);
+    }),
     'assignments' => DB::table('asignatura_curso as ac')->join('cursos as c', 'c.id', '=', 'ac.curso_id')
         ->join('asignaturas as a', 'a.id', '=', 'ac.asignatura_id')
         ->orderBy('c.anioEscolar')->orderBy('c.letra')->orderBy('a.codigo')

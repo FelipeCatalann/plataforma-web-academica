@@ -36,13 +36,14 @@ describe('Paneles académicos', () => {
         });
     });
 
-    it('E2E-017 buscar Lucía abre su ficha con la asistencia conocida', () => {
+    it('E2E-017 buscar Lucía abre su ficha con las notas y el historial esperados', () => {
         login('jefe');
         jefeLibro();
         search().type('Lucía');
         row(/Lucía/i).contains('button', /Ver Notas/i).click();
-        cy.contains(/Asistencia/i).should('be.visible');
-        cy.get('#app').should('contain.text', '92,5');
+        cy.contains('h1', /Lucía Ensayo SAPE/i).should('be.visible');
+        row(/^Matemática/).should('contain.text', '3.9');
+        cy.contains(/Asistencia 90\.0%/i).should('be.visible');
     });
 
     it('E2E-018 cambia el semestre del mapa térmico de Jefatura', () => {
