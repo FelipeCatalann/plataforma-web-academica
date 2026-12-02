@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -162,59 +163,87 @@ class ChatbotPrivacidadTest extends TestCase
         $this->assertDatabaseCount('sesion_chats', 0);
     }
 
-    public function test_plan_de_apoyo_usa_evidencia_individual_solo_de_las_asignaturas_autorizadas(): void
+    public function test_chat_reintenta_una_respuesta_cortada_y_guarda_solo_la_respuesta_completa(): void
     {
-        $asignatura = DB::table('asignatura_curso')->where('curso_id', $this->cursoId)->first();
-        $nombreAsignatura = DB::table('asignaturas')->where('id', $asignatura->asignatura_id)->value('nombre');
-        DB::table('cursos')->where('id', $this->cursoId)->update(['profesor_jefe_id' => null]);
-        DB::table('asignatura_curso')->where('id', $asignatura->id)->update(['profesor_id' => $this->docente->id]);
-        $this->docente->syncRoles(Role::findOrCreate('Profesor de Asignatura', 'web'));
+        $fragmento = 'Propón tutorías y **segu';
+        $respuestaCompleta = 'Propón tutorías y revisa el progreso una vez por semana.';
+        Http::fake([
+            'api.groq.com*' => Http::sequence()
+                ->push(['choices' => [['finish_reason' => 'length', 'message' => ['content' => $fragmento]]], 'usage' => ['total_tokens' => 100]])
+                ->push(['choices' => [['finish_reason' => 'stop', 'message' => ['content' => $respuestaCompleta]]], 'usage' => ['total_tokens' => 150]]),
+        ]);
 
-        $matricula = DB::table('matriculas')
-            ->join('estudiantes', 'estudiantes.id', '=', 'matriculas.estudiante_id')
-            ->where('matriculas.curso_id', $this->cursoId)
-            ->where('matriculas.vigente', true)
-            ->orderBy('estudiantes.identificadorInterno')
-            ->first(['matriculas.id', 'estudiantes.nombres', 'estudiantes.apellidos']);
-        DB::table('calificaciones')->where('matricula_id', $matricula->id)
-            ->where('asignatura_curso_id', $asignatura->id)->update(['valor' => 4.8]);
-        $nombre = "{$matricula->nombres} {$matricula->apellidos}";
-
-        Http::fake(['api.groq.com*' => Http::response(['choices' => [['message' => ['content' => 'Seguimiento preventivo.']]]])]);
         $this->actingAs($this->docente)->postJson(route('chat.pedagogico'), [
-            'mensaje' => "Haz un plan de apoyo para {$nombre}.",
+            'mensaje' => 'Sugiere un plan de acompañamiento.',
             'curso_id' => $this->cursoId,
-        ])->assertOk();
+            'extension_ia' => 'breve',
+        ])->assertOk()->assertJsonPath('respuesta', $respuestaCompleta);
 
-        $mensajes = Http::recorded()[0][0]['messages'];
-        $prompt = $mensajes[0]['content'];
-        $this->assertMatchesRegularExpression('/'.preg_quote($nombreAsignatura, '/').' \(promedio 4\.8, \d+ calificaciones\)/u', $prompt);
-        $this->assertStringContainsString('plantea seguimiento preventivo', $prompt);
-        $this->assertStringContainsString('No fijes una meta de nota si el docente no la pidió', $prompt);
-        $this->assertStringNotContainsString($nombre, implode("\n", array_column($mensajes, 'content')));
-        foreach (DB::table('asignaturas')->where('id', '!=', $asignatura->asignatura_id)->pluck('nombre') as $otroRamo) {
-            $this->assertStringNotContainsString("{$otroRamo} (promedio", $prompt);
-        }
+        Http::assertSentCount(2);
+        $primera = Http::recorded()[0][0];
+        $segunda = Http::recorded()[1][0];
+        $this->assertSame($primera['model'], $segunda['model']);
+        $this->assertSame(950, $primera['max_completion_tokens']);
+        $this->assertSame(1900, $segunda['max_completion_tokens']);
+        $this->assertStringContainsString('máximo 2 párrafos cortos o 4 puntos clave', $segunda['messages'][0]['content']);
+        $this->assertStringNotContainsString($fragmento, implode("\n", array_column($segunda['messages'], 'content')));
+        $this->assertDatabaseCount('sesion_chats', 1);
+        $this->assertDatabaseCount('mensaje_chats', 2);
+        $this->assertDatabaseHas('mensaje_chats', ['autor' => 'ASISTENTE_IA', 'contenido' => $respuestaCompleta]);
+        $this->assertSame(250, $this->docente->fresh()->configuracion_ia['metricas_consumo']['total_tokens']);
     }
 
-    public function test_chat_convierte_etiquetas_de_salto_en_lineas_en_respuestas_nuevas_y_guardadas(): void
+    public function test_chat_avisa_si_el_reintento_tambien_se_corta_y_no_guarda_el_fragmento(): void
     {
-        $formatoProveedor = '### Plan de apoyo<br>Acción concreta \<BR />Evidencia &lt;br/&gt; Revisar el avance.';
-        $formatoChat = "### Plan de apoyo  \nAcción concreta  \nEvidencia  \nRevisar el avance.";
-        Http::fake(['api.groq.com*' => Http::response(['choices' => [['message' => ['content' => $formatoProveedor]]]])]);
-        $this->actingAs($this->docente);
-        $respuesta = $this->postJson(route('chat.pedagogico'), [
-            'mensaje' => 'Propón un plan de acción para este curso.',
+        $fragmento = ['choices' => [['finish_reason' => 'length', 'message' => ['content' => 'Respuesta sin terminar']]]];
+        Http::fake(['api.groq.com*' => Http::sequence()->push($fragmento)->push($fragmento)]);
+
+        $this->actingAs($this->docente)->postJson(route('chat.pedagogico'), [
+            'mensaje' => 'Sugiere un plan de acompañamiento.',
             'curso_id' => $this->cursoId,
-        ])->assertOk()->assertJsonPath('respuesta', $formatoChat);
+        ])->assertStatus(502)->assertJsonPath('respuesta', 'El modelo no logró terminar la respuesta. Reintenta la consulta o pide una parte más específica.');
 
-        $sesion = $respuesta->json('sesion_id');
-        $this->assertDatabaseHas('mensaje_chats', ['sesion_id' => $sesion, 'contenido' => $formatoChat]);
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('sesion_chats', 0);
+        $this->assertDatabaseCount('mensaje_chats', 0);
+    }
 
-        DB::table('mensaje_chats')->where('sesion_id', $sesion)
-            ->where('autor', 'ASISTENTE_IA')->update(['contenido' => $formatoProveedor]);
-        $this->getJson(route('chat.sesiones', ['curso_id' => $this->cursoId]))
-            ->assertOk()->assertJsonPath('sesiones.0.mensajes.1.content', $formatoChat);
+    public function test_resumen_de_notas_bajo_cuatro_respeta_el_alcance_y_el_formato_elegido(): void
+    {
+        $asignaturaId = DB::table('asignatura_curso')->where('curso_id', $this->cursoId)->value('id');
+        $matriculaId = DB::table('matriculas')->where('curso_id', $this->cursoId)->where('vigente', true)->value('id');
+        DB::table('cursos')->where('id', $this->cursoId)->update(['profesor_jefe_id' => null]);
+        DB::table('asignatura_curso')->where('id', $asignaturaId)->update(['profesor_id' => $this->docente->id]);
+        $this->docente->assignRole(Role::findOrCreate('Profesor de Asignatura', 'web'));
+
+        DB::table('calificaciones')->where('asignatura_curso_id', '!=', $asignaturaId)->update(['valor' => 3.0]);
+        DB::table('calificaciones')->where('asignatura_curso_id', $asignaturaId)->update(['valor' => 0, 'evaluacion' => 'EXIMIDO']);
+        foreach ([3.9, 4.0, 7.0] as $valor) {
+            DB::table('calificaciones')->insert([
+                'id' => (string) Str::uuid(), 'matricula_id' => $matriculaId, 'asignatura_curso_id' => $asignaturaId,
+                'valor' => $valor, 'ponderacion' => 1, 'evaluacion' => 'REGULAR', 'semestre' => 1, 'fecha' => '2026-04-01',
+            ]);
+        }
+
+        Http::fake(['api.groq.com*' => Http::response(['choices' => [['message' => ['content' => 'Resumen de prueba']]]])]);
+        $consulta = ['mensaje' => 'Sugiere medidas a partir del rendimiento.', 'curso_id' => $this->cursoId];
+        $this->actingAs($this->docente)->postJson(route('chat.pedagogico'), $consulta + [
+            'formato_visual_ia' => 'texto_plano',
+        ])->assertOk()->assertJsonPath('modelo', 'openai/gpt-oss-120b');
+
+        $peticion = Http::recorded()[0][0];
+        $prompt = $peticion['messages'][0]['content'];
+        $this->assertSame('https://api.groq.com/openai/v1/chat/completions', $peticion->url());
+        $this->assertSame(0.5, $peticion['temperature']);
+        $this->assertStringContainsString('Calificaciones bajo 4.0: 1 de 3 calificaciones numéricas (33%).', $prompt);
+        $this->assertStringContainsString('Responde en texto plano', $prompt);
+        $this->assertStringNotContainsString('Responde en Markdown', $prompt);
+
+        DB::table('calificaciones')->where('asignatura_curso_id', $asignaturaId)->update(['valor' => 0, 'evaluacion' => 'EXIMIDO']);
+        $this->postJson(route('chat.pedagogico'), $consulta + ['formato_visual_ia' => 'markdown'])->assertOk();
+        $prompt = Http::recorded()[1][0]['messages'][0]['content'];
+        $this->assertStringContainsString('Calificaciones bajo 4.0: sin calificaciones numéricas.', $prompt);
+        $this->assertStringContainsString('Responde en Markdown', $prompt);
     }
 
     public function test_nombres_no_llegan_a_groq_y_respuesta_restaurada(): void
@@ -288,5 +317,41 @@ class ChatbotPrivacidadTest extends TestCase
 
             return end($mensajes) === ['role' => 'user', 'content' => $mensaje];
         });
+    }
+
+    public function test_chat_transforma_tablas_markdown_multicolumna_y_etiquetas_br_en_bloques_legibles(): void
+    {
+        $tablaCruda = implode("\n", [
+            '| Fase | Objetivo | Acciones concretas | Asignaturas <4.0 | Responsable | Tiempo estimado |',
+            '|---|---|---|---|---|---|',
+            '| 1. Diagnóstico | Identificar causas de bajo rendimiento. | • Revisión de notas por asignatura. <br>• Análisis de asistencia. <br>• Entrevista breve. | **Matemática (3.2)** | Jefe de Departamento | 1 día |',
+            '| 2. Apoyo académico | Mejorar comprensión en Matemática. | • Sesiones de tutoría 1-a-1. <br>• Material de repaso. | **Geometría 3D (3.4)** | Profesor de Matemática | 4 semanas |',
+        ]);
+
+        Http::fake([
+            'api.groq.com*' => Http::response([
+                'choices' => [[
+                    'finish_reason' => 'stop',
+                    'message' => ['content' => $tablaCruda],
+                ]],
+            ], 200),
+        ]);
+        $this->actingAs($this->docente);
+
+        $res = $this->postJson(route('chat.pedagogico'), [
+            'mensaje' => 'Sugiere un plan de acompañamiento por fases.',
+            'curso_id' => $this->cursoId,
+        ])->assertOk();
+
+        $texto = (string) $res->json('respuesta');
+
+        $this->assertStringNotContainsString('<br>', $texto);
+        $this->assertStringNotContainsString('Fase:** Objetivo — Acciones concretas', $texto);
+        $this->assertStringContainsString('### 1. Diagnóstico', $texto);
+        $this->assertStringContainsString('- **Objetivo:** Identificar causas de bajo rendimiento.', $texto);
+        $this->assertStringContainsString("- **Acciones concretas:**\n  - Revisión de notas por asignatura.\n  - Análisis de asistencia.\n  - Entrevista breve.", $texto);
+        $this->assertStringContainsString('- **Asignaturas <4.0:** **Matemática (3.2)**', $texto);
+        $this->assertStringContainsString('- **Responsable:** Jefe de Departamento', $texto);
+        $this->assertStringContainsString('- **Tiempo estimado:** 1 día', $texto);
     }
 }

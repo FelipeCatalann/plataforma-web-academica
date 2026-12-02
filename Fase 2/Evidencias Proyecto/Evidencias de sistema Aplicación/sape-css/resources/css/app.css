@@ -2,6 +2,29 @@
 @tailwind components;
 @tailwind utilities;
 
+#nprogress {
+    pointer-events: none;
+}
+
+#nprogress .bar {
+    position: fixed;
+    z-index: 1031;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: #e5e632;
+}
+
+#nprogress .peg {
+    position: absolute;
+    right: 0;
+    width: 100px;
+    height: 100%;
+    box-shadow: 0 0 10px #e5e632, 0 0 5px #e5e632;
+    transform: rotate(3deg) translateY(-4px);
+}
+
 .welcome-direct {
     display: flex;
     flex: 1;
@@ -139,7 +162,11 @@ html[data-theme="dark"] body {
 html[data-theme="dark"] .bg-slate-50\/90,
 html[data-theme="dark"] .bg-slate-50\/80,
 html[data-theme="dark"] .bg-slate-50\/70,
-html[data-theme="dark"] .bg-slate-50 {
+html[data-theme="dark"] .bg-slate-50\/60,
+html[data-theme="dark"] .bg-slate-50\/50,
+html[data-theme="dark"] .bg-slate-50\/40,
+html[data-theme="dark"] .bg-slate-50,
+html[data-theme="dark"] .bg-gray-50 {
     background-color: var(--dm-canvas) !important;
 }
 
@@ -153,7 +180,10 @@ html[data-theme="dark"] .bg-white .bg-slate-50,
 html[data-theme="dark"] .bg-white .bg-slate-50\/90,
 html[data-theme="dark"] .bg-white .bg-slate-50\/80,
 html[data-theme="dark"] .bg-white .bg-slate-50\/70,
-html[data-theme="dark"] .bg-white .bg-slate-50\/50 {
+html[data-theme="dark"] .bg-white .bg-slate-50\/60,
+html[data-theme="dark"] .bg-white .bg-slate-50\/50,
+html[data-theme="dark"] .bg-white .bg-slate-50\/40,
+html[data-theme="dark"] .bg-white .bg-gray-50 {
     background-color: var(--dm-elevated) !important;
 }
 
@@ -166,14 +196,21 @@ html[data-theme="dark"] .bg-white\/80,
 html[data-theme="dark"] .bg-white\/90,
 html[data-theme="dark"] .bg-white\/95,
 html[data-theme="dark"] .hover\:bg-white:hover,
-html[data-theme="dark"] .hover\:bg-white\/60:hover {
+html[data-theme="dark"] .hover\:bg-white\/60:hover,
+html[data-theme="dark"] .focus-within\:bg-white:focus-within {
     background-color: var(--dm-inset) !important;
 }
 
 html[data-theme="dark"] .bg-slate-100,
 html[data-theme="dark"] .bg-slate-100\/90,
-html[data-theme="dark"] .bg-slate-100\/80 {
+html[data-theme="dark"] .bg-slate-100\/80,
+html[data-theme="dark"] .bg-slate-100\/70 {
     background-color: var(--dm-hover) !important;
+    color: #f8fafc !important;
+}
+
+html[data-theme="dark"] .bg-slate-200 {
+    background-color: var(--dm-border) !important;
     color: #f8fafc !important;
 }
 
@@ -221,13 +258,22 @@ html[data-theme="dark"] .divide-slate-200\/70 > :not([hidden]) ~ :not([hidden]) 
 
 html[data-theme="dark"] .hover\:bg-slate-50:hover,
 html[data-theme="dark"] .hover\:bg-slate-50\/80:hover,
+html[data-theme="dark"] .hover\:bg-slate-50\/70:hover,
+html[data-theme="dark"] .hover\:bg-gray-50:hover,
 html[data-theme="dark"] .hover\:bg-slate-100:hover,
 html[data-theme="dark"] .hover\:bg-slate-200:hover,
 html[data-theme="dark"] .hover\:bg-gray-100:hover,
+html[data-theme="dark"] .focus\:bg-slate-50:focus,
 html[data-theme="dark"] .focus\:bg-slate-100:focus,
 html[data-theme="dark"] .focus\:bg-gray-100:focus {
     background-color: var(--dm-hover) !important;
     color: #ffffff !important;
+}
+
+html[data-theme="dark"] .hover\:bg-red-50:hover,
+html[data-theme="dark"] .bg-red-50\/40,
+html[data-theme="dark"] .bg-red-50\/95 {
+    background-color: rgba(153, 27, 27, 0.28) !important;
 }
 
 /* 6. Inputs, selects, checkboxes y buscadores */
@@ -274,7 +320,17 @@ html[data-theme="dark"] .bg-sape-burdeo\/\[0\.02\] {
 }
 
 /* 8. Botones con texto o borde rojo / secundario: TEXTO BLANCO y borde rojo limpio */
-html[data-theme="dark"] button.bg-white,
+html[data-theme="dark"] button.bg-white {
+    background-color: var(--dm-elevated) !important;
+    border-color: var(--dm-input-border) !important;
+    color: #ffffff !important;
+}
+
+html[data-theme="dark"] button.bg-white:hover {
+    background-color: var(--dm-hover) !important;
+    color: #ffffff !important;
+}
+
 html[data-theme="dark"] button.bg-slate-100,
 html[data-theme="dark"] button.text-red-700,
 html[data-theme="dark"] button.text-red-600,
@@ -286,6 +342,18 @@ html[data-theme="dark"] button.border-red-200 span,
 html[data-theme="dark"] button.text-red-700 span,
 html[data-theme="dark"] button.text-red-600 span {
     color: #ffffff !important;
+}
+
+html[data-theme="dark"] .bg-red-100,
+html[data-theme="dark"] .hover\:bg-red-100:hover {
+    background-color: rgba(239, 68, 68, 0.24) !important;
+    color: #ffffff !important;
+}
+
+html[data-theme="dark"] .bg-emerald-100,
+html[data-theme="dark"] .hover\:bg-emerald-100:hover {
+    background-color: rgba(16, 185, 129, 0.24) !important;
+    color: #d1fae5 !important;
 }
 
 html[data-theme="dark"] button.border-red-300,
@@ -314,6 +382,9 @@ html[data-theme="dark"] .bg-emerald-50 {
     border-color: rgba(52, 211, 153, 0.4) !important;
     color: #d1fae5 !important;
 }
+html[data-theme="dark"] .border-emerald-200 {
+    border-color: rgba(52, 211, 153, 0.35) !important;
+}
 html[data-theme="dark"] .text-emerald-700,
 html[data-theme="dark"] .text-emerald-800,
 html[data-theme="dark"] .text-emerald-900 {
@@ -331,16 +402,21 @@ html[data-theme="dark"] .text-amber-900 {
     color: #fcd34d !important;
 }
 
-html[data-theme="dark"] .bg-red-50 {
-    background-color: rgba(239, 68, 68, 0.15) !important;
-    border-color: rgba(248, 113, 113, 0.55) !important;
-    color: #ffffff !important;
+html[data-theme="dark"] .bg-red-50,
+html[data-theme="dark"] .bg-red-50\/95 {
+    background-color: #2b1316 !important;
+    border-color: #7f1d1d !important;
+    color: #fecaca !important;
+}
+html[data-theme="dark"] .border-red-200,
+html[data-theme="dark"] .border-red-300 {
+    border-color: #7f1d1d !important;
 }
 html[data-theme="dark"] .text-red-600,
 html[data-theme="dark"] .text-red-700,
 html[data-theme="dark"] .text-red-800,
 html[data-theme="dark"] .text-red-900 {
-    color: #ffffff !important;
+    color: #fca5a5 !important;
 }
 
 html[data-theme="dark"] .bg-blue-50 {
@@ -350,6 +426,85 @@ html[data-theme="dark"] .bg-blue-50 {
 }
 html[data-theme="dark"] .text-blue-700 {
     color: #93c5fd !important;
+}
+
+.mapa-termico-bajo {
+    background-color: #fee2e2;
+    color: #991b1b;
+}
+
+.mapa-termico-medio {
+    background-color: #fef3c7;
+    color: #854d0e;
+}
+
+.mapa-termico-alto {
+    background-color: #d1fae5;
+    color: #065f46;
+}
+
+html[data-theme="dark"] .mapa-termico-bajo {
+    background-color: #50252d;
+    color: #fecaca;
+}
+
+html[data-theme="dark"] .mapa-termico-medio {
+    background-color: #413018;
+    color: #fde68a;
+}
+
+html[data-theme="dark"] .mapa-termico-alto {
+    background-color: #153b35;
+    color: #a7f3d0;
+}
+
+/* Numeral limpio de promedio / nota (sin caja, color condicional Decreto 67) */
+.sape-nota-valor {
+    display: inline-block;
+    min-width: 2.25rem;
+    text-align: right;
+    font-size: 0.875rem;
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    background-color: transparent;
+    border: 0;
+    padding: 0;
+}
+.sape-nota-inline {
+    display: inline;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    font-variant-numeric: tabular-nums;
+    line-height: inherit;
+    background-color: transparent;
+    border: 0;
+    padding: 0;
+}
+.sape-nota-valor[data-estado="critico"],
+.sape-nota-inline[data-estado="critico"] {
+    color: #dc2626;
+}
+.sape-nota-valor[data-estado="atencion"],
+.sape-nota-inline[data-estado="atencion"] {
+    color: #b45309;
+}
+.sape-nota-valor[data-estado="optimo"],
+.sape-nota-inline[data-estado="optimo"] {
+    color: #047857;
+}
+html[data-theme="dark"] .sape-nota-valor[data-estado="critico"],
+html[data-theme="dark"] .sape-nota-inline[data-estado="critico"] {
+    color: #f87171;
+}
+html[data-theme="dark"] .sape-nota-valor[data-estado="atencion"],
+html[data-theme="dark"] .sape-nota-inline[data-estado="atencion"] {
+    color: #fbbf24;
+}
+html[data-theme="dark"] .sape-nota-valor[data-estado="optimo"],
+html[data-theme="dark"] .sape-nota-inline[data-estado="optimo"] {
+    color: #34d399;
 }
 
 /* 10. Gráficos Recharts (Modo Claro y Modo Oscuro) */
@@ -369,11 +524,30 @@ html[data-theme="dark"] .recharts-tooltip-cursor {
     stroke: transparent !important;
     display: none !important;
 }
+.sape-chart-value {
+    fill: #1e293b;
+    font-variant-numeric: tabular-nums;
+}
 html[data-theme="dark"] .recharts-cartesian-grid line {
     stroke: var(--dm-border) !important;
 }
 html[data-theme="dark"] .recharts-text {
     fill: var(--dm-text-muted) !important;
+}
+html[data-theme="dark"] .recharts-cartesian-axis-tick text {
+    fill: var(--dm-text-muted) !important;
+}
+html[data-theme="dark"] .recharts-text.sape-chart-value,
+html[data-theme="dark"] .sape-chart-value {
+    fill: #f8fafc !important;
+}
+html[data-theme="dark"] .recharts-text.sape-chart-ref-min,
+html[data-theme="dark"] .sape-chart-ref-min {
+    fill: #f87171 !important;
+}
+html[data-theme="dark"] .recharts-text.sape-chart-ref-prom,
+html[data-theme="dark"] .sape-chart-ref-prom {
+    fill: #60a5fa !important;
 }
 html[data-theme="dark"] .recharts-default-tooltip {
     background-color: var(--dm-inset) !important;
@@ -385,3 +559,83 @@ html[data-theme="dark"] .recharts-tooltip-item {
     color: #f8fafc !important;
 }
 
+/* 11. Nombre técnico disimulado entre paréntesis en etiquetas de modelos IA */
+.sape-modelo-tecnico {
+    font-weight: 400;
+    font-size: 0.85em;
+    color: #94a3b8;
+}
+html[data-theme="dark"] .sape-modelo-tecnico {
+    color: #94a3b8 !important;
+    opacity: 0.78;
+}
+.sape-modelo-tecnico-burdeo {
+    font-weight: 400;
+    font-size: 0.84em;
+    color: rgba(255, 255, 255, 0.65);
+}
+.sape-modelo-tecnico-activo {
+    font-weight: 400;
+    font-size: 0.86em;
+    opacity: 0.76;
+}
+
+/* 12. Notificación flotante de éxito (texto negro de alto contraste en modo claro y oscuro) */
+.sape-toast-exito,
+html[data-theme="dark"] .sape-toast-exito {
+    background-color: #ecfdf5 !important;
+    border-color: #34d399 !important;
+    color: #000000 !important;
+}
+.sape-toast-exito-cerrar,
+html[data-theme="dark"] .sape-toast-exito-cerrar {
+    color: #0f172a !important;
+}
+.sape-toast-exito-cerrar:hover,
+html[data-theme="dark"] .sape-toast-exito-cerrar:hover {
+    background-color: #d1fae5 !important;
+    color: #000000 !important;
+}
+
+/* 13. Barra de progreso en procesamiento del servidor (Importador Excel Director) */
+@keyframes sape-carga-indeterminada {
+    0% {
+        transform: translateX(-100%);
+    }
+    100% {
+        transform: translateX(260%);
+    }
+}
+
+.sape-barra-procesando {
+    animation: sape-carga-indeterminada 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sape-barra-procesando {
+        animation: none;
+        transform: none;
+        width: 100% !important;
+    }
+}
+
+/* 14. Botón cerrar (X) del modal de correo Gmail: fondo blanco en tema claro y rojo sólido en temas oscuros */
+.sape-modal-gmail-cerrar {
+    background-color: #ffffff;
+    color: #6f1d2c;
+    border: 1px solid #e2e8f0;
+}
+.sape-modal-gmail-cerrar:hover {
+    background-color: #f1f5f9;
+    color: #541420;
+}
+html[data-theme="dark"] .sape-modal-gmail-cerrar {
+    background-color: #dc2626 !important;
+    color: #ffffff !important;
+    border-color: #ef4444 !important;
+}
+html[data-theme="dark"] .sape-modal-gmail-cerrar:hover {
+    background-color: #b91c1c !important;
+    color: #ffffff !important;
+    border-color: #f87171 !important;
+}

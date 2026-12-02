@@ -1,59 +1,70 @@
 <?php
 
-declare(strict_types=1);
-
 use Illuminate\Contracts\Console\Kernel;
-use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xls;
-use Tests\Support\E2E\Guardas;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 require __DIR__.'/../../vendor/autoload.php';
+$app = require __DIR__.'/../../bootstrap/app.php';
+$kernel = $app->make(Kernel::class);
+$kernel->bootstrap();
+$dir = $argv[1];
+$planillas = [
+    'nomina' => [2, 'C', 2026, 201],
+    'reimportar' => [1, 'A', 2026, 211],
+    'cerrado' => [2, 'C', 2025, 301],
+    'siguiente' => [2, 'C', 2027, 401],
+];
 
-try {
-    $entorno = Guardas::entorno();
-    $formato = $argv[1] ?? '';
-    if (! in_array($formato, ['xls', 'xlsx'], true)) {
-        throw new LogicException('Formato de planilla de ensayo no disponible.');
+foreach ($planillas as $nombre => [$grado, $letra, $anio, $seed]) {
+    $path = "$dir/$nombre.xlsx";
+    if ($kernel->call('sape:generar-sinteticos', ['grado' => $grado, 'letra' => $letra, 'ano' => $anio, '--alumnos' => 4, '--seed' => $seed, '--salida' => $path]) !== 0) {
+        throw new RuntimeException('No se generó la planilla '.$nombre);
     }
+}
+$libro = IOFactory::load("$dir/nomina.xlsx");
+(new Xls($libro))->save("$dir/nomina.xls");
+$libro->removeSheetByIndex($libro->getIndex($libro->getSheetByName('CALIFICACIONES')));
+(new Xlsx($libro))->save("$dir/incompleta.xlsx");
+$libro->disconnectWorksheets();
+$docentes = new Spreadsheet;
+$docentes->getActiveSheet()->setTitle('Dotacion')->fromArray([
+    ['Docente', 'Correo', 'Curso', 'Asignatura'],
+    ['Docente sin carga de ensayo', 'sin-carga.'.getenv('E2E_WORKER').'@sape-e2e.test', '1° Medio B', 'Lenguaje'],
+]);
+(new Xlsx($docentes))->save("$dir/docentes.xlsx");
+$docentes->disconnectWorksheets();
 
-    $app = require __DIR__.'/../../bootstrap/app.php';
-    $kernel = $app->make(Kernel::class);
-    $kernel->bootstrap();
-    Guardas::verificarConexion($entorno);
-    Guardas::verificarMarca($entorno);
+$libro = IOFactory::load("$dir/nomina.xlsx");
+$libro->getSheetByName('CALIFICACIONES')->setCellValue('A3', 'identificador de ensayo inválido');
+(new Xlsx($libro))->save("$dir/error-fila.xlsx");
+$libro->disconnectWorksheets();
+file_put_contents("$dir/invalida.csv", "curso,nombre\n2C,Ensayo\n");
+file_put_contents("$dir/corrupta.xlsx", 'Esto no es un libro Excel.');
 
-    $archivo = tempnam(sys_get_temp_dir(), 'sape-cypress-');
-    if ($archivo === false) {
-        throw new RuntimeException('No se pudo crear la planilla temporal de ensayo.');
+// Una entrada ZIP sin compresión permite alcanzar el tamaño exacto conservando las hojas.
+foreach (['limite' => 10_485_760, 'superior' => 10_485_761] as $nombre => $tamano) {
+    $destino = "$dir/$nombre.xlsx";
+    copy("$dir/nomina.xlsx", $destino);
+    $zip = new ZipArchive;
+    if ($zip->open($destino) !== true) {
+        throw new RuntimeException('No se abrió el archivo de prueba límite.');
     }
-    try {
-        $codigo = $kernel->call('sape:generar-sinteticos', [
-            'grado' => '1',
-            'letra' => 'A',
-            'ano' => '2026',
-            '--alumnos' => '4',
-            '--seed' => '1101',
-            '--salida' => $archivo,
-        ]);
-        if ($codigo !== 0) {
-            throw new RuntimeException('El generador de planillas sintéticas terminó con error.');
-        }
-
-        if ($formato === 'xls') {
-            $libro = (new Xlsx)->load($archivo);
-            (new Xls($libro))->save($archivo);
-            $libro->disconnectWorksheets();
-        }
-
-        $contenido = file_get_contents($archivo);
-        if ($contenido === false || $contenido === '') {
-            throw new RuntimeException('La planilla sintética quedó vacía.');
-        }
-        echo json_encode(base64_encode($contenido), JSON_THROW_ON_ERROR).PHP_EOL;
-    } finally {
-        unlink($archivo);
+    $zip->addFromString('e2e-padding.bin', '');
+    $zip->setCompressionName('e2e-padding.bin', ZipArchive::CM_STORE);
+    $zip->close();
+    clearstatcache(true, $destino);
+    $restante = $tamano - filesize($destino);
+    if ($zip->open($destino) !== true || $restante <= 0) {
+        throw new RuntimeException('No se calculó el relleno del archivo de ensayo.');
     }
-} catch (Throwable) {
-    fwrite(STDERR, "No se pudo generar la planilla sintética de Cypress.\n");
-    exit(1);
+    $zip->addFromString('e2e-padding.bin', str_repeat('A', $restante));
+    $zip->setCompressionName('e2e-padding.bin', ZipArchive::CM_STORE);
+    $zip->close();
+    clearstatcache(true, $destino);
+    if (filesize($destino) !== $tamano) {
+        throw new RuntimeException('El archivo de ensayo no tiene el tamaño previsto.');
+    }
 }

@@ -26,9 +26,6 @@ class CalificacionesSheetImport implements ToCollection, WithHeadingRow
             if (! $this->nomina->incluyeMatricula($identidad)) {
                 IdentidadSyscol::rechazar('CALIFICACIONES', $numero, 'La matrícula de ese curso y año debe aparecer en la nómina de la planilla.');
             }
-            if ($this->nomina->omiteCurso($identidad['curso'])) {
-                continue;
-            }
             $curso = IdentidadSyscol::curso($identidad['curso'], 'CALIFICACIONES', $numero);
             $estudiante = DB::table('estudiantes')->where('identificadorInterno', $identidad['run'])->first();
             $matriculas = $curso && $estudiante
@@ -47,6 +44,9 @@ class CalificacionesSheetImport implements ToCollection, WithHeadingRow
             $tieneConceptual = ! empty($row['nota_conceptual']);
             $esEximido = (strtoupper($row['eximido'] ?? '') === 'EX');
 
+            if ((int) $tieneNota + (int) $tieneConceptual + (int) $esEximido === 0) {
+                IdentidadSyscol::rechazar('CALIFICACIONES', $numero, 'Cada fila debe indicar una nota numérica, una evaluación conceptual o eximición.');
+            }
             if ((int) $tieneNota + (int) $tieneConceptual + (int) $esEximido > 1) {
                 IdentidadSyscol::rechazar('CALIFICACIONES', $numero, 'Indica solo un tipo de evaluación: nota, concepto o eximición.');
             }
@@ -136,7 +136,6 @@ class CalificacionesSheetImport implements ToCollection, WithHeadingRow
                 'fecha' => $now,
                 'created_at' => $now, 'updated_at' => $now,
             ]);
-            $this->nomina->registrarCalificacion($identidad['curso']);
         }
     }
 }

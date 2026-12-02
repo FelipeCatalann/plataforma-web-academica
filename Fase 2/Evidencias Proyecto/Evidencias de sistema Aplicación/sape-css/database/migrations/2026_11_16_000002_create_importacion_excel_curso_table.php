@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('importacion_excel_curso')) {
+            return;
+        }
+
         Schema::create('importacion_excel_curso', function (Blueprint $table) {
             $table->foreignUuid('importacion_id')->constrained('importacion_excels')->cascadeOnDelete();
             $table->foreignUuid('curso_id')->nullable()->constrained('cursos')->nullOnDelete();
@@ -20,6 +24,8 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('importacion_excel_curso');
+        if (Schema::hasColumn('importacion_excel_curso', 'importacion_id')) {
+            Schema::dropIfExists('importacion_excel_curso');
+        }
     }
 };

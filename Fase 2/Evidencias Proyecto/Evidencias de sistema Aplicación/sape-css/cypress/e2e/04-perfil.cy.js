@@ -1,57 +1,79 @@
-import { credentials, login, reset, signOut, submitLogin } from '../support/ensayo.js';
+import { credentials, inertia, login, request, reset, signOut } from '../support/ensayo';
 
-function saveProfile() {
-    cy.get('#name').closest('form').contains('button', 'Guardar').click();
+const passwordForm = () => cy.get('#current_password').closest('form');
+const profileForm = () => cy.get('#name').closest('form');
+const next = 'ClaveSinteticaNueva99!';
+
+function changePassword(current, confirmation = next) {
+    cy.get('#current_password').type(current, { log: false });
+    passwordForm().find('#password').type(next, { log: false });
+    if (confirmation) passwordForm().find('#password_confirmation').type(confirmation, { log: false });
+    passwordForm().contains('button', /^Guardar$/i).click();
 }
 
-function fillPasswordForm(currentPassword, nextPassword) {
-    cy.get('#current_password').type(currentPassword, { log: false });
-    cy.get('#password').type(nextPassword, { log: false });
-    cy.get('#password_confirmation').type(nextPassword, { log: false });
-    cy.get('#current_password').closest('form').contains('button', 'Guardar').click();
-}
-
-describe('Perfil', () => {
+describe('Perfil y contraseña', () => {
     beforeEach(() => {
         reset();
-        login('asignatura');
+        login('director');
         cy.visit('/profile');
     });
 
-    it('CYP-PRF-001 el nombre actualizado se conserva al recargar', () => {
-        cy.get('#name').clear().type('Docente de ensayo actualizado');
-        saveProfile();
-        cy.contains('Cambios guardados correctamente.').should('be.visible');
+    it('E2E-012 rechaza cambiar la contraseña actual incorrecta', () => {
+        request('PUT', '/password', {
+            current_password: 'MarcadorIncorrectoCypress98!', password: next, password_confirmation: next,
+        }).then(({ status, body }) => {
+            expect(status).to.eq(422);
+            expect(body.errors).to.have.property('current_password');
+        });
+        signOut();
+        login('director');
+    });
+
+    it('CYP-PRF-001 cambiar nombre persiste tras recargar', () => {
+        cy.get('#name').clear().type('Dirección Editada Cypress');
+        profileForm().contains('button', /^Guardar$/i).click();
+        profileForm().contains(/Guardado/i).should('be.visible');
         cy.reload();
-        cy.get('#name').should('have.value', 'Docente de ensayo actualizado');
+        cy.get('#name').should('have.value', 'Dirección Editada Cypress');
     });
 
-    it('CYP-PRF-002 un correo ya ocupado no sustituye el correo propio', () => {
-        credentials('director').then(({ email }) => {
-            cy.get('#email').clear().type(email, { log: false });
+    it('CYP-PRF-002 rechaza valores vacíos, inválidos o duplicados', () => {
+        credentials('jefe').then(({ email }) => {
+            for (const [name, candidate, field] of [['', 'perfil@sape-e2e.test', 'name'], ['Ensayo', 'inválido', 'email'], ['Ensayo', email, 'email']]) {
+                request('PATCH', '/profile', { name, email: candidate }).then(({ status, body }) => {
+                    expect(status).to.eq(422);
+                    expect(body.errors).to.have.property(field);
+                });
+            }
         });
-        saveProfile();
-        cy.get('#email').parent().find('p').should('be.visible').and('not.be.empty');
-
         cy.reload();
-        credentials('asignatura').then(({ email }) => {
-            cy.get('#email').should('have.value', email);
-        });
+        cy.get('#name').should('have.value', 'Dirección de ensayo');
     });
 
-    it('E2E-012 rechaza cambiar la contraseña si la actual es incorrecta', () => {
-        fillPasswordForm('ClaveSinteticaIncorrecta1!', 'ClaveSinteticaNueva1!');
-        cy.get('#current_password').parent().find('p').should('be.visible').and('not.be.empty');
+    it('CYP-PRF-003 cambiar correo elimina la verificación previa', () => {
+        cy.get('#email').clear().type('director.actualizado@sape-e2e.test');
+        profileForm().contains('button', /^Guardar$/i).click();
+        profileForm().contains(/Guardado/i).should('be.visible');
+        cy.reload();
+        cy.get('#email').should('have.value', 'director.actualizado@sape-e2e.test');
+        inertia('/profile', ({ props }) => expect(props.auth.user.email_verified_at).to.be.null);
     });
 
-    it('CYP-PRF-004 permite volver a entrar tras actualizar la contraseña', () => {
-        const newPassword = 'ClaveSinteticaNueva1!';
-        credentials('asignatura').then(({ email, password }) => {
-            fillPasswordForm(password, newPassword);
-            cy.contains('Guardado.').should('be.visible');
-            signOut();
-            submitLogin(email, newPassword);
+    it('CYP-PRF-004 guardar contraseña permite volver a entrar con la nueva', () => {
+        credentials('director').then(({ password }) => changePassword(password));
+        passwordForm().contains(/Guardado/i).should('be.visible');
+        signOut();
+        login('director', { password: next });
+    });
+
+    it('CYP-PRF-005 rechaza confirmación distinta o incompleta', () => {
+        credentials('director').then(({ password }) => {
+            for (const password_confirmation of ['', 'ClaveDiferente99!']) {
+                request('PUT', '/password', { current_password: password, password: next, password_confirmation }).then(({ status, body }) => {
+                    expect(status).to.eq(422);
+                    expect(body.errors).to.have.property('password');
+                });
+            }
         });
-        cy.location('pathname').should('eq', '/dashboard');
     });
 });

@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: PHP 8.3.36
+      - name: Preparar PHP 8.3
         uses: shivammathur/setup-php@v2
         env:
           update: true
@@ -52,6 +52,11 @@ jobs:
           php-version: '8.3'
           extensions: pdo_pgsql, pgsql, mbstring, gd, zip, intl
           coverage: none
+
+      - name: Verificar PHP 8.3.37 o superior
+        run: |
+          php --version
+          php -r "if (version_compare(PHP_VERSION, '8.3.37', '<')) { fwrite(STDERR, 'Se requiere PHP 8.3.37 o superior'.PHP_EOL); exit(1); }"
 
       - name: Node 22
         uses: actions/setup-node@v5
@@ -64,7 +69,13 @@ jobs:
       - run: composer audit --locked --no-interaction
       - run: cp .env.example .env && php artisan key:generate
       - run: npm ci && npm run build
-      - run: npm audit --audit-level=moderate
+      - run: npm audit --omit=dev --audit-level=moderate
+      # Excepción temporal documentada en docs/excepciones-seguridad/Excepcion temporal de seguridad picomatch.docx.
+      - name: Auditoría completa de dependencias npm
+        shell: bash
+        run: |
+          npm audit --json --audit-level=moderate > "$RUNNER_TEMP/sape-npm-audit.json" || audit_status=$?
+          node scripts/check-npm-audit.mjs "$RUNNER_TEMP/sape-npm-audit.json" "${audit_status:-0}"
       - run: ./vendor/bin/pint --test
       - run: php artisan test
 

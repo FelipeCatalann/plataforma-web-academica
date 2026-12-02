@@ -32,7 +32,8 @@ class ConexionIA
             ->withoutRedirecting()
             ->timeout($timeout);
 
-        if (PHP_OS_FAMILY === 'Windows' && defined('CURLSSLOPT_NATIVE_CA') && ! ini_get('curl.cainfo')) {
+        if (PHP_OS_FAMILY === 'Windows' && app()->environment('local')
+            && defined('CURLSSLOPT_NATIVE_CA') && ! ini_get('curl.cainfo')) {
             $cliente->withOptions(['curl' => [CURLOPT_SSL_OPTIONS => CURLSSLOPT_NATIVE_CA]]);
         }
 

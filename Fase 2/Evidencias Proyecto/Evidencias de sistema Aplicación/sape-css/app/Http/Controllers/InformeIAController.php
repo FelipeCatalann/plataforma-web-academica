@@ -7,7 +7,7 @@ use App\Models\Estudiante;
 use App\Services\ConexionIA;
 use App\Services\ConfiguracionIAService;
 use App\Services\PrivacidadService;
-use App\Services\RendimientoAcademico;
+use App\Services\ProveedorIAAdapter;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,8 +34,7 @@ class InformeIAController extends Controller
         $request->validate([
             'estudiante_id' => 'required|uuid',
             'curso_id' => 'required|uuid',
-            'modo' => 'nullable|in:informe,apoyo',
-            'destinatario' => [Rule::requiredIf($request->input('modo') !== 'apoyo'), 'nullable', 'string', Rule::in(self::DESTINATARIOS)],
+            'destinatario' => ['required', 'string', Rule::in(self::DESTINATARIOS)],
             'palabras_clave' => 'nullable|string|max:500',
             'modelo_id' => 'nullable|string|max:120',
             'tono_ia' => 'nullable|string|in:formal_decreto67,cercano_familia,ejecutivo_breve',
@@ -46,8 +45,7 @@ class InformeIAController extends Controller
         $estudiante = Estudiante::find($request->estudiante_id);
         $curso = Curso::find($request->curso_id);
         abort_if(! $estudiante || ! $curso, 404, 'No se encontró el estudiante o el curso.');
-        $esApoyo = $request->input('modo') === 'apoyo';
-        Gate::authorize($esApoyo ? 'acompanarEstudiante' : 'generarInforme', [$estudiante, $curso]);
+        Gate::authorize('generarInforme', [$estudiante, $curso]);
 
         try {
             $cursoTexto = "{$curso->nivel}° Medio {$curso->letra}";
@@ -58,34 +56,22 @@ class InformeIAController extends Controller
                 $asignaturasPermitidas->where('profesor_id', $request->user()->id);
             }
 
-            $calificaciones = $estudiante->calificaciones()
-                ->join('asignatura_curso', 'asignatura_curso.id', '=', 'calificaciones.asignatura_curso_id')
-                ->join('asignaturas', 'asignaturas.id', '=', 'asignatura_curso.asignatura_id')
+            $notas = $estudiante->calificaciones()
                 ->where('matriculas.curso_id', $curso->id)
                 ->where('matriculas.vigente', true)
+                ->where('calificaciones.valor', '>', 0)
                 ->whereIn('calificaciones.asignatura_curso_id', $asignaturasPermitidas->select('id'))
-                ->orderBy('calificaciones.semestre')
-                ->orderBy('calificaciones.fecha')
-                ->get(['calificaciones.valor', 'calificaciones.semestre', 'calificaciones.asignatura_curso_id', 'asignaturas.nombre as asignatura_nombre']);
-
-            $rendimiento = RendimientoAcademico::resumir($calificaciones);
+                ->pluck('calificaciones.valor')
+                ->map(fn ($valor) => (float) $valor)
+                ->all();
 
             // 2. ENMASCARAMIENTO (Ley 19.628)
             $nombreReal = trim($estudiante->nombres.' '.$estudiante->apellidos);
             $runReal = $estudiante->identificadorInterno ?? $estudiante->run ?? 'Sin Registro';
 
-            $promedioFmt = $rendimiento['promedio'] === null
-                ? 'Sin calificaciones numéricas'
-                : number_format($rendimiento['promedio'], 1);
-            $listaNotas = $rendimiento['notas'] === []
-                ? 'Sin notas registradas'
-                : implode(', ', array_map(fn ($nota) => number_format($nota, 2, '.', ''), $rendimiento['notas']));
-
-            if ($esApoyo && $rendimiento['alertas'] === []) {
-                throw ValidationException::withMessages([
-                    'estudiante_id' => 'El estudiante no registra asignaturas bajo 4,0 que permitan generar una sugerencia.',
-                ]);
-            }
+            $promedio = count($notas) > 0 ? array_sum($notas) / count($notas) : null;
+            $promedioFmt = $promedio !== null ? number_format($promedio, 1) : 'sin promedio numérico';
+            $listaNotas = count($notas) > 0 ? implode(', ', $notas) : 'Sin notas numéricas registradas';
 
             // 3. Resolver credenciales y preferencias de IA del usuario (o fallback a Groq del sistema)
             $credenciales = $iaService->resolverCredencialesAgente(
@@ -102,9 +88,10 @@ class InformeIAController extends Controller
             $destinatario = $request->destinatario;
             $privacidad = app(PrivacidadService::class);
             $sanear = function (string $texto) use ($privacidad, $estudiante, $runReal): string {
-                $texto = $privacidad->anonimizar($texto, [$estudiante])['texto'];
+                $anonimizado = $privacidad->anonimizar($texto, [$estudiante])['texto'];
+                $unificado = str_replace(['[ALUMNO_1]', '[ALUMNO_SIN_ESPECIFICAR]'], '[ESTUDIANTE]', $anonimizado);
 
-                return $privacidad->ocultarContactos(str_ireplace((string) $runReal, '[RUN]', $texto));
+                return $privacidad->ocultarContactos(str_ireplace((string) $runReal, '[RUN]', $unificado));
             };
             $observaciones = $sanear((string) $request->palabras_clave);
             $textoPalabrasClave = $observaciones !== ''
@@ -118,7 +105,7 @@ class InformeIAController extends Controller
 
             // 4. Prompt de usuario ocultando la identidad
             $prompt = "Redacta un informe pedagógico formal y respetuoso dirigido a: {$destinatario}.
-            El estudiante [ESTUDIANTE] (RUT: [RUN]), perteneciente a [CURSO]. Promedio de las calificaciones autorizadas para este docente: {$promedioFmt}.
+            El estudiante [ESTUDIANTE] (RUT: [RUN]), perteneciente a [CURSO], tiene un promedio de {$promedioFmt} en las calificaciones autorizadas para este docente.
             Sus calificaciones recientes son: {$listaNotas}.
             
             {$textoPalabrasClave}
@@ -133,60 +120,121 @@ class InformeIAController extends Controller
             
             IMPORTANTE: No uses formato Markdown (ni asteriscos, ni negritas, ni tablas). Escribe solo en texto plano con saltos de línea.";
 
-            if ($esApoyo) {
-                $evidencia = collect($rendimiento['alertas'])->map(function (array $alerta): string {
-                    $porSemestre = collect($alerta['notas'])->groupBy('semestre')
-                        ->map(fn ($notas, $semestre) => "Semestre {$semestre}: ".implode(', ', $notas->pluck('valor')->all()));
-
-                    return "{$alerta['asignatura']} (promedio {$alerta['promedio']}). ".$porSemestre->implode('; ');
-                })->implode("\n");
-
-                $prompt = 'Prepara un borrador de apoyo breve para que un profesor jefe lo revise. '
-                    .'Propón una acción de refuerzo concreta y cómo evaluar su avance en la próxima revisión. '
-                    .'Indica la asignatura, el semestre y las notas que justifican la sugerencia. '
-                    .'Usa solo esta evidencia. No infieras causas, diagnósticos, asistencia ni situación familiar. '
-                    ."No decidas la promoción. Escribe en español y en texto plano.\n{$evidencia}";
-            }
-
             if (mb_strlen($prompt) > 32000) {
                 return response()->json(['error' => 'El contexto es demasiado extenso para generar el informe.'], 422);
             }
 
-            // 5. Petición a la IA (Groq predeterminado o modelo personalizado del usuario)
+            // 5. Petición multi-proveedor vía ProveedorIAAdapter
             if (empty($credenciales['api_key'])) {
-                return response()->json(['error' => 'Configura una clave de IA para generar el informe.'], 422);
+                return response()->json([
+                    'error' => 'Falta configurar una API Key de IA. Activa el plan del colegio o conecta tu clave en Configuración → IA.',
+                    'requiere_configuracion' => true,
+                ], 422);
             }
 
-            $response = ConexionIA::cliente($credenciales['base_url'], $credenciales['headers'], 30)
-                ->post('chat/completions', [
-                    'model' => $credenciales['model'],
-                    'messages' => [
-                        [
-                            'role' => 'system',
-                            'content' => $esApoyo
-                                ? 'Apoyas al profesor jefe con sugerencias verificables, que el docente revisará antes de usar.'
-                                : 'Eres un profesor jefe y orientador experto en redacción de informes pedagógicos formales.',
-                        ],
-                        [
-                            'role' => 'user',
-                            'content' => $prompt,
-                        ],
+            $proveedor = (string) ($credenciales['proveedor'] ?? 'groq');
+            $presupuesto = ProveedorIAAdapter::presupuestoTokens($proveedor, (string) $credenciales['model'], (int) $credenciales['max_tokens']);
+            $endpoint = ProveedorIAAdapter::endpointGeneracion($proveedor);
+            $peticion = ProveedorIAAdapter::prepararPeticion($proveedor, [
+                'model' => $credenciales['model'],
+                'messages' => [
+                    [
+                        'role' => 'system',
+                        'content' => 'Eres un profesor jefe y orientador experto en redacción de informes pedagógicos formales.',
                     ],
-                    'temperature' => $credenciales['temperature'],
-                    'max_tokens' => $credenciales['max_tokens'],
-                ]);
+                    [
+                        'role' => 'user',
+                        'content' => $prompt,
+                    ],
+                ],
+                'temperature' => $credenciales['temperature'],
+                'max_tokens' => $presupuesto,
+            ]);
+
+            $cliente = ConexionIA::cliente($credenciales['base_url'], $credenciales['headers'], 30);
+            $response = $cliente->post($endpoint, $peticion);
+            $usoRespaldoGroq = false;
+
+            if ($proveedor === 'groq' && ProveedorIAAdapter::esErrorLimiteTemporal($response)) {
+                $respaldo = ProveedorIAAdapter::modeloRespaldoGroq((string) $credenciales['model']);
+                if ($respaldo !== null) {
+                    $usoRespaldoGroq = true;
+                    $credenciales['model'] = $respaldo['model'];
+                    $credenciales['modelo_nombre'] = $respaldo['nombre'];
+                    $peticion = ProveedorIAAdapter::prepararPeticion($proveedor, [
+                        'model' => $credenciales['model'],
+                        'messages' => [
+                            [
+                                'role' => 'system',
+                                'content' => 'Eres un profesor jefe y orientador experto en redacción de informes pedagógicos formales.',
+                            ],
+                            [
+                                'role' => 'user',
+                                'content' => $prompt,
+                            ],
+                        ],
+                        'temperature' => $credenciales['temperature'],
+                        'max_tokens' => ProveedorIAAdapter::presupuestoTokens($proveedor, (string) $credenciales['model'], (int) $credenciales['max_tokens']),
+                    ]);
+                    $response = $cliente->post($endpoint, $peticion);
+                }
+            }
+
+            $extraida = $response->successful() ? ProveedorIAAdapter::extraerRespuesta($response, $proveedor) : null;
+            if ($response->successful() && ($extraida['finish_reason'] ?? null) === 'length') {
+                $iaService->registrarConsumoYCuota($request->user(), $credenciales, $response);
+                $tokensRestantesHeader = $response->header('x-ratelimit-remaining-tokens');
+                $tokensRestantes = ($tokensRestantesHeader !== '' && is_numeric($tokensRestantesHeader))
+                    ? (int) $tokensRestantesHeader
+                    : null;
+
+                if ($proveedor === 'groq' && ! $usoRespaldoGroq && $tokensRestantes !== null && $tokensRestantes < 2500) {
+                    $respaldo = ProveedorIAAdapter::modeloRespaldoGroq((string) $credenciales['model']);
+                    if ($respaldo !== null) {
+                        $usoRespaldoGroq = true;
+                        $credenciales['model'] = $respaldo['model'];
+                        $credenciales['modelo_nombre'] = $respaldo['nombre'];
+                        $peticion['model'] = $respaldo['model'];
+                        if (! ProveedorIAAdapter::esModeloRazonamientoGroq($respaldo['model'])) {
+                            unset($peticion['reasoning_effort']);
+                        }
+                    }
+                }
+
+                ProveedorIAAdapter::ampliarParaReintento($proveedor, $peticion, "\nRedacta de forma íntegra y concisa.");
+                $response = $cliente->post($endpoint, $peticion);
+
+                if ($proveedor === 'groq' && ! $usoRespaldoGroq && ProveedorIAAdapter::esErrorLimiteTemporal($response)) {
+                    $respaldo = ProveedorIAAdapter::modeloRespaldoGroq((string) $credenciales['model']);
+                    if ($respaldo !== null) {
+                        $usoRespaldoGroq = true;
+                        $credenciales['model'] = $respaldo['model'];
+                        $credenciales['modelo_nombre'] = $respaldo['nombre'];
+                        $peticion['model'] = $respaldo['model'];
+                        if (! ProveedorIAAdapter::esModeloRazonamientoGroq($respaldo['model'])) {
+                            unset($peticion['reasoning_effort']);
+                        }
+                        $response = $cliente->post($endpoint, $peticion);
+                    }
+                }
+
+                $extraida = $response->successful() ? ProveedorIAAdapter::extraerRespuesta($response, $proveedor) : null;
+            }
 
             if ($response->successful()) {
                 $iaService->registrarConsumoYCuota($request->user(), $credenciales, $response);
-                $informeTokenizado = trim((string) $response->json('choices.0.message.content'));
+                $informeTokenizado = trim((string) ($extraida['content'] ?? ''));
+
                 if ($informeTokenizado === '') {
-                    return response()->json(['error' => 'El proveedor de IA devolvió una respuesta vacía.'], 502);
+                    return response()->json([
+                        'error' => 'El proveedor de IA devolvió una respuesta vacía. Intenta generar el informe nuevamente.',
+                    ], 502);
                 }
 
                 // 6. RESTAURACIÓN DE DATOS (Des-enmascaramiento)
-                $informeFinal = $esApoyo ? mb_substr($informeTokenizado, 0, 4000) : str_replace(
-                    ['[ESTUDIANTE]', '[RUN]', '[CURSO]'],
-                    [$nombreReal, $runReal, $cursoTexto],
+                $informeFinal = str_replace(
+                    ['[ESTUDIANTE]', '[ALUMNO_1]', '[RUN]', '[CURSO]'],
+                    [$nombreReal, $nombreReal, $runReal, $cursoTexto],
                     $informeTokenizado
                 );
 
@@ -198,10 +246,13 @@ class InformeIAController extends Controller
                 ])->header('Cache-Control', 'no-store');
             }
 
-            Log::warning('El proveedor rechazó el informe.', ['estado_http' => $response->status()]);
+            Log::warning(
+                'El proveedor rechazó el informe.',
+                ProveedorIAAdapter::metadatosErrorSeguro($response, $proveedor, (string) $credenciales['model'])
+            );
 
             return response()->json([
-                'error' => 'El proveedor de IA no pudo generar el informe.',
+                'error' => ProveedorIAAdapter::mensajeErrorSeguro($response, (string) ($credenciales['proveedor_nombre'] ?? 'IA'), (string) $credenciales['model']),
             ], $response->status() === 429 ? 429 : 502);
 
         } catch (ValidationException $e) {
@@ -209,10 +260,7 @@ class InformeIAController extends Controller
         } catch (ConnectionException) {
             Log::warning('No fue posible conectar con el proveedor de informes.');
 
-            return response()->json([
-                'error' => 'No fue posible conectar con el proveedor de IA.',
-                'codigo' => 'IA_PROVEEDOR_SIN_CONEXION',
-            ], 503);
+            return response()->json(['error' => 'No fue posible conectar con el proveedor de IA.'], 503);
         } catch (\Throwable $e) {
             Log::error('No se pudo generar el informe.', ['tipo' => $e::class]);
 

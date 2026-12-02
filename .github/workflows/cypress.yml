@@ -37,6 +37,7 @@ jobs:
       APP_URL: http://127.0.0.1:8000
       E2E_BASE_URL: http://127.0.0.1:8000
       E2E_ENABLED: 'true'
+      E2E_PROVIDER_MODE: controlled
       DB_CONNECTION: pgsql
       DB_URL: '(null)'
       DB_HOST: 127.0.0.1
@@ -96,11 +97,16 @@ jobs:
           export DB_DATABASE="sape_e2e_worker_$worker"
           export E2E_ACCOUNT_PASSWORD="$password"
           export APP_KEY="$key"
+          export E2E_CYPRESS_STATE="$(mktemp -d "$RUNNER_TEMP/sape-cypress.XXXXXX")"
+          export E2E_FILES_DIR="$E2E_CYPRESS_STATE/excel"
+          mkdir "$E2E_FILES_DIR"
 
           php cypress/tasks/database.php create
           php artisan migrate --no-interaction --force --database=pgsql
           php cypress/tasks/database.php mark
           node --test cypress/tasks/fixtures.test.mjs
+          php cypress/tasks/fixtures.php reset > /dev/null
+          php cypress/tasks/imports.php "$E2E_FILES_DIR"
 
           {
             echo "E2E_WORKER=$E2E_WORKER"
@@ -108,6 +114,8 @@ jobs:
             echo "DB_DATABASE=$DB_DATABASE"
             echo "E2E_ACCOUNT_PASSWORD=$E2E_ACCOUNT_PASSWORD"
             echo "APP_KEY=$APP_KEY"
+            echo "E2E_CYPRESS_STATE=$E2E_CYPRESS_STATE"
+            echo "E2E_FILES_DIR=$E2E_FILES_DIR"
           } >> "$GITHUB_ENV"
 
       - name: Ejecutar Cypress
@@ -116,7 +124,7 @@ jobs:
         with:
           working-directory: 'Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css'
           build: npm run build
-          start: php -S 127.0.0.1:8000 -t public cypress/tasks/server.php
+          start: php -d upload_max_filesize=16M -d post_max_size=20M -d max_execution_time=90 -S 127.0.0.1:8000 -t public cypress/tasks/server.php
           wait-on: 'http://127.0.0.1:8000/up'
           wait-on-timeout: 120
           browser: chrome

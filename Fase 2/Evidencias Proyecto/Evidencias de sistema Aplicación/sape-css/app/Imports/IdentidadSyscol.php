@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use App\Services\TemporadaEscolarService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -20,8 +21,18 @@ class IdentidadSyscol
             self::rechazar($hoja, $numero, 'Revisa año, grado, letra e identificador del estudiante.');
         }
 
+        $anioInt = (int) $anio;
+        $rango = app(TemporadaEscolarService::class)->rangoAniosPermitidos();
+        if ($anioInt < $rango['min'] || $anioInt > $rango['max']) {
+            self::rechazar(
+                $hoja,
+                $numero,
+                "El año escolar {$anioInt} está fuera del rango permitido ({$rango['min']}–{$rango['max']})."
+            );
+        }
+
         return [
-            'curso' => ['anioEscolar' => (int) $anio, 'nivel' => $nivel, 'letra' => $letra],
+            'curso' => ['anioEscolar' => $anioInt, 'nivel' => $nivel, 'letra' => $letra],
             'run' => $run,
         ];
     }

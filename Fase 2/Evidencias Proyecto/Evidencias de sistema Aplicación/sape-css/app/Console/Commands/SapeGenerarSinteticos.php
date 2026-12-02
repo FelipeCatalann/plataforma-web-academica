@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use Faker\Factory as FakerFactory;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -217,6 +218,7 @@ class SapeGenerarSinteticos extends Command
             $nombres = self::azar(self::NOMBRES).' '.self::azar(self::SEGUNDOS_NOMBRES);
             $apellidos = self::azar(self::APELLIDOS).' '.self::azar(self::APELLIDOS);
             $telefono = '+569'.str_pad((string) ($i + 1), 8, '0', STR_PAD_LEFT);
+            $correoApoderado = self::correoApoderadoSintetico($nombres, $apellidos, $seed, $i);
 
             $esRetirado = $i === 0;
             $pisoAsistencia = $grado === 4 ? 70 : 78;
@@ -227,6 +229,7 @@ class SapeGenerarSinteticos extends Command
             $nomina[] = [
                 $ano, $ensenanza, $grado, $letra, $run, $nombres, $apellidos,
                 '04-03-'.$ano, $esRetirado ? '30-06-'.$ano : '', $asistencia, $telefono,
+                $correoApoderado,
             ];
 
             $perfilAlumno = $this->perfilRendimientoAlumno($i, $grado, $letra);
@@ -279,14 +282,20 @@ class SapeGenerarSinteticos extends Command
         $hojaNomina->fromArray([[
             'ANO', 'COD_ENSENANZA', 'GRADO', 'CURSO', 'RUN_TOKEN', 'NOMBRES',
             'APELLIDOS', 'FECHA_INCORPORACION', 'FECHA_RETIRO',
-            'ASISTENCIA_PCT', 'TELEFONO_APODERADO',
+            'ASISTENCIA_PCT', 'TELEFONO_APODERADO', 'CORREO_APODERADO',
         ]], null, 'A1');
         $hojaNomina->fromArray($nomina, null, 'A2');
 
         foreach ($nomina as $idx => $filaNomina) {
+            $filaExcel = $idx + 2;
             $hojaNomina->setCellValueExplicit(
-                'K'.($idx + 2),
+                'K'.$filaExcel,
                 $filaNomina[10],
+                DataType::TYPE_STRING
+            );
+            $hojaNomina->setCellValueExplicit(
+                'L'.$filaExcel,
+                $filaNomina[11],
                 DataType::TYPE_STRING
             );
         }
@@ -454,6 +463,18 @@ class SapeGenerarSinteticos extends Command
         $nota = max(2.0, min(7.0, round($centroEsperado + $variacionParcial, 1)));
 
         return [self::decimalComa($nota), '', ''];
+    }
+
+    private static function correoApoderadoSintetico(string $nombres, string $apellidos, int $seed, int $indice): string
+    {
+        $primerNombre = explode(' ', trim($nombres))[0] ?? 'apoderado';
+        $primerApellido = explode(' ', trim($apellidos))[0] ?? 'escolar';
+
+        $slugNombre = preg_replace('/[^a-z0-9]+/', '', strtolower(Str::ascii($primerNombre))) ?: 'apoderado';
+        $slugApellido = preg_replace('/[^a-z0-9]+/', '', strtolower(Str::ascii($primerApellido))) ?: 'escolar';
+        $codigo = $seed.str_pad((string) ($indice + 1), 2, '0', STR_PAD_LEFT);
+
+        return "apoderado.{$slugNombre}.{$slugApellido}.{$codigo}@ejemplo.cl";
     }
 
     private static function decimalComa(float $valor): string

@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Writer\Xls;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -34,15 +35,41 @@ class ImportacionExcelFormatoTest extends TestCase
         ];
     }
 
+    public function test_actualizar_migracion_de_main_conserva_los_vinculos_y_los_datos_anteriores(): void
+    {
+        $actual = require database_path('migrations/2026_11_24_000001_create_importacion_excel_curso_table.php');
+        $anterior = require database_path('migrations/2026_11_16_000002_create_importacion_excel_curso_table.php');
+        $actual->down();
+
+        $curso = (string) Str::uuid();
+        $importacion = (string) Str::uuid();
+        DB::table('cursos')->insert(['id' => $curso, 'nivel' => '1', 'letra' => 'A', 'anioEscolar' => 2026]);
+        DB::table('importacion_excels')->insert(['id' => $importacion, 'archivoOriginal' => 'ensayo.xlsx']);
+        DB::table('importacion_excel_curso')->insert([
+            ['importacion_id' => $importacion, 'curso_id' => $curso, 'identidad_curso' => '1MA', 'filas_calificaciones' => 5],
+            ['importacion_id' => $importacion, 'curso_id' => $curso, 'identidad_curso' => '1MEDIOA', 'filas_calificaciones' => 3],
+            ['importacion_id' => $importacion, 'curso_id' => null, 'identidad_curso' => 'SIN_CURSO', 'filas_calificaciones' => 2],
+        ]);
+
+        $actual->up();
+        $anterior->up();
+
+        $this->assertDatabaseHas('importacion_excel_curso', ['importacion_excel_id' => $importacion, 'curso_id' => $curso]);
+        $this->assertDatabaseCount('importacion_excel_curso', 1);
+        $this->assertDatabaseCount('importacion_excel_curso_legacy', 3);
+    }
+
     #[DataProvider('formatosExcel')]
     public function test_cp_005_importa_excel_y_no_duplica_al_repetirlo(string $formato): void
     {
         $ruta = $this->libroSintetico($formato);
         $archivo = fn () => ['archivo_excel' => new UploadedFile($ruta, "nomina.$formato", null, null, true)];
 
-        $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk()
-            ->assertJsonPath('cursos.0.accion', 'crear')
-            ->assertJsonPath('cursos.0.anio', 2026);
+        $this->postJson(route('admin.importar.revisar'), $archivo())
+            ->assertOk()
+            ->assertJsonPath('resumen.cursos.0', '1° Medio A (2026)')
+            ->assertJsonPath('resumen.estudiantes', 4)
+            ->assertJsonPath('resumen.ya_procesada', false);
         $this->assertDatabaseCount('cursos', 0);
         $this->assertDatabaseCount('calificaciones', 0);
         $this->post(route('admin.importar.store'), $archivo())->assertRedirect()->assertSessionHasNoErrors();
@@ -51,8 +78,9 @@ class ImportacionExcelFormatoTest extends TestCase
         $totalNotas = DB::table('calificaciones')->count();
         $this->assertGreaterThan(0, $totalNotas);
 
-        $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk()
-            ->assertJsonPath('cursos.0.accion', 'sin_cambios');
+        $this->postJson(route('admin.importar.revisar'), $archivo())
+            ->assertOk()
+            ->assertJsonPath('resumen.ya_procesada', true);
         $this->post(route('admin.importar.store'), $archivo())->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertDatabaseCount('cursos', 1);
@@ -92,52 +120,40 @@ class ImportacionExcelFormatoTest extends TestCase
         $this->assertDatabaseCount('importacion_excels', 1);
     }
 
-    public function test_reimporta_solo_el_curso_eliminado_y_conserva_el_historial(): void
+    public function test_importar_dos_cursos_guarda_correos_de_apoderado_unicos_sin_colisionar_por_telefono(): void
     {
-        $ruta = $this->libroSintetico('xlsx');
-        $otroAnio = $this->libroSintetico('xlsx', anio: 2025);
-        $libro = IOFactory::load($ruta);
-        $libroAnterior = IOFactory::load($otroAnio);
-        foreach (['NOMINA', 'CALIFICACIONES'] as $nombreHoja) {
-            $hoja = $libro->getSheetByName($nombreHoja);
-            $filasAnteriores = array_slice($libroAnterior->getSheetByName($nombreHoja)->toArray(), 1);
-            $hoja->fromArray($filasAnteriores, null, 'A'.($hoja->getHighestRow() + 1), true);
+        $rutaA = $this->archivoExcelTemporal();
+        $rutaB = $this->archivoExcelTemporal();
+
+        $this->artisan('sape:generar-sinteticos', [
+            'grado' => '1', 'letra' => 'A', 'ano' => '2026', '--alumnos' => '4', '--seed' => '1201', '--salida' => $rutaA,
+        ])->assertSuccessful();
+        $this->artisan('sape:generar-sinteticos', [
+            'grado' => '1', 'letra' => 'B', 'ano' => '2026', '--alumnos' => '4', '--seed' => '1202', '--salida' => $rutaB,
+        ])->assertSuccessful();
+
+        foreach ([[$rutaA, 'curso_1MA.xlsx'], [$rutaB, 'curso_1MB.xlsx']] as [$ruta, $nombre]) {
+            $archivo = fn () => ['archivo_excel' => new UploadedFile($ruta, $nombre, null, null, true)];
+            $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk();
+            $this->post(route('admin.importar.store'), $archivo())->assertRedirect()->assertSessionHasNoErrors();
         }
-        (new Xlsx($libro))->save($ruta);
-        $libro->disconnectWorksheets();
-        $libroAnterior->disconnectWorksheets();
 
-        $archivo = fn () => ['archivo_excel' => new UploadedFile($ruta, 'notas_1MA.xlsx', null, null, true)];
-        $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk()->assertJsonCount(2, 'cursos');
-        $this->post(route('admin.importar.store'), $archivo())->assertSessionHasNoErrors();
-        $this->assertDatabaseCount('importacion_excel_curso', 2);
-        $curso = DB::table('cursos')->where('anioEscolar', 2025)->value('id');
-        $otroCurso = DB::table('cursos')->where('anioEscolar', 2026)->value('id');
-        $notasDelOtroCurso = fn () => DB::table('calificaciones')
-            ->join('matriculas', 'calificaciones.matricula_id', '=', 'matriculas.id')
-            ->where('matriculas.curso_id', $otroCurso)->orderBy('calificaciones.id')->pluck('calificaciones.id')->all();
-        $notasAntes = $notasDelOtroCurso();
-
-        $this->delete(route('admin.cursos.eliminarExcel', $curso))->assertSessionHasNoErrors();
-        $this->assertDatabaseCount('importacion_excels', 1);
-        $this->assertDatabaseHas('importacion_excel_curso', ['identidad_curso' => '2025:1:A', 'curso_id' => null]);
-        $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk()
-            ->assertJsonPath('cursos.0.accion', 'sin_cambios')
-            ->assertJsonPath('cursos.1.accion', 'crear');
-        $this->post(route('admin.importar.store'), $archivo())->assertSessionHasNoErrors();
-        $this->assertDatabaseCount('cursos', 2);
-        $this->assertDatabaseCount('importacion_excels', 1);
-        $this->assertSame($notasAntes, $notasDelOtroCurso());
+        $correos = DB::table('apoderados')->whereNotNull('correo')->pluck('correo')->all();
+        $this->assertCount(8, $correos);
+        $this->assertCount(8, array_unique($correos));
+        foreach ($correos as $correo) {
+            $this->assertStringEndsWith('@ejemplo.cl', $correo);
+        }
     }
 
-    private function libroSintetico(string $formato, bool $incompleto = false, int $anio = 2026): string
+    private function libroSintetico(string $formato, bool $incompleto = false): string
     {
         $ruta = $this->archivoExcelTemporal();
 
         $this->artisan('sape:generar-sinteticos', [
             'grado' => '1',
             'letra' => $incompleto ? 'B' : 'A',
-            'ano' => (string) $anio,
+            'ano' => '2026',
             '--alumnos' => '4',
             '--seed' => $incompleto ? '1102' : '1101',
             '--salida' => $ruta,

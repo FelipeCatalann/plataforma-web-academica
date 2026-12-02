@@ -14,28 +14,21 @@ class NominaSheetImport implements ToCollection, WithHeadingRow
 {
     private array $matriculasPlanilla = [];
 
-    private array $cursos = [];
+    private array $cursosProcesados = [];
 
-    public function __construct(private array $cursosConfirmados = []) {}
-
-    public function resumen(): array
-    {
-        return $this->cursos;
-    }
-
-    public function omiteCurso(array $curso): bool
-    {
-        return isset($this->cursosConfirmados[implode(':', $curso)]);
-    }
-
-    public function registrarCalificacion(array $curso): void
-    {
-        $this->cursos[implode(':', $curso)]['calificaciones']++;
-    }
+    public function __construct(private bool $soloCompletarAsistencia = false) {}
 
     public function incluyeMatricula(array $identidad): bool
     {
         return isset($this->matriculasPlanilla[$this->clave($identidad)]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function cursosProcesados(): array
+    {
+        return array_values(array_keys($this->cursosProcesados));
     }
 
     private function clave(array $identidad): string
@@ -46,7 +39,7 @@ class NominaSheetImport implements ToCollection, WithHeadingRow
     public function collection(Collection $rows): void
     {
         $this->matriculasPlanilla = [];
-        $this->cursos = [];
+        $this->cursosProcesados = [];
         foreach ($rows as $indice => $row) {
             if ($row->filter(fn ($valor) => $valor !== null && $valor !== '')->isEmpty()) {
                 continue;
@@ -55,58 +48,83 @@ class NominaSheetImport implements ToCollection, WithHeadingRow
             $numero = $indice + 2;
             $identidad = IdentidadSyscol::datos($row, 'NOMINA', $numero);
             $runToken = $identidad['run'];
-            if ($this->incluyeMatricula($identidad) || trim((string) ($row['nombres'] ?? '')) === '') {
-                IdentidadSyscol::rechazar('NOMINA', $numero, 'Falta el nombre o la matrícula está repetida en la planilla.');
+            $asistencia = $this->asistencia($row['asistencia_pct'] ?? null);
+            if (
+                $this->incluyeMatricula($identidad)
+                || trim((string) ($row['nombres'] ?? '')) === ''
+                || trim((string) ($row['apellidos'] ?? '')) === ''
+            ) {
+                IdentidadSyscol::rechazar('NOMINA', $numero, 'Falta el nombre, el apellido o la matrícula está repetida en la planilla.');
             }
             $this->matriculasPlanilla[$this->clave($identidad)] = true;
-            $claveCurso = implode(':', $identidad['curso']);
-
-            if (! isset($this->cursos[$claveCurso])) {
-                $confirmado = $this->cursosConfirmados[$claveCurso] ?? null;
-                $curso = $confirmado ? null : IdentidadSyscol::curso($identidad['curso'], 'NOMINA', $numero);
-                $cursoId = $confirmado ?? $curso?->id ?? (string) Str::uuid();
-                $this->cursos[$claveCurso] = [
-                    ...$identidad['curso'],
-                    'curso_id' => $cursoId,
-                    'accion' => $confirmado ? 'sin_cambios' : ($curso ? 'actualizar' : 'crear'),
-                    'matriculas' => 0,
-                    'calificaciones' => 0,
-                ];
-
-                if (! $confirmado && ! $curso) {
-                    DB::table('cursos')->insert([
-                        'id' => $cursoId,
-                        ...$identidad['curso'],
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ]);
-                }
-            }
-
-            $this->cursos[$claveCurso]['matriculas']++;
-            if ($this->omiteCurso($identidad['curso'])) {
-                continue;
-            }
-            $cursoId = $this->cursos[$claveCurso]['curso_id'];
             $now = now();
 
             // Limpieza básica de texto
             $telefonoApoderado = ! empty($row['telefono_apoderado']) ? trim((string) $row['telefono_apoderado']) : null;
+            $correoApoderadoRaw = $row['correo_apoderado'] ?? $row['email_apoderado'] ?? null;
+            $correoApoderado = ! empty($correoApoderadoRaw)
+                ? strtolower(trim((string) $correoApoderadoRaw))
+                : null;
+            if ($correoApoderado !== null && ! filter_var($correoApoderado, FILTER_VALIDATE_EMAIL)) {
+                $correoApoderado = null;
+            }
+
+            // 1. Buscar o crear el Curso
+            $curso = IdentidadSyscol::curso($identidad['curso'], 'NOMINA', $numero);
+
+            if ($this->soloCompletarAsistencia) {
+                if ($curso && $asistencia !== null) {
+                    DB::table('matriculas')->where('curso_id', $curso->id)
+                        ->whereIn('estudiante_id', DB::table('estudiantes')->where('identificadorInterno', $runToken)->select('id'))
+                        ->whereNull('asistencia_pct')
+                        ->update(['asistencia_pct' => $asistencia, 'updated_at' => $now]);
+                }
+
+                continue;
+            }
+
+            $cursoId = $curso ? $curso->id : (string) Str::uuid();
+
+            if (! $curso) {
+                DB::table('cursos')->insert([
+                    'id' => $cursoId,
+                    ...$identidad['curso'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+
+            $this->cursosProcesados[$cursoId] = true;
 
             // 2. Buscar o crear el Apoderado
             $apoderadoId = null;
-            if ($telefonoApoderado) {
-                $apoderado = DB::table('apoderados')->where('telefono', $telefonoApoderado)->first();
+            if ($correoApoderado || $telefonoApoderado) {
+                $apoderado = $correoApoderado
+                    ? DB::table('apoderados')->where('correo', $correoApoderado)->first()
+                    : null;
+                if (! $apoderado && $telefonoApoderado) {
+                    $consultaTelefono = DB::table('apoderados')->where('telefono', $telefonoApoderado);
+                    if ($correoApoderado !== null) {
+                        // Evitar colisionar con otro apoderado que ya tiene un correo distinto asignado
+                        $consultaTelefono->whereNull('correo');
+                    }
+                    $apoderado = $consultaTelefono->first();
+                }
                 $apoderadoId = $apoderado ? $apoderado->id : (string) Str::uuid();
 
                 if (! $apoderado) {
                     DB::table('apoderados')->insert([
                         'id' => $apoderadoId,
                         'nombre' => 'Apoderado no registrado',
+                        'correo' => $correoApoderado,
                         'telefono' => $telefonoApoderado,
                         'created_at' => $now,
                         'updated_at' => $now,
                     ]);
+                } elseif ($correoApoderado && empty($apoderado->correo)) {
+                    DB::table('apoderados')
+                        ->where('id', $apoderado->id)
+                        ->update(['correo' => $correoApoderado, 'updated_at' => $now]);
                 }
             }
 
@@ -117,8 +135,8 @@ class NominaSheetImport implements ToCollection, WithHeadingRow
             if (! $estudiante) {
                 DB::table('estudiantes')->insert([
                     'id' => $estudianteId,
-                    'nombres' => trim($row['nombres']),
-                    'apellidos' => trim($row['apellidos']),
+                    'nombres' => trim((string) ($row['nombres'] ?? '')),
+                    'apellidos' => trim((string) ($row['apellidos'] ?? '')),
                     'identificadorInterno' => $runToken,
                     'created_at' => $now,
                     'updated_at' => $now,
@@ -143,7 +161,12 @@ class NominaSheetImport implements ToCollection, WithHeadingRow
                     if (is_numeric($row['fecha_incorporacion'])) {
                         $fechaIngreso = Carbon::instance(ExcelDate::excelToDateTimeObject($row['fecha_incorporacion']))->toDateString();
                     } else {
-                        $fechaIngreso = Carbon::parse($row['fecha_incorporacion'])->toDateString();
+                        $fechaTexto = trim((string) $row['fecha_incorporacion']);
+                        if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $fechaTexto, $m) === 1) {
+                            $fechaIngreso = Carbon::createFromDate((int) $m[3], (int) $m[2], (int) $m[1])->toDateString();
+                        } else {
+                            $fechaIngreso = Carbon::parse($fechaTexto)->toDateString();
+                        }
                     }
                 }
 
@@ -155,13 +178,38 @@ class NominaSheetImport implements ToCollection, WithHeadingRow
                     'fechaIngreso' => $fechaIngreso,
                     'estado' => $retirado ? 'RETIRADO' : 'ACTIVO',
                     'vigente' => ! $retirado,
+                    'asistencia_pct' => $asistencia,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);
-            } elseif ($retirado && $matriculaExistente->vigente) {
+
+                continue;
+            }
+
+            $cambios = [];
+            if ($retirado && $matriculaExistente->vigente) {
+                $cambios = ['estado' => 'RETIRADO', 'vigente' => false];
+            }
+            if ($asistencia !== null && (float) ($matriculaExistente->asistencia_pct ?? -1) !== $asistencia) {
+                $cambios['asistencia_pct'] = $asistencia;
+            }
+            if ($apoderadoId !== null && $matriculaExistente->apoderado_id !== $apoderadoId) {
+                $cambios['apoderado_id'] = $apoderadoId;
+            }
+            if ($cambios !== []) {
                 DB::table('matriculas')->where('id', $matriculaExistente->id)
-                    ->update(['estado' => 'RETIRADO', 'vigente' => false, 'updated_at' => $now]);
+                    ->update([...$cambios, 'updated_at' => $now]);
             }
         }
+    }
+
+    private function asistencia(mixed $valor): ?float
+    {
+        $valor = str_replace(',', '.', trim(rtrim(trim((string) $valor), '%')));
+        if (! is_numeric($valor) || (float) $valor < 0 || (float) $valor > 100) {
+            return null;
+        }
+
+        return round((float) $valor, 2);
     }
 }

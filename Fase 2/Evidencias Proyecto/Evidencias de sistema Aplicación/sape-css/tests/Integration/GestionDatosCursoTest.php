@@ -7,6 +7,8 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -79,6 +81,73 @@ class GestionDatosCursoTest extends TestCase
             ->whereIn('matricula_id', DB::table('matriculas')->where('curso_id', $curso->id)->select('id'))
             ->orderBy('id')->get()->all();
         $this->assertEquals($notasAntes, $notasOriginales);
+    }
+
+    public function test_panel_jefe_muestra_asistencia_del_curso_asignado_y_distingue_registros_ausentes(): void
+    {
+        $libro = IOFactory::load($this->excel1A);
+        $nomina = $libro->getSheetByName('NOMINA');
+        $identificadores = [];
+        foreach ([2 => '84,50%', 3 => '0', 4 => null, 5 => null] as $fila => $valor) {
+            $identificadores[$fila] = $nomina->getCell('E'.$fila)->getValue();
+            $nomina->setCellValue('I'.$fila, null);
+            $nomina->setCellValue('J'.$fila, $valor);
+        }
+        (new Xlsx($libro))->save($this->excel1A);
+        Excel::import(new ImportadorSyscol, $this->excel1A);
+        Excel::import(new ImportadorSyscol, $this->excel1B);
+
+        $profesor = User::factory()->create();
+        $profesor->assignRole(Role::findOrCreate('Profesor Jefe', 'web'));
+        $cursoId = DB::table('cursos')->where('letra', 'A')->value('id');
+        DB::table('cursos')->where('id', $cursoId)->update(['profesor_jefe_id' => $profesor->id]);
+        $matriculaId = DB::table('matriculas')->join('estudiantes', 'estudiantes.id', '=', 'matriculas.estudiante_id')
+            ->where('matriculas.curso_id', $cursoId)->where('identificadorInterno', $identificadores[4])->value('matriculas.id');
+        foreach ([
+            '2026-03-02' => 'PRESENTE',
+            '2026-03-03' => 'ATRASO',
+            '2026-03-04' => 'AUSENTE',
+            '2026-03-05' => 'JUSTIFICADA',
+            '2025-03-05' => 'PRESENTE',
+        ] as $fecha => $estado) {
+            DB::table('registro_asistencias')->insert(['id' => (string) Str::uuid(), 'matricula_id' => $matriculaId, 'fecha' => $fecha, 'estado' => $estado]);
+        }
+
+        $respuesta = $this->actingAs($profesor)->get(route('profesor.jefe'))->assertOk();
+        $curso = $respuesta->viewData('page')['props']['curso'];
+        $this->assertSame($cursoId, $curso['id']);
+        $this->assertNotEmpty($curso['asignaturas']);
+        $asistencia = collect($curso['estudiantes'])->pluck('asistencia_anual', 'identificadorInterno');
+        $this->assertEquals(84.5, $asistencia[$identificadores[2]]);
+        $this->assertEquals(0, $asistencia[$identificadores[3]]);
+        $this->assertEquals(50, $asistencia[$identificadores[4]]);
+        $this->assertNull($asistencia[$identificadores[5]]);
+        $this->assertSame([$cursoId], collect($curso['estudiantes'])->pluck('pivot.curso_id')->unique()->values()->all());
+    }
+
+    public function test_la_planilla_ya_importada_completa_asistencia_sin_reemplazar_datos_existentes(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
+        $archivo = fn () => ['archivo_excel' => new UploadedFile($this->excel1A, 'planilla.xlsx', null, null, true)];
+
+        $this->actingAs($admin)->postJson(route('admin.importar.revisar'), $archivo())->assertOk();
+        $this->post(route('admin.importar.store'), $archivo())->assertRedirect()->assertSessionHasNoErrors();
+
+        $matriculas = DB::table('matriculas')->whereNotNull('asistencia_pct')->orderBy('id')->limit(2)->get();
+        $faltante = $matriculas[0];
+        DB::table('matriculas')->where('id', $faltante->id)->update(['asistencia_pct' => null]);
+        DB::table('matriculas')->where('id', $matriculas[1]->id)->update(['asistencia_pct' => 99.9]);
+        $notasAntes = DB::table('calificaciones')->orderBy('id')->get()->all();
+
+        $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk();
+        $this->assertDatabaseHas('matriculas', ['id' => $faltante->id, 'asistencia_pct' => null]);
+        $this->post(route('admin.importar.store'), $archivo())->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('matriculas', ['id' => $faltante->id, 'asistencia_pct' => $faltante->asistencia_pct]);
+        $this->assertDatabaseHas('matriculas', ['id' => $matriculas[1]->id, 'asistencia_pct' => 99.9]);
+        $this->assertEquals($notasAntes, DB::table('calificaciones')->orderBy('id')->get()->all());
+        $this->assertDatabaseCount('importacion_excels', 1);
     }
 
     public function test_borrar_excel_de_curso_limpia_graficos_sin_afectar_otros_cursos_y_permite_resubir(): void
@@ -175,5 +244,166 @@ class GestionDatosCursoTest extends TestCase
         ]);
         $respReimport->assertRedirect();
         $this->assertNotNull(DB::table('cursos')->where('nivel', '1')->where('letra', 'B')->first());
+    }
+
+    public function test_cp_007_nomina_con_fecha_retiro_guarda_matricula_retirada_y_no_vigente(): void
+    {
+        $libro = IOFactory::load($this->excel1A);
+        $nomina = $libro->getSheetByName('NOMINA');
+        $runRetirado = (string) $nomina->getCell('E2')->getValue();
+        $nomina->setCellValue('I2', '30-06-2026');
+        (new Xlsx($libro))->save($this->excel1A);
+
+        Excel::import(new ImportadorSyscol, $this->excel1A);
+
+        $estudianteId = DB::table('estudiantes')->where('identificadorInterno', $runRetirado)->value('id');
+        $matricula = DB::table('matriculas')->where('estudiante_id', $estudianteId)->first();
+
+        $this->assertNotNull($matricula);
+        $this->assertSame('RETIRADO', $matricula->estado);
+        $this->assertFalse((bool) $matricula->vigente);
+    }
+
+    public function test_cp_009_nota_de_curso_inexistente_se_rechaza_y_no_sobrescribe_otro_curso(): void
+    {
+        Excel::import(new ImportadorSyscol, $this->excel1A);
+        $notasAntes = DB::table('calificaciones')->orderBy('id')->get()->all();
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
+
+        $libro = IOFactory::load($this->excel1A);
+        $hojaCal = $libro->getSheetByName('CALIFICACIONES');
+        $hojaCal->setCellValue('D2', 'B'); // 1° B no existe en la nómina de esta planilla
+        $hojaCal->setCellValue('I2', 2.0);
+        (new Xlsx($libro))->save($this->excel1B);
+
+        $archivo = new UploadedFile($this->excel1B, 'curso_inexistente.xlsx', null, null, true);
+        $this->actingAs($admin)->postJson(route('admin.importar.revisar'), ['archivo_excel' => $archivo])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('archivo_excel');
+
+        $this->assertDatabaseCount('cursos', 1);
+        $this->assertEquals($notasAntes, DB::table('calificaciones')->orderBy('id')->get()->all());
+    }
+
+    public function test_cp_010_nota_final_con_texto_es_rechazada_sin_guardar_calificacion(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
+
+        $libro = IOFactory::load($this->excel1A);
+        $hojaCal = $libro->getSheetByName('CALIFICACIONES');
+        $hojaCal->setCellValue('I2', 'sin dato');
+        $hojaCal->setCellValue('J2', null);
+        $hojaCal->setCellValue('K2', null);
+        (new Xlsx($libro))->save($this->excel1A);
+
+        $archivo = new UploadedFile($this->excel1A, 'nota_texto.xlsx', null, null, true);
+        $this->actingAs($admin)->postJson(route('admin.importar.revisar'), ['archivo_excel' => $archivo])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('archivo_excel');
+
+        $this->assertDatabaseCount('calificaciones', 0);
+    }
+
+    public function test_cp_011_nota_final_mayor_a_siete_es_rechazada_sin_guardar_calificacion(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
+
+        $libro = IOFactory::load($this->excel1A);
+        $hojaCal = $libro->getSheetByName('CALIFICACIONES');
+        $hojaCal->setCellValue('I2', 9.0);
+        $hojaCal->setCellValue('J2', null);
+        $hojaCal->setCellValue('K2', null);
+        (new Xlsx($libro))->save($this->excel1A);
+
+        $archivo = new UploadedFile($this->excel1A, 'nota_fuera_escala.xlsx', null, null, true);
+        $this->actingAs($admin)->postJson(route('admin.importar.revisar'), ['archivo_excel' => $archivo])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('archivo_excel');
+
+        $this->assertDatabaseCount('calificaciones', 0);
+    }
+
+    public function test_cp_012_eliminar_curso_sin_patron_en_nombre_no_borra_historial_de_otro_curso_con_mismas_notas(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
+
+        // Dejar ambos archivos con exactamente la misma cantidad de calificaciones (1 fila de nota cada uno)
+        foreach ([$this->excel1A, $this->excel1B] as $ruta) {
+            $libro = IOFactory::load($ruta);
+            $nomina = $libro->getSheetByName('NOMINA');
+            if ($nomina->getHighestDataRow() > 2) {
+                $nomina->removeRow(3, $nomina->getHighestDataRow() - 2);
+            }
+            $cal = $libro->getSheetByName('CALIFICACIONES');
+            if ($cal->getHighestDataRow() > 2) {
+                $cal->removeRow(3, $cal->getHighestDataRow() - 2);
+            }
+            $cal->setCellValue('I2', 6.0);
+            $cal->setCellValue('J2', null);
+            $cal->setCellValue('K2', null);
+            $cal->setCellValue('L2', 1);
+            (new Xlsx($libro))->save($ruta);
+        }
+
+        $archivoUno = fn () => ['archivo_excel' => new UploadedFile($this->excel1A, 'carga_generica_uno.xlsx', null, null, true)];
+        $archivoDos = fn () => ['archivo_excel' => new UploadedFile($this->excel1B, 'carga_generica_dos.xlsx', null, null, true)];
+
+        $this->actingAs($admin)->postJson(route('admin.importar.revisar'), $archivoUno())->assertOk();
+        $this->post(route('admin.importar.store'), $archivoUno())->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->postJson(route('admin.importar.revisar'), $archivoDos())->assertOk();
+        $this->post(route('admin.importar.store'), $archivoDos())->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseCount('importacion_excels', 2);
+        $curso1A = DB::table('cursos')->where('nivel', '1')->where('letra', 'A')->first();
+
+        $this->delete(route('admin.cursos.eliminarExcel', $curso1A->id))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('importacion_excels', ['archivoOriginal' => 'carga_generica_uno.xlsx']);
+        $this->assertDatabaseHas('importacion_excels', ['archivoOriginal' => 'carga_generica_dos.xlsx']);
+        $this->assertDatabaseCount('importacion_excels', 1);
+    }
+
+    public function test_cp_013_semestre_fuera_de_rango_es_rechazado_sin_guardar_calificacion(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
+
+        $libro = IOFactory::load($this->excel1A);
+        $hojaCal = $libro->getSheetByName('CALIFICACIONES');
+        $hojaCal->setCellValue('L2', 3);
+        (new Xlsx($libro))->save($this->excel1A);
+
+        $archivo = new UploadedFile($this->excel1A, 'semestre_tres.xlsx', null, null, true);
+        $this->actingAs($admin)->postJson(route('admin.importar.revisar'), ['archivo_excel' => $archivo])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('archivo_excel');
+
+        $this->assertDatabaseCount('calificaciones', 0);
+    }
+
+    public function test_cp_014_reversion_de_migraciones_elimina_asignatura_curso_y_calificaciones(): void
+    {
+        $migracionCalificaciones = require database_path('migrations/2026_09_28_141620_create_calificacions_table.php');
+        $migracionAsignaturaCurso = require database_path('migrations/2026_09_28_141615_create_asignatura_cursos_table.php');
+
+        $this->assertTrue(Schema::hasTable('calificaciones'));
+        $this->assertTrue(Schema::hasTable('asignatura_curso'));
+
+        $migracionCalificaciones->down();
+        $migracionAsignaturaCurso->down();
+
+        $this->assertFalse(Schema::hasTable('calificaciones'));
+        $this->assertFalse(Schema::hasTable('asignatura_curso'));
+
+        // Restaurar esquema para que la transacción de RefreshDatabase cierre limpiamente
+        $migracionAsignaturaCurso->up();
+        $migracionCalificaciones->up();
     }
 }

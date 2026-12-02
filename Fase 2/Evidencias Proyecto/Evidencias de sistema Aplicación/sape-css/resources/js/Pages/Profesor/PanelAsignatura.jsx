@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -14,9 +14,12 @@ import {
 } from 'recharts';
 import ChatbotPedagogico from '@/Components/ChatbotPedagogico';
 import ModalInformeIA from '@/Components/ModalInformeIA';
-import { formatearCursoConAnio } from '@/utils/formatearCurso';
+import ModalCorreoGmail from '@/Components/ModalCorreoGmail';
+import IconoGmail from '@/Components/IconoGmail';
+import SelectorAnioEscolar from '@/Components/SelectorAnioEscolar';
+import HistorialAnualEstudiante from '@/Components/HistorialAnualEstudiante';
 
-export default function PanelAsignatura({ auth, cursos, pendienteNomina = false }) {
+export default function PanelAsignatura({ auth, cursos, temporadaActual = null, aniosDisponibles = [] }) {
     const [vistaActiva, setVistaActiva] = useState('grafico');
     const [estudianteActivo, setEstudianteActivo] = useState(null);
     const [busqueda, setBusqueda] = useState('');
@@ -24,6 +27,28 @@ export default function PanelAsignatura({ auth, cursos, pendienteNomina = false 
 
     const [modalInformeOpen, setModalInformeOpen] = useState(false);
     const [estudianteParaInforme, setEstudianteParaInforme] = useState(null);
+    const [modalCorreoOpen, setModalCorreoOpen] = useState(false);
+    const [estudianteParaCorreo, setEstudianteParaCorreo] = useState(null);
+    const [cursoParaCorreo, setCursoParaCorreo] = useState(null);
+    const [destinatarioInicialCorreo, setDestinatarioInicialCorreo] = useState(null);
+
+    useEffect(() => {
+        setEstudianteActivo(null);
+        setBusqueda('');
+        setCursoParaCorreo(null);
+        setCursoChatbotId((prev) => {
+            if (cursos?.some((c) => c.id === prev)) {
+                return prev;
+            }
+            return cursos && cursos.length > 0 ? cursos[0].id : null;
+        });
+        setVistaActiva((prev) => {
+            if (prev === 'grafico' || prev === 'chatbot') {
+                return prev;
+            }
+            return cursos?.some((c) => c.id === prev) ? prev : 'grafico';
+        });
+    }, [temporadaActual?.anio, cursos]);
 
     const cursoActivo = useMemo(() => {
         return cursos?.find((c) => c.id === vistaActiva) || null;
@@ -74,6 +99,26 @@ export default function PanelAsignatura({ auth, cursos, pendienteNomina = false 
         setModalInformeOpen(true);
     };
 
+    const abrirModalCorreo = (estudiante = null, cursoObjetivo = null) => {
+        const cRef = cursoObjetivo || cursoActivo || cursos?.find((c) => c.id === cursoChatbotId) || null;
+        setEstudianteParaCorreo(estudiante);
+        setCursoParaCorreo(cRef);
+        if (estudiante) {
+            setDestinatarioInicialCorreo(
+                cRef?.profesor_jefe_email
+                    ? {
+                          tipo: 'equipo_docente',
+                          nombre: cRef.profesor_jefe_nombre || 'Profesor Jefe',
+                          correo: cRef.profesor_jefe_email,
+                      }
+                    : null
+            );
+        } else {
+            setDestinatarioInicialCorreo({ tipo: 'equipo_docente' });
+        }
+        setModalCorreoOpen(true);
+    };
+
     const estudiantesCursoFiltrados = useMemo(() => {
         if (!cursoActivo?.estudiantes) return [];
         const termino = busqueda.trim().toLowerCase();
@@ -90,15 +135,21 @@ export default function PanelAsignatura({ auth, cursos, pendienteNomina = false 
             <AuthenticatedLayout user={auth.user}>
                 <Head title="Mis Asignaturas" />
                 <div className="min-h-[80vh] flex items-center justify-center p-4">
-                    <div className="p-8 bg-white rounded-2xl shadow-sm text-center border border-slate-200/80 max-w-md">
-                        <h1 className="text-xl font-extrabold text-slate-900">
-                            {pendienteNomina ? 'Tus cursos aún no tienen nómina' : 'Aún no tienes asignaturas'}
-                        </h1>
-                        <p className="text-sm text-slate-600 mt-2">
-                            {pendienteNomina
-                                ? 'Pídele al administrador que cargue la nómina de tus cursos.'
-                                : 'Pídele al administrador que te asigne las asignaturas que impartes.'}
-                        </p>
+                    <div className="p-8 bg-white rounded-2xl shadow-sm text-center border border-slate-200 max-w-md w-full space-y-4">
+                        <SelectorAnioEscolar
+                            temporadaActual={temporadaActual}
+                            aniosDisponibles={aniosDisponibles}
+                            rutaDestino={route('profesor.asignatura')}
+                            compacto
+                        />
+                        <div>
+                            <h2 className="text-xl font-extrabold text-slate-900">
+                                No tienes asignaturas activas en {temporadaActual?.anio || 'esta temporada'}.
+                            </h2>
+                            <p className="text-sm text-slate-600 mt-2">
+                                Cambia de año escolar arriba o verifica que tus cursos tengan su nómina Excel cargada.
+                            </p>
+                        </div>
                     </div>
                 </div>
             </AuthenticatedLayout>
@@ -112,6 +163,14 @@ export default function PanelAsignatura({ auth, cursos, pendienteNomina = false 
             <div className="w-full flex flex-col md:flex-row min-h-[calc(100vh-4rem)] relative">
                 <aside className="w-full md:w-72 bg-white border-b md:border-b-0 md:border-r border-slate-200/80 shadow-sm flex-shrink-0 relative z-10">
                     <div className="p-3 md:p-6 flex md:block items-center gap-3 overflow-x-auto md:overflow-visible">
+                        <div className="hidden md:block mb-5">
+                            <SelectorAnioEscolar
+                                temporadaActual={temporadaActual}
+                                aniosDisponibles={aniosDisponibles}
+                                rutaDestino={route('profesor.asignatura')}
+                                compacto
+                            />
+                        </div>
                         <h2 className="hidden md:block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mb-3 px-3">
                             Panel de Control
                         </h2>
@@ -165,6 +224,15 @@ export default function PanelAsignatura({ auth, cursos, pendienteNomina = false 
                                     <span className="text-xs sm:text-sm">Asistente Inteligente</span>
                                 </div>
                             </button>
+
+                            <button
+                                type="button"
+                                onClick={() => abrirModalCorreo(null)}
+                                className="whitespace-nowrap md:whitespace-normal w-auto md:w-full text-left px-3.5 md:px-4 py-2.5 md:py-3 rounded-xl transition-all duration-200 flex items-center gap-2.5 md:gap-3 text-slate-600 hover:bg-slate-50 hover:text-sape-burdeo font-semibold"
+                            >
+                                <IconoGmail className="w-5 h-5 shrink-0" />
+                                <span className="text-xs sm:text-sm">Correo Gmail</span>
+                            </button>
                         </nav>
 
                         <h2 className="hidden md:block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mb-3 px-3">
@@ -195,7 +263,7 @@ export default function PanelAsignatura({ auth, cursos, pendienteNomina = false 
                                             }`}
                                         ></div>
                                         <span className="text-xs sm:text-sm">
-                                            {formatearCursoConAnio(curso)}
+                                            {curso.nivel}° Medio {curso.letra} · {curso.anioEscolar}
                                         </span>
                                     </div>
                                     <span
@@ -338,7 +406,7 @@ export default function PanelAsignatura({ auth, cursos, pendienteNomina = false 
                                         >
                                             {cursos.map((c) => (
                                                 <option key={c.id} value={c.id}>
-                                                    {formatearCursoConAnio(c)}
+                                                    {c.nivel}° Medio {c.letra} · {c.anioEscolar}
                                                 </option>
                                             ))}
                                         </select>
@@ -349,6 +417,12 @@ export default function PanelAsignatura({ auth, cursos, pendienteNomina = false 
                                         cursoContexto={cursos.find((c) => String(c.id) === String(cursoChatbotId))}
                                         alturaClase="h-[calc(100dvh-15rem)] sm:h-[calc(100dvh-14rem)] md:h-[calc(100dvh-13.5rem)] min-h-[340px]"
                                         onAbrirInforme={(est) => abrirModalInforme(est)}
+                                        onAbrirGmail={(est) =>
+                                            abrirModalCorreo(
+                                                est,
+                                                cursos.find((c) => String(c.id) === String(cursoChatbotId))
+                                            )
+                                        }
                                         onVerFicha={(est) => {
                                             setEstudianteActivo(est);
                                             setVistaActiva(cursoChatbotId);
@@ -476,6 +550,15 @@ export default function PanelAsignatura({ auth, cursos, pendienteNomina = false 
                                                                 <div className="flex justify-end gap-2">
                                                                     <button
                                                                         type="button"
+                                                                        onClick={() => abrirModalCorreo(estudiante, cursoActivo)}
+                                                                        className="inline-flex items-center gap-1.5 bg-white border border-slate-300 text-slate-800 px-3 py-2 rounded-xl text-xs font-bold hover:border-sape-burdeo hover:bg-slate-100 transition-colors"
+                                                                        title="Enviar correo por Gmail al Profesor Jefe, Dirección o Apoderado"
+                                                                    >
+                                                                        <IconoGmail className="w-4 h-4" />
+                                                                        Gmail
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
                                                                         onClick={() => abrirModalInforme(estudiante)}
                                                                         className="inline-flex items-center gap-1.5 bg-sape-burdeo text-sape-amarillo px-3 py-2 rounded-xl text-xs font-bold hover:bg-sape-burdeo-hover transition-colors"
                                                                     >
@@ -549,16 +632,26 @@ export default function PanelAsignatura({ auth, cursos, pendienteNomina = false 
                                             </p>
                                         </div>
                                     </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => abrirModalInforme(estudianteActivo)}
-                                        className="inline-flex items-center gap-2 bg-sape-burdeo text-sape-amarillo px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-sape-burdeo-hover transition-colors self-start sm:self-auto"
-                                    >
-                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                        </svg>
-                                        Generar Informe IA
-                                    </button>
+                                    <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+                                        <button
+                                            type="button"
+                                            onClick={() => abrirModalCorreo(estudianteActivo, cursoActivo)}
+                                            className="inline-flex items-center gap-2 bg-white border border-slate-300 text-slate-800 px-4 py-2.5 rounded-xl text-xs font-bold hover:border-sape-burdeo hover:bg-slate-100 transition-colors"
+                                        >
+                                            <IconoGmail className="w-4 h-4" />
+                                            Enviar correo (Gmail)
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => abrirModalInforme(estudianteActivo)}
+                                            className="inline-flex items-center gap-2 bg-sape-burdeo text-sape-amarillo px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-sape-burdeo-hover transition-colors"
+                                        >
+                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                            </svg>
+                                            Generar Informe IA
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
@@ -589,7 +682,7 @@ export default function PanelAsignatura({ auth, cursos, pendienteNomina = false 
                                                     const promAnual = calcularPromedio(notas);
 
                                                     return (
-                                                        <tr key={asig.id} className="hover:bg-slate-50/70">
+                                                        <tr key={asig.id} className="hover:bg-slate-50">
                                                             <td className="px-6 py-4 font-bold text-slate-800 bg-slate-50/40">
                                                                 {asig.nombre}
                                                             </td>
@@ -677,6 +770,11 @@ export default function PanelAsignatura({ auth, cursos, pendienteNomina = false 
                                         </table>
                                     </div>
                                 </div>
+
+                                <HistorialAnualEstudiante
+                                    historialAnios={estudianteActivo.historial_anios || []}
+                                    anioActual={cursoActivo?.anioEscolar}
+                                />
                             </motion.div>
                         )}
                     </AnimatePresence>
@@ -687,8 +785,29 @@ export default function PanelAsignatura({ auth, cursos, pendienteNomina = false 
                 isOpen={modalInformeOpen}
                 onClose={() => setModalInformeOpen(false)}
                 estudiante={estudianteParaInforme}
-                cursoId={cursoActivo?.id}
+                cursoId={cursoActivo?.id || cursoChatbotId}
                 cursoNombre={cursoActivo ? `${cursoActivo.nivel}° Medio ${cursoActivo.letra}` : ''}
+                profesorNombre={auth?.user?.name}
+                profesorJefeCurso={
+                    cursoActivo?.profesor_jefe_email
+                        ? {
+                              nombre: cursoActivo.profesor_jefe_nombre,
+                              email: cursoActivo.profesor_jefe_email,
+                          }
+                        : null
+                }
+            />
+
+            <ModalCorreoGmail
+                isOpen={modalCorreoOpen}
+                onClose={() => {
+                    setModalCorreoOpen(false);
+                    setCursoParaCorreo(null);
+                }}
+                estudiante={estudianteParaCorreo}
+                curso={cursoParaCorreo || cursoActivo}
+                profesorNombre={auth?.user?.name}
+                destinatarioInicial={destinatarioInicialCorreo}
             />
         </AuthenticatedLayout>
     );
