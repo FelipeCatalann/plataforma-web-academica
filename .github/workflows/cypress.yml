@@ -82,6 +82,8 @@ jobs:
           node-version: '22'
 
       - name: Instalar dependencias PHP
+        env:
+          E2E_ENABLED: 'false'
         run: composer install --no-interaction --prefer-dist
 
       - name: Preparar la base desechable
