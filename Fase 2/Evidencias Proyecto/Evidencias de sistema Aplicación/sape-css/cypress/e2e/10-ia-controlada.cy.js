@@ -1,31 +1,22 @@
-import { login, reset } from '../support/ensayo.js';
-
-function requestJson(method, url, body) {
-    return cy.getCookie('XSRF-TOKEN', { log: false }).then((cookie) => cy.request({
-        method,
-        url,
-        body,
-        headers: { Accept: 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(cookie.value) },
-        failOnStatusCode: false,
-        log: false,
-    }));
-}
+import { login, provider, request, reset } from '../support/ensayo.js';
 
 describe('Flujos de IA con el proveedor simulado', () => {
+    let academic;
     beforeEach(() => {
-        reset();
-        cy.task('sape:ia', null, { log: false }).should('eq', true);
+        reset().then((fixture) => { academic = fixture.academic; });
+        provider();
         login('jefe');
     });
 
     it('el chat entrega la respuesta simulada y conserva su sesión', () => {
-        cy.task('sape:academico').then(({ cursoId }) => {
+        cy.then(() => {
+            const cursoId = academic.courses['1MA'];
             const mensaje = 'Sugiere una actividad de refuerzo.';
-            requestJson('POST', '/chat-pedagogico', { curso_id: cursoId, mensaje }).then(({ status, body }) => {
+            request('POST', '/chat-pedagogico', { curso_id: cursoId, mensaje }).then(({ status, body }) => {
                 expect(status).to.eq(200);
-                expect(body.respuesta).to.contain('Respuesta pedagógica de ensayo.');
+                expect(body.respuesta).to.contain('Revisa Matemática');
 
-                requestJson('GET', `/chat-pedagogico/sesiones?curso_id=${cursoId}`).then((history) => {
+                request('GET', `/chat-pedagogico/sesiones?curso_id=${cursoId}`).then((history) => {
                     expect(history.status).to.eq(200);
                     expect(history.body.sesiones.map(({ id }) => id)).to.include(body.sesion_id);
                 });
@@ -34,23 +25,23 @@ describe('Flujos de IA con el proveedor simulado', () => {
     });
 
     it('el informe de ensayo restaura el nombre del estudiante', () => {
-        cy.task('sape:academico').then(({ cursoId, estudianteId, nombre }) => {
-            requestJson('POST', '/generar-informe-ia', {
-                curso_id: cursoId,
-                estudiante_id: estudianteId,
+        cy.then(() => {
+            request('POST', '/generar-informe-ia', {
+                curso_id: academic.courses['1MA'],
+                estudiante_id: academic.students.lucia,
                 destinatario: 'Apoderado',
             }).then(({ status, body }) => {
                 expect(status).to.eq(200);
                 expect(body.success).to.eq(true);
-                expect(body.informe).to.contain(nombre);
+                expect(body.informe).to.contain('Lucía');
                 expect(body.informe).not.to.contain('[ESTUDIANTE]');
             });
         });
     });
 
     it('el chat devuelve un error de validación para una consulta vacía', () => {
-        cy.task('sape:academico').then(({ cursoId }) => {
-            requestJson('POST', '/chat-pedagogico', { curso_id: cursoId, mensaje: '' }).then(({ status, body }) => {
+        cy.then(() => {
+            request('POST', '/chat-pedagogico', { curso_id: academic.courses['1MA'], mensaje: '' }).then(({ status, body }) => {
                 expect(status).to.eq(422);
                 expect(body.errors.mensaje).to.be.an('array').and.not.be.empty;
             });
