@@ -8,6 +8,7 @@ use App\Services\ConexionIA;
 use App\Services\ConfiguracionIAService;
 use App\Services\PrivacidadService;
 use App\Services\ProveedorIAAdapter;
+use App\Services\RendimientoAcademico;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,10 +32,12 @@ class InformeIAController extends Controller
         set_time_limit(120);
 
         // Validamos que vengan todos los campos del Modal
+        $esApoyo = $request->input('modo') === 'apoyo';
         $request->validate([
             'estudiante_id' => 'required|uuid',
             'curso_id' => 'required|uuid',
-            'destinatario' => ['required', 'string', Rule::in(self::DESTINATARIOS)],
+            'modo' => 'nullable|in:informe,apoyo',
+            'destinatario' => [Rule::requiredIf(! $esApoyo), 'nullable', 'string', Rule::in(self::DESTINATARIOS)],
             'palabras_clave' => 'nullable|string|max:500',
             'modelo_id' => 'nullable|string|max:120',
             'tono_ia' => 'nullable|string|in:formal_decreto67,cercano_familia,ejecutivo_breve',
@@ -45,7 +48,7 @@ class InformeIAController extends Controller
         $estudiante = Estudiante::find($request->estudiante_id);
         $curso = Curso::find($request->curso_id);
         abort_if(! $estudiante || ! $curso, 404, 'No se encontró el estudiante o el curso.');
-        Gate::authorize('generarInforme', [$estudiante, $curso]);
+        Gate::authorize($esApoyo ? 'acompanarEstudiante' : 'generarInforme', [$estudiante, $curso]);
 
         try {
             $cursoTexto = "{$curso->nivel}° Medio {$curso->letra}";
@@ -56,12 +59,12 @@ class InformeIAController extends Controller
                 $asignaturasPermitidas->where('profesor_id', $request->user()->id);
             }
 
-            $notas = $estudiante->calificaciones()
+            $calificaciones = $estudiante->calificaciones()
                 ->where('matriculas.curso_id', $curso->id)
                 ->where('matriculas.vigente', true)
                 ->where('calificaciones.valor', '>', 0)
-                ->whereIn('calificaciones.asignatura_curso_id', $asignaturasPermitidas->select('id'))
-                ->pluck('calificaciones.valor')
+                ->whereIn('calificaciones.asignatura_curso_id', $asignaturasPermitidas->select('id'));
+            $notas = (clone $calificaciones)->pluck('calificaciones.valor')
                 ->map(fn ($valor) => (float) $valor)
                 ->all();
 
@@ -119,6 +122,31 @@ class InformeIAController extends Controller
             3. Sugerencias de mejora pedagógica o derivación.
             
             IMPORTANTE: No uses formato Markdown (ni asteriscos, ni negritas, ni tablas). Escribe solo en texto plano con saltos de línea.";
+
+            if ($esApoyo) {
+                $evidencia = $calificaciones
+                    ->join('asignatura_curso', 'asignatura_curso.id', '=', 'calificaciones.asignatura_curso_id')
+                    ->join('asignaturas', 'asignaturas.id', '=', 'asignatura_curso.asignatura_id')
+                    ->orderBy('calificaciones.semestre')
+                    ->orderBy('calificaciones.fecha')
+                    ->get(['calificaciones.valor', 'calificaciones.semestre', 'calificaciones.asignatura_curso_id', 'asignaturas.nombre as asignatura_nombre']);
+                $alertas = RendimientoAcademico::resumir($evidencia)['alertas'];
+                if ($alertas === []) {
+                    throw ValidationException::withMessages([
+                        'estudiante_id' => 'El estudiante no registra asignaturas bajo 4,0 para sugerir un apoyo.',
+                    ]);
+                }
+
+                $detalle = collect($alertas)->map(static function (array $alerta): string {
+                    $porSemestre = collect($alerta['notas'])->groupBy('semestre')
+                        ->map(static fn ($notas, $semestre) => "Semestre {$semestre}: ".implode(', ', $notas->pluck('valor')->all()));
+
+                    return "{$alerta['asignatura']} (promedio {$alerta['promedio']}). ".$porSemestre->implode('; ');
+                })->implode("\n");
+                $prompt = 'Prepara un borrador breve de apoyo para que lo revise el profesor jefe. '
+                    .'Sugiere una acción de refuerzo y cómo evaluar su avance. Usa solo las notas de la evidencia. '
+                    ."No infieras causas ni decidas la promoción. Escribe en texto plano.\n{$detalle}";
+            }
 
             if (mb_strlen($prompt) > 32000) {
                 return response()->json(['error' => 'El contexto es demasiado extenso para generar el informe.'], 422);
@@ -260,7 +288,10 @@ class InformeIAController extends Controller
         } catch (ConnectionException) {
             Log::warning('No fue posible conectar con el proveedor de informes.');
 
-            return response()->json(['error' => 'No fue posible conectar con el proveedor de IA.'], 503);
+            return response()->json([
+                'error' => 'No fue posible conectar con el proveedor de IA.',
+                'codigo' => 'IA_PROVEEDOR_SIN_CONEXION',
+            ], 503);
         } catch (\Throwable $e) {
             Log::error('No se pudo generar el informe.', ['tipo' => $e::class]);
 

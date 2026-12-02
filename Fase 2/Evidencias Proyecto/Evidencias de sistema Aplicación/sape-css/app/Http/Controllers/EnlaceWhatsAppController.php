@@ -51,6 +51,7 @@ class EnlaceWhatsAppController extends Controller
 
     public function confirmarContacto(Request $request, EnlaceWhatsApp $enlace): JsonResponse
     {
+        abort_unless(config('sape.whatsapp_habilitado', false), 410);
         abort_unless((string) $enlace->user_id === (string) $request->user()->id, 403);
 
         return DB::transaction(function () use ($request, $enlace): JsonResponse {

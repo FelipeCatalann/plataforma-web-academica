@@ -10,6 +10,7 @@ use App\Http\Controllers\ImportController;
 use App\Http\Controllers\InformeIAController;
 use App\Http\Controllers\ProfesorController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SeguimientoPedagogicoController;
 use App\Services\ConexionIA;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Route;
@@ -44,9 +45,13 @@ Route::middleware('auth')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::get('/panel-jefe', [ProfesorController::class, 'panelJefe'])->middleware('role:Profesor Jefe')->name('profesor.jefe');
     Route::get('/panel-asignatura', [ProfesorController::class, 'panelAsignatura'])->middleware('role:Profesor de Asignatura')->name('profesor.asignatura');
+    Route::put('/cursos/{curso}/estudiantes/{estudiante}/seguimiento', [SeguimientoPedagogicoController::class, 'guardar'])
+        ->whereUuid(['curso', 'estudiante'])->middleware('role:Profesor Jefe')->name('profesor.seguimiento.guardar');
     Route::get('/correos-gmail/directorio', [CorreoGmailController::class, 'directorio'])->middleware('role:Administrador|Profesor Jefe|Profesor de Asignatura')->name('correo.directorio');
     Route::post('/correos-gmail', [CorreoGmailController::class, 'prepararCorreo'])->middleware('role:Administrador|Profesor Jefe|Profesor de Asignatura')->name('correo.preparar');
     Route::post('/enlaces-whatsapp', [EnlaceWhatsAppController::class, 'prepararEnlace'])->name('whatsapp.preparar');
+    Route::patch('/enlaces-whatsapp/{enlace}/contacto', [EnlaceWhatsAppController::class, 'confirmarContacto'])
+        ->whereUuid('enlace')->name('whatsapp.confirmar');
 
     Route::get('/configuracion', [ConfiguracionController::class, 'index'])->name('configuracion.index');
     Route::post('/configuracion/ia', [ConfiguracionController::class, 'guardarConfiguracionIA'])->middleware('throttle:ia')->name('configuracion.guardar-ia');

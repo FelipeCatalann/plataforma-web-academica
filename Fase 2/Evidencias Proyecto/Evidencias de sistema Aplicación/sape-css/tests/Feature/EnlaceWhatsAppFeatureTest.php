@@ -21,7 +21,6 @@ class EnlaceWhatsAppFeatureTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['funciones.whatsapp' => true]);
         $archivo = $this->archivoExcelTemporal();
         $this->artisan('sape:generar-sinteticos', [
             'grado' => '1', 'letra' => 'A', 'ano' => '2026',
@@ -97,17 +96,16 @@ class EnlaceWhatsAppFeatureTest extends TestCase
 
     public function test_whatsapp_oculto_bloquea_la_operacion_y_no_carga_datos_de_contacto(): void
     {
-        config(['funciones.whatsapp' => false]);
+        config(['sape.whatsapp_habilitado' => false]);
         $profesor = User::factory()->create();
         $profesor->assignRole(Role::findOrCreate('Profesor Jefe', 'web'));
         DB::table('cursos')->update(['profesor_jefe_id' => $profesor->id]);
 
-        $this->actingAs($profesor)->postJson(route('whatsapp.preparar'))->assertNotFound();
+        $this->actingAs($profesor)->postJson(route('whatsapp.preparar'))->assertStatus(410);
         $this->assertDatabaseCount('enlace_whats_apps', 0);
         $props = $this->get(route('profesor.jefe'))->assertOk()->viewData('page')['props'];
-        $this->assertFalse($props['funciones']['whatsapp']);
-        $this->assertArrayNotHasKey('apoderado_telefono', $props['curso']['estudiantes'][0]);
-        $this->assertArrayNotHasKey('ultimo_whatsapp', $props['curso']['estudiantes'][0]);
+        $this->assertNull(data_get($props, 'curso.estudiantes.0.apoderado_telefono'));
+        $this->assertNull(data_get($props, 'curso.estudiantes.0.ultimo_whatsapp'));
     }
 
     public function test_rechaza_telefono_invalido_al_preparar_enlace(): void

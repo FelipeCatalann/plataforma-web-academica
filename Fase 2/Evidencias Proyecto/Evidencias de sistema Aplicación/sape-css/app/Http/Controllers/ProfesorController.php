@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Apoderado;
 use App\Models\ComunicacionCorreo;
 use App\Models\Curso;
+use App\Services\RendimientoAcademico;
 use App\Services\TemporadaEscolarService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -84,6 +85,10 @@ class ProfesorController extends Controller
                 ->orderByDesc('generado_en')
                 ->get()
                 ->groupBy('matricula_id');
+            $seguimientos = DB::table('seguimientos_pedagogicos')
+                ->whereIn('matricula_id', $matriculaIds)
+                ->get(['matricula_id', 'acuerdo', 'fecha_revision'])
+                ->keyBy('matricula_id');
 
             $asistenciaPorMatricula = $this->asistenciaAnual($matriculaIds, (int) $curso->anioEscolar);
             $historialPorEstudiante = $this->historialAnualEstudiantes(
@@ -93,7 +98,7 @@ class ProfesorController extends Controller
                 null
             );
 
-            $curso->estudiantes->each(function ($estudiante) use ($apoderadosPorId, $correosPorMatricula, $asistenciaPorMatricula, $historialPorEstudiante) {
+            $curso->estudiantes->each(function ($estudiante) use ($apoderadosPorId, $correosPorMatricula, $asistenciaPorMatricula, $historialPorEstudiante, $seguimientos) {
                 $apoderadoId = $estudiante->pivot?->apoderado_id;
                 $matriculaId = $estudiante->pivot?->id;
                 $apoderado = $apoderadoId ? $apoderadosPorId->get($apoderadoId) : null;
@@ -106,6 +111,12 @@ class ProfesorController extends Controller
                 $estudiante->setAttribute('apoderado_correo', $apoderado?->correo ?? '');
                 $estudiante->setAttribute('total_correos', $correos->count());
                 $estudiante->setAttribute('historial_anios', $historialPorEstudiante[(string) $estudiante->id] ?? []);
+                $rendimiento = RendimientoAcademico::resumir($estudiante->calificaciones);
+                $estudiante->setAttribute('rendimiento', [
+                    'promedio' => $rendimiento['promedio'],
+                    'alertas' => $rendimiento['alertas'],
+                ]);
+                $estudiante->setAttribute('seguimiento', $seguimientos->get($matriculaId));
                 $estudiante->setAttribute('ultimo_correo', $ultimoCorreo ? [
                     'id' => $ultimoCorreo->id,
                     'correo' => $ultimoCorreo->correo_destino,

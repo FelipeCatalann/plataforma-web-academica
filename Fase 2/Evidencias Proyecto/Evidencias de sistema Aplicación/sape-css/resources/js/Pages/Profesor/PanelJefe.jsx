@@ -26,6 +26,7 @@ import ModalCorreoGmail from '@/Components/ModalCorreoGmail';
 import IconoGmail from '@/Components/IconoGmail';
 import SelectorAnioEscolar from '@/Components/SelectorAnioEscolar';
 import HistorialAnualEstudiante from '@/Components/HistorialAnualEstudiante';
+import SeguimientoEstudiante from '@/Components/SeguimientoEstudiante';
 
 const PALETAS_GRAFICO_ASIGNATURAS = [
     {
@@ -92,10 +93,12 @@ export default function PanelJefe({ auth, curso, temporadaActual = null, aniosDi
     const [estudianteParaCorreo, setEstudianteParaCorreo] = useState(null);
     const [destinatarioInicialCorreo, setDestinatarioInicialCorreo] = useState(null);
     const [seguimientoLocal, setSeguimientoLocal] = useState({});
+    const [acuerdosGuardados, setAcuerdosGuardados] = useState({});
 
     useEffect(() => {
         setEstudianteActivo(null);
         setSeguimientoLocal({});
+        setAcuerdosGuardados({});
         setBusqueda('');
         setFiltroNomina('todos');
     }, [curso?.id, temporadaActual?.anio]);
@@ -1554,6 +1557,18 @@ export default function PanelJefe({ auth, curso, temporadaActual = null, aniosDi
                                     promedioActual={calcularPromedio(estudianteActivo.calificaciones)}
                                     anioActual={curso.anioEscolar}
                                 />
+                                {!temporadaActual?.es_cerrado && estudianteActivo.rendimiento && (
+                                    <SeguimientoEstudiante
+                                        key={estudianteActivo.id}
+                                        estudiante={estudianteActivo}
+                                        cursoId={curso.id}
+                                        seguimiento={acuerdosGuardados[estudianteActivo.id] ?? estudianteActivo.seguimiento}
+                                        onGuardar={(acuerdo) => setAcuerdosGuardados((anteriores) => ({
+                                            ...anteriores,
+                                            [estudianteActivo.id]: acuerdo,
+                                        }))}
+                                    />
+                                )}
                             </motion.div>
                         )}
 
