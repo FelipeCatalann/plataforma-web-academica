@@ -156,28 +156,6 @@ class InformeIAAutorizacionTest extends TestCase
             ->assertJsonPath('codigo', 'IA_PROVEEDOR_SIN_CONEXION');
     }
 
-    public function test_informe_hace_fallback_automatico_cuando_primer_modelo_responde_429(): void
-    {
-        Http::swap(new Factory);
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
-                ->push(['error' => ['message' => 'rate limit exceeded']], 429)
-                ->push([
-                    'choices' => [['message' => ['content' => 'Informe respaldo para [ESTUDIANTE] ([RUN]) de [CURSO].']]],
-                ], 200),
-        ]);
-
-        $this->actingAs($this->jefe)->postJson(route('informes.generar'), $this->solicitud())
-            ->assertOk()
-            ->assertJsonPath('modelo', 'openai/gpt-oss-20b')
-            ->assertJsonPath('modelo_nombre', 'GPT-OSS 20B')
-            ->assertJsonPath('informe', 'Informe respaldo para Estudiante Sintético Prueba (RUN-SINTETICO-001) de 1° Medio A.');
-
-        $modelosIntentados = Http::recorded()->map(fn ($par) => $par[0]['model'] ?? null)->all();
-        $this->assertSame(['modelo-ficticio', 'openai/gpt-oss-20b'], $modelosIntentados);
-    }
-
     public function test_el_apoyo_usa_evidencia_de_alerta_y_el_acuerdo_se_guarda_solo_en_su_jefatura(): void
     {
         $destino = route('profesor.seguimiento.guardar', [$this->cursoId, $this->estudianteId]);
@@ -283,6 +261,32 @@ class InformeIAAutorizacionTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_cp_015_evaluacion_conceptual_y_eximido_no_distorsionan_promedio_del_informe(): void
+    {
+        $matriculaId = DB::table('matriculas')
+            ->where('estudiante_id', $this->estudianteId)
+            ->where('curso_id', $this->cursoId)
+            ->value('id');
+        DB::table('calificaciones')->where('matricula_id', $matriculaId)->delete();
+
+        $this->crearNota($this->cursoId, $matriculaId, 'MAT2', 6.5, $this->docenteAsignatura->id);
+        $this->crearNota($this->cursoId, $matriculaId, 'REL', 0.0, null, 'MB');
+        $this->crearNota($this->cursoId, $matriculaId, 'EFI', 0.0, null, 'EXIMIDO');
+
+        $this->actingAs($this->jefe)
+            ->postJson('/generar-informe-ia', $this->solicitud())
+            ->assertOk();
+
+        Http::assertSent(function ($request) {
+            $prompt = $request['messages'][1]['content'];
+
+            return str_contains($prompt, 'promedio de 6.5')
+                && ! str_contains($prompt, 'promedio de 3.3')
+                && ! str_contains($prompt, 'promedio de 2.2')
+                && ! str_contains($prompt, '0.0');
+        });
+    }
+
     private function solicitud(): array
     {
         return [
@@ -313,7 +317,7 @@ class InformeIAAutorizacionTest extends TestCase
         return $id;
     }
 
-    private function crearNota(string $cursoId, string $matriculaId, string $codigo, float $valor, ?int $profesorId = null): void
+    private function crearNota(string $cursoId, string $matriculaId, string $codigo, float $valor, ?int $profesorId = null, string $evaluacion = 'Prueba sintética'): void
     {
         $asignaturaId = (string) Str::uuid();
         $asignaturaCursoId = (string) Str::uuid();
@@ -325,7 +329,7 @@ class InformeIAAutorizacionTest extends TestCase
         DB::table('calificaciones')->insert([
             'id' => (string) Str::uuid(), 'matricula_id' => $matriculaId,
             'asignatura_curso_id' => $asignaturaCursoId, 'valor' => $valor,
-            'ponderacion' => 1, 'evaluacion' => 'Prueba sintética', 'fecha' => '2026-06-01',
+            'ponderacion' => 1, 'evaluacion' => $evaluacion, 'fecha' => '2026-06-01',
         ]);
     }
 }

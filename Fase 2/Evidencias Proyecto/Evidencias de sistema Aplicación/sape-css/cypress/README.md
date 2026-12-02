@@ -1,55 +1,22 @@
-# Cypress en SAPE CSS
+# E2E de SAPE CSS con Cypress
 
-La suite cubre portada, acceso, sesión, roles, perfil, paneles docentes, importación de nóminas y los endpoints de chat e informes. Los escenarios usan cuentas, estudiantes y planillas sintéticas.
+La suite usa Chrome, una base PostgreSQL desechable por ejecución, cuentas sintéticas y respuestas controladas para la IA. Los ID de prueba corresponden a la matriz E2E del proyecto.
 
-## Ejecución local
+## Ejecutar en Windows
 
-Desde la raíz de SAPE CSS, instala las dependencias PHP y Node con `composer install` y `npm ci`, y genera los recursos con `npm run build`. La suite completa requiere Chrome y un servicio PostgreSQL local dedicado a pruebas. Configura el mismo entorno en las terminales del servidor y de Cypress.
-
-| Variable | Valor |
-| --- | --- |
-| `APP_ENV`, `E2E_ENABLED` | `testing`, `true` |
-| `APP_KEY` | Clave Laravel temporal para el ensayo |
-| `APP_URL`, `E2E_BASE_URL` | `http://127.0.0.1:8000` |
-| `DB_CONNECTION`, `DB_HOST`, `DB_PORT` | `pgsql`, `127.0.0.1` y el puerto local del servicio |
-| `DB_USERNAME`, `DB_PASSWORD` | Usuario de prueba con permiso para crear la base y su contraseña |
-| `DB_URL` | Literal `(null)` |
-| `E2E_WORKER`, `DB_DATABASE` | Entero positivo único y `sape_e2e_worker_<E2E_WORKER>` |
-| `E2E_CYPRESS_RUN`, `E2E_ACCOUNT_PASSWORD` | Marca aleatoria de 32 caracteres hexadecimales en minúsculas y contraseña sintética |
-| `SESSION_DRIVER`, `CACHE_STORE`, `MAIL_MAILER` | `database`, `database`, `array` |
-| `GROQ_API_KEY` | Literal ficticio `sape-cypress-synthetic` |
-
-Prepara una base nueva. El primer comando la crea, el segundo ejecuta las migraciones sobre ella y el tercero registra la marca que verifica el reinicio.
+Desde la carpeta de SAPE CSS, instala las dependencias con `composer install` y `npm ci`. Define `DB_USERNAME` y `DB_PASSWORD` con una cuenta local de ensayo que pueda crear bases. El puerto PostgreSQL predeterminado es 5432.
 
 ```powershell
-php cypress/tasks/database.php create
-php artisan migrate --no-interaction --force --database=pgsql
-php cypress/tasks/database.php mark
-node --test cypress/tasks/fixtures.test.mjs
+pwsh -File cypress/tasks/run.ps1 -Build
+pwsh -File cypress/tasks/run.ps1 -Profile protected
 ```
 
-Inicia el servidor de ensayo en una terminal.
+El perfil ordinario guarda los reportes JUnit, capturas de fallas y videos bajo `cypress/results/`. El perfil protegido guarda reportes JUnit saneados y desactiva las capturas, el video y la grabación en Cloud. Para limitar una corrida, pasa `-Spec` con el archivo de Cypress. Los archivos y la base de cada corrida quedan disponibles para revisión y limpieza posterior.
 
-```powershell
-php -S 127.0.0.1:8000 -t public cypress/tasks/server.php
-```
+## Cypress Cloud
 
-Ejecuta Cypress en otra terminal con las mismas variables.
+GitHub Actions registra el perfil ordinario en SAPE CSS, proyecto `3wya1g`, usando el secreto `CYPRESS_RECORD_KEY`. Si la variable de ambiente ya está disponible localmente, agrega `-Record` al perfil ordinario. El workflow crea una base nueva por instancia.
 
-```powershell
-npm run test:cypress -- --browser chrome
-```
+## Comprobación manual con IA real
 
-El servidor de ensayo simula las respuestas de chat e informes y bloquea las solicitudes HTTP de Laravel que no coinciden con el simulador. La suite comprueba en `/up` que el servidor de ensayo está activo antes de enviar una consulta.
-
-## GitHub Actions y Cypress Cloud
-
-El workflow **Cypress E2E** valida los PR dirigidos a `main`. Ejecuta y graba la suite al integrar un cambio en `main` y permite lanzar otra corrida sobre la rama desde **Actions → Cypress E2E → Run workflow**.
-
-El registro usa el secreto de GitHub Actions `CYPRESS_RECORD_KEY` del [proyecto SAPE CSS](https://cloud.cypress.io/projects/3wya1g/runs). El resumen de cada corrida registrada enlaza el resultado en Cloud.
-
-### Casos de la suite original pendientes
-
-- La gestión de temporadas, la asignación docente mediante IA y los flujos Gmail dependen de rutas y pantallas aún ausentes de `main`.
-- Las pruebas de consumo institucional y de herramientas pedagógicas requieren las interfaces y el contrato de IA de la rama de origen. En `main` se ejercitan chat e informes con la respuesta JSON que reciben sus controladores actuales.
-- Los perfiles de verificación con credenciales externas y de IA en vivo se mantienen fuera de esta suite.
+Para la comprobación previa al cierre, define `E2E_RUN_LIVE=1` y una clave de Groq de ensayo en `GROQ_API_KEY` y ejecuta `pwsh -File cypress/tasks/run.ps1 -Profile live`. Se ejecutan dos flujos con datos sintéticos. Revisa el borrador y registra el resultado humano junto con el modelo, el proveedor y la fecha que guarda la corrida local.

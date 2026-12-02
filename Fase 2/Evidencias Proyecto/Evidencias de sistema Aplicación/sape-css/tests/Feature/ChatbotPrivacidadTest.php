@@ -3,13 +3,12 @@
 namespace Tests\Feature;
 
 use App\Imports\ImportadorSyscol;
-use App\Models\MensajeChat;
 use App\Models\SesionChat;
 use App\Models\User;
-use App\Services\ConfiguracionIAService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -164,59 +163,87 @@ class ChatbotPrivacidadTest extends TestCase
         $this->assertDatabaseCount('sesion_chats', 0);
     }
 
-    public function test_plan_de_apoyo_usa_evidencia_individual_solo_de_las_asignaturas_autorizadas(): void
+    public function test_chat_reintenta_una_respuesta_cortada_y_guarda_solo_la_respuesta_completa(): void
     {
-        $asignatura = DB::table('asignatura_curso')->where('curso_id', $this->cursoId)->first();
-        $nombreAsignatura = DB::table('asignaturas')->where('id', $asignatura->asignatura_id)->value('nombre');
-        DB::table('cursos')->where('id', $this->cursoId)->update(['profesor_jefe_id' => null]);
-        DB::table('asignatura_curso')->where('id', $asignatura->id)->update(['profesor_id' => $this->docente->id]);
-        $this->docente->syncRoles(Role::findOrCreate('Profesor de Asignatura', 'web'));
+        $fragmento = 'Propón tutorías y **segu';
+        $respuestaCompleta = 'Propón tutorías y revisa el progreso una vez por semana.';
+        Http::fake([
+            'api.groq.com*' => Http::sequence()
+                ->push(['choices' => [['finish_reason' => 'length', 'message' => ['content' => $fragmento]]], 'usage' => ['total_tokens' => 100]])
+                ->push(['choices' => [['finish_reason' => 'stop', 'message' => ['content' => $respuestaCompleta]]], 'usage' => ['total_tokens' => 150]]),
+        ]);
 
-        $matricula = DB::table('matriculas')
-            ->join('estudiantes', 'estudiantes.id', '=', 'matriculas.estudiante_id')
-            ->where('matriculas.curso_id', $this->cursoId)
-            ->where('matriculas.vigente', true)
-            ->orderBy('estudiantes.identificadorInterno')
-            ->first(['matriculas.id', 'estudiantes.nombres', 'estudiantes.apellidos']);
-        DB::table('calificaciones')->where('matricula_id', $matricula->id)
-            ->where('asignatura_curso_id', $asignatura->id)->update(['valor' => 4.8]);
-        $nombre = "{$matricula->nombres} {$matricula->apellidos}";
-
-        Http::fake(['api.groq.com*' => Http::response(['choices' => [['message' => ['content' => 'Seguimiento preventivo.']]]])]);
         $this->actingAs($this->docente)->postJson(route('chat.pedagogico'), [
-            'mensaje' => "Haz un plan de apoyo para {$nombre}.",
+            'mensaje' => 'Sugiere un plan de acompañamiento.',
             'curso_id' => $this->cursoId,
-        ])->assertOk();
+            'extension_ia' => 'breve',
+        ])->assertOk()->assertJsonPath('respuesta', $respuestaCompleta);
 
-        $mensajes = Http::recorded()[0][0]['messages'];
-        $prompt = $mensajes[0]['content'];
-        $this->assertMatchesRegularExpression('/'.preg_quote($nombreAsignatura, '/').' \(promedio 4\.8, \d+ calificaciones\)/u', $prompt);
-        $this->assertStringContainsString('plantea seguimiento preventivo', $prompt);
-        $this->assertStringContainsString('No fijes una meta de nota si el docente no la pidió', $prompt);
-        $this->assertStringNotContainsString($nombre, implode("\n", array_column($mensajes, 'content')));
-        foreach (DB::table('asignaturas')->where('id', '!=', $asignatura->asignatura_id)->pluck('nombre') as $otroRamo) {
-            $this->assertStringNotContainsString("{$otroRamo} (promedio", $prompt);
-        }
+        Http::assertSentCount(2);
+        $primera = Http::recorded()[0][0];
+        $segunda = Http::recorded()[1][0];
+        $this->assertSame($primera['model'], $segunda['model']);
+        $this->assertSame(950, $primera['max_completion_tokens']);
+        $this->assertSame(1900, $segunda['max_completion_tokens']);
+        $this->assertStringContainsString('máximo 2 párrafos cortos o 4 puntos clave', $segunda['messages'][0]['content']);
+        $this->assertStringNotContainsString($fragmento, implode("\n", array_column($segunda['messages'], 'content')));
+        $this->assertDatabaseCount('sesion_chats', 1);
+        $this->assertDatabaseCount('mensaje_chats', 2);
+        $this->assertDatabaseHas('mensaje_chats', ['autor' => 'ASISTENTE_IA', 'contenido' => $respuestaCompleta]);
+        $this->assertSame(250, $this->docente->fresh()->configuracion_ia['metricas_consumo']['total_tokens']);
     }
 
-    public function test_chat_convierte_etiquetas_de_salto_en_lineas_en_respuestas_nuevas_y_guardadas(): void
+    public function test_chat_avisa_si_el_reintento_tambien_se_corta_y_no_guarda_el_fragmento(): void
     {
-        $formatoProveedor = '### Plan de apoyo<br>Acción concreta \<BR />Evidencia &lt;br/&gt; Revisar el avance.';
-        $formatoChat = "### Plan de apoyo  \nAcción concreta  \nEvidencia  \nRevisar el avance.";
-        Http::fake(['api.groq.com*' => Http::response(['choices' => [['message' => ['content' => $formatoProveedor]]]])]);
-        $this->actingAs($this->docente);
-        $respuesta = $this->postJson(route('chat.pedagogico'), [
-            'mensaje' => 'Propón un plan de acción para este curso.',
+        $fragmento = ['choices' => [['finish_reason' => 'length', 'message' => ['content' => 'Respuesta sin terminar']]]];
+        Http::fake(['api.groq.com*' => Http::sequence()->push($fragmento)->push($fragmento)]);
+
+        $this->actingAs($this->docente)->postJson(route('chat.pedagogico'), [
+            'mensaje' => 'Sugiere un plan de acompañamiento.',
             'curso_id' => $this->cursoId,
-        ])->assertOk()->assertJsonPath('respuesta', $formatoChat);
+        ])->assertStatus(502)->assertJsonPath('respuesta', 'El modelo no logró terminar la respuesta. Reintenta la consulta o pide una parte más específica.');
 
-        $sesion = $respuesta->json('sesion_id');
-        $this->assertDatabaseHas('mensaje_chats', ['sesion_id' => $sesion, 'contenido' => $formatoChat]);
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('sesion_chats', 0);
+        $this->assertDatabaseCount('mensaje_chats', 0);
+    }
 
-        DB::table('mensaje_chats')->where('sesion_id', $sesion)
-            ->where('autor', 'ASISTENTE_IA')->update(['contenido' => $formatoProveedor]);
-        $this->getJson(route('chat.sesiones', ['curso_id' => $this->cursoId]))
-            ->assertOk()->assertJsonPath('sesiones.0.mensajes.1.content', $formatoChat);
+    public function test_resumen_de_notas_bajo_cuatro_respeta_el_alcance_y_el_formato_elegido(): void
+    {
+        $asignaturaId = DB::table('asignatura_curso')->where('curso_id', $this->cursoId)->value('id');
+        $matriculaId = DB::table('matriculas')->where('curso_id', $this->cursoId)->where('vigente', true)->value('id');
+        DB::table('cursos')->where('id', $this->cursoId)->update(['profesor_jefe_id' => null]);
+        DB::table('asignatura_curso')->where('id', $asignaturaId)->update(['profesor_id' => $this->docente->id]);
+        $this->docente->assignRole(Role::findOrCreate('Profesor de Asignatura', 'web'));
+
+        DB::table('calificaciones')->where('asignatura_curso_id', '!=', $asignaturaId)->update(['valor' => 3.0]);
+        DB::table('calificaciones')->where('asignatura_curso_id', $asignaturaId)->update(['valor' => 0, 'evaluacion' => 'EXIMIDO']);
+        foreach ([3.9, 4.0, 7.0] as $valor) {
+            DB::table('calificaciones')->insert([
+                'id' => (string) Str::uuid(), 'matricula_id' => $matriculaId, 'asignatura_curso_id' => $asignaturaId,
+                'valor' => $valor, 'ponderacion' => 1, 'evaluacion' => 'REGULAR', 'semestre' => 1, 'fecha' => '2026-04-01',
+            ]);
+        }
+
+        Http::fake(['api.groq.com*' => Http::response(['choices' => [['message' => ['content' => 'Resumen de prueba']]]])]);
+        $consulta = ['mensaje' => 'Sugiere medidas a partir del rendimiento.', 'curso_id' => $this->cursoId];
+        $this->actingAs($this->docente)->postJson(route('chat.pedagogico'), $consulta + [
+            'formato_visual_ia' => 'texto_plano',
+        ])->assertOk()->assertJsonPath('modelo', 'openai/gpt-oss-120b');
+
+        $peticion = Http::recorded()[0][0];
+        $prompt = $peticion['messages'][0]['content'];
+        $this->assertSame('https://api.groq.com/openai/v1/chat/completions', $peticion->url());
+        $this->assertSame(0.5, $peticion['temperature']);
+        $this->assertStringContainsString('Calificaciones bajo 4.0: 1 de 3 calificaciones numéricas (33%).', $prompt);
+        $this->assertStringContainsString('Responde en texto plano', $prompt);
+        $this->assertStringNotContainsString('Responde en Markdown', $prompt);
+
+        DB::table('calificaciones')->where('asignatura_curso_id', $asignaturaId)->update(['valor' => 0, 'evaluacion' => 'EXIMIDO']);
+        $this->postJson(route('chat.pedagogico'), $consulta + ['formato_visual_ia' => 'markdown'])->assertOk();
+        $prompt = Http::recorded()[1][0]['messages'][0]['content'];
+        $this->assertStringContainsString('Calificaciones bajo 4.0: sin calificaciones numéricas.', $prompt);
+        $this->assertStringContainsString('Responde en Markdown', $prompt);
     }
 
     public function test_nombres_no_llegan_a_groq_y_respuesta_restaurada(): void
@@ -292,116 +319,39 @@ class ChatbotPrivacidadTest extends TestCase
         });
     }
 
-    public function test_chatbot_hace_fallback_automatico_ante_429_y_503_hasta_modelo_salvavidas(): void
+    public function test_chat_transforma_tablas_markdown_multicolumna_y_etiquetas_br_en_bloques_legibles(): void
     {
-        Http::fake([
-            'api.groq.com/openai/v1/chat/completions' => Http::sequence()
-                ->push(['error' => ['message' => 'rate limit']], 429)
-                ->push(['error' => ['message' => 'service unavailable']], 503)
-                ->push(['error' => ['message' => 'rate limit']], 429)
-                ->push([
-                    'choices' => [[
-                        'message' => ['content' => 'Respuesta de respaldo para [ALUMNO_1].'],
-                    ]],
-                ], 200),
+        $tablaCruda = implode("\n", [
+            '| Fase | Objetivo | Acciones concretas | Asignaturas <4.0 | Responsable | Tiempo estimado |',
+            '|---|---|---|---|---|---|',
+            '| 1. Diagnóstico | Identificar causas de bajo rendimiento. | • Revisión de notas por asignatura. <br>• Análisis de asistencia. <br>• Entrevista breve. | **Matemática (3.2)** | Jefe de Departamento | 1 día |',
+            '| 2. Apoyo académico | Mejorar comprensión en Matemática. | • Sesiones de tutoría 1-a-1. <br>• Material de repaso. | **Geometría 3D (3.4)** | Profesor de Matemática | 4 semanas |',
         ]);
 
-        $this->actingAs($this->docente);
-        $respuesta = $this->postJson(route('chat.pedagogico'), [
-            'mensaje' => $this->mensajeConNombres(),
-            'curso_id' => $this->cursoId,
-        ]);
-
-        $respuesta->assertOk()
-            ->assertJsonPath('modelo', ConfiguracionIAService::MODELO_SALVAVIDAS_GROQ)
-            ->assertJsonPath('modelo_nombre', 'Llama 3.1 8B Instant');
-
-        $this->assertStringNotContainsString('[ALUMNO_1]', $respuesta->json('respuesta'));
-        $this->assertDatabaseHas('mensaje_chats', [
-            'sesion_id' => $respuesta->json('sesion_id'),
-            'autor' => 'ASISTENTE_IA',
-            'modelo_nombre' => 'Llama 3.1 8B Instant',
-        ]);
-
-        $modelosIntentados = Http::recorded()->map(fn ($par) => $par[0]['model'] ?? null)->all();
-        $this->assertSame([
-            ConfiguracionIAService::MODELO_PREDETERMINADO,
-            'openai/gpt-oss-20b',
-            'qwen/qwen3.8-27b',
-            ConfiguracionIAService::MODELO_SALVAVIDAS_GROQ,
-        ], $modelosIntentados);
-    }
-
-    public function test_chatbot_compacta_contexto_por_alumno_mencionado_y_recorta_historial(): void
-    {
         Http::fake([
             'api.groq.com*' => Http::response([
-                'choices' => [['message' => ['content' => 'Análisis listo.']]],
+                'choices' => [[
+                    'finish_reason' => 'stop',
+                    'message' => ['content' => $tablaCruda],
+                ]],
             ], 200),
         ]);
-
         $this->actingAs($this->docente);
 
-        // 1. Consulta general: formato compacto sin sección duplicada de Casos reales prioritarios
-        $primera = $this->postJson(route('chat.pedagogico'), [
-            'mensaje' => 'Resumen general del curso',
+        $res = $this->postJson(route('chat.pedagogico'), [
+            'mensaje' => 'Sugiere un plan de acompañamiento por fases.',
             'curso_id' => $this->cursoId,
         ])->assertOk();
 
-        $promptGeneral = Http::recorded()[0][0]['messages'][0]['content'];
-        $this->assertStringNotContainsString('Casos reales prioritarios', $promptGeneral);
-        $this->assertStringContainsString('[ALUMNO_1]|RUT:[RUT_1]|Prom:', $promptGeneral);
-        $this->assertStringContainsString('[ALUMNO_9]|RUT:[RUT_9]|Prom:', $promptGeneral);
+        $texto = (string) $res->json('respuesta');
 
-        // 2. Poblar 3 turnos (6 mensajes) con una respuesta de IA > 500 caracteres en la misma sesión
-        $sesionId = $primera->json('sesion_id');
-        $respuestaLarga = str_repeat('Detalle pedagógico extenso. ', 40); // > 1000 chars
-        for ($i = 1; $i <= 3; $i++) {
-            $msgDocente = MensajeChat::create([
-                'sesion_id' => $sesionId,
-                'autor' => 'DOCENTE',
-                'contenido' => "Turno docente {$i}",
-            ]);
-            $msgDocente->forceFill([
-                'created_at' => now()->addSeconds($i * 2),
-                'updated_at' => now()->addSeconds($i * 2),
-            ])->save();
-
-            $msgIa = MensajeChat::create([
-                'sesion_id' => $sesionId,
-                'autor' => 'ASISTENTE_IA',
-                'contenido' => "Turno IA {$i}: {$respuestaLarga}",
-                'modelo_nombre' => 'GPT-OSS 120B',
-            ]);
-            $msgIa->forceFill([
-                'created_at' => now()->addSeconds($i * 2 + 1),
-                'updated_at' => now()->addSeconds($i * 2 + 1),
-            ])->save();
-        }
-
-        // 3. Consulta mencionando a un alumno específico: solo ese alumno en contexto + historial de máx 4 mensajes + asistente <= 500 chars
-        [$n1, , $a1] = $this->nombresReales;
-        $this->postJson(route('chat.pedagogico'), [
-            'mensaje' => "¿Cómo va {$n1} {$a1}?",
-            'curso_id' => $this->cursoId,
-            'sesion_id' => $sesionId,
-        ])->assertOk();
-
-        $mensajesSegunda = Http::recorded()[1][0]['messages'];
-        // 1 system + 4 historial + 1 user actual = 6 mensajes totales
-        $this->assertCount(6, $mensajesSegunda);
-
-        $promptEspecifico = $mensajesSegunda[0]['content'];
-        $this->assertStringContainsString('Estudiantes consultados:', $promptEspecifico);
-        $this->assertStringContainsString('[ALUMNO_1]|RUT:[RUT_1]|Prom:', $promptEspecifico);
-        $this->assertStringNotContainsString('Nómina (menor a mayor prom.):', $promptEspecifico);
-        $this->assertStringNotContainsString('[ALUMNO_9]|RUT:[RUT_9]', $promptEspecifico);
-
-        $mensajesAsistente = array_values(array_filter($mensajesSegunda, fn ($m) => $m['role'] === 'assistant'));
-        $this->assertCount(2, $mensajesAsistente);
-        foreach ($mensajesAsistente as $msgAsistente) {
-            $this->assertLessThanOrEqual(500, mb_strlen($msgAsistente['content']));
-            $this->assertStringEndsWith('...', $msgAsistente['content']);
-        }
+        $this->assertStringNotContainsString('<br>', $texto);
+        $this->assertStringNotContainsString('Fase:** Objetivo — Acciones concretas', $texto);
+        $this->assertStringContainsString('### 1. Diagnóstico', $texto);
+        $this->assertStringContainsString('- **Objetivo:** Identificar causas de bajo rendimiento.', $texto);
+        $this->assertStringContainsString("- **Acciones concretas:**\n  - Revisión de notas por asignatura.\n  - Análisis de asistencia.\n  - Entrevista breve.", $texto);
+        $this->assertStringContainsString('- **Asignaturas <4.0:** **Matemática (3.2)**', $texto);
+        $this->assertStringContainsString('- **Responsable:** Jefe de Departamento', $texto);
+        $this->assertStringContainsString('- **Tiempo estimado:** 1 día', $texto);
     }
 }

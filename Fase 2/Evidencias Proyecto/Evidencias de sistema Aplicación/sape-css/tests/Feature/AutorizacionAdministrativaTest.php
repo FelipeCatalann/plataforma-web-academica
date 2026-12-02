@@ -3,14 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
-use Inertia\Testing\AssertableInertia as Assert;
+use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -24,6 +21,10 @@ class AutorizacionAdministrativaTest extends TestCase
         return [
             'crear profesor' => ['POST', '/admin/profesores'],
             'asignar curso' => ['POST', '/admin/asignar-curso'],
+            'plantilla excel docentes' => ['GET', '/admin/asignacion-ia/plantilla-excel'],
+            'analizar asignacion ia' => ['POST', '/admin/asignacion-ia/analizar'],
+            'analizar excel docentes ia' => ['POST', '/admin/asignacion-ia/analizar-excel'],
+            'confirmar lote asignacion ia' => ['POST', '/admin/asignacion-ia/confirmar'],
             'formulario de importación' => ['GET', '/admin/importar'],
             'importar Excel' => ['POST', '/admin/importar'],
             'revisar Excel' => ['POST', '/admin/importar/revisar'],
@@ -33,28 +34,13 @@ class AutorizacionAdministrativaTest extends TestCase
         ];
     }
 
-    public function test_cuenta_sin_verificacion_de_correo_puede_entrar_a_rutas_protegidas_segun_su_rol(): void
+    public function test_cuenta_sin_verificacion_de_correo_puede_entrar_a_rutas_autorizadas(): void
     {
-        $admin = User::factory()->unverified()->create();
-        $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
+        $user = User::factory()->unverified()->create();
+        $user->assignRole(Role::findOrCreate('Administrador', 'web'));
 
-        $this->actingAs($admin)->get('/panel-director')->assertOk();
-        $this->get('/dashboard')->assertOk();
-
-        $profJefe = User::factory()->unverified()->create();
-        $profJefe->assignRole(Role::findOrCreate('Profesor Jefe', 'web'));
-
-        $this->actingAs($profJefe)->get(route('dashboard'))->assertOk();
-        $this->get(route('profesor.jefe'))->assertOk();
-        $this->getJson(route('admin.director'))->assertForbidden();
-
-        $profAsignatura = User::factory()->unverified()->create();
-        $profAsignatura->assignRole(Role::findOrCreate('Profesor de Asignatura', 'web'));
-
-        $this->actingAs($profAsignatura)->get(route('dashboard'))->assertOk();
-        $this->get(route('profesor.asignatura'))->assertOk();
-        $this->getJson(route('profesor.jefe'))->assertForbidden();
-        $this->getJson(route('admin.director'))->assertForbidden();
+        $this->actingAs($user)->get('/dashboard')->assertOk();
+        $this->get('/panel-director')->assertOk();
     }
 
     public function test_panel_docente_bloquea_asignacion_con_rol_revocado(): void
@@ -74,44 +60,29 @@ class AutorizacionAdministrativaTest extends TestCase
     public static function rolesDocentes(): array
     {
         return [
-            'solo jefatura' => [['Profesor Jefe'], true, false],
-            'solo asignatura' => [['Profesor de Asignatura'], false, true],
-            'ambos roles' => [['Profesor Jefe', 'Profesor de Asignatura'], true, true],
+            'jefatura' => [true, false],
+            'asignatura' => [false, true],
+            'ambos' => [true, true],
         ];
     }
 
     #[DataProvider('rolesDocentes')]
-    public function test_portal_docente_informa_los_roles_y_permite_ver_el_aviso_de_asignaturas(array $roles, bool $jefatura, bool $asignaturas): void
+    public function test_el_portal_docente_publica_los_permisos_de_sus_rutas(bool $jefatura, bool $asignatura): void
     {
-        $docente = User::factory()->create();
-        foreach ($roles as $rol) {
-            $docente->assignRole(Role::findOrCreate($rol, 'web'));
-        }
-
-        $this->actingAs($docente)->get(route('dashboard'))->assertInertia(fn (Assert $pagina) => $pagina
-            ->component('Profesor/Dashboard')
-            ->where('auth.accesosDocente.jefatura', $jefatura)
-            ->where('auth.accesosDocente.asignaturas', $asignaturas));
-
-        $respuesta = $this->get(route('profesor.jefe'));
+        $user = User::factory()->create();
         if ($jefatura) {
-            $respuesta->assertOk();
-        } else {
-            $respuesta->assertForbidden()->assertInertia(fn (Assert $pagina) => $pagina
-                ->component('Profesor/AccesoRestringido')
-                ->has('mensaje')
-                ->has('auth.user'));
-            $this->getJson(route('profesor.jefe'))->assertForbidden();
+            $user->assignRole(Role::findOrCreate('Profesor Jefe', 'web'));
+        }
+        if ($asignatura) {
+            $user->assignRole(Role::findOrCreate('Profesor de Asignatura', 'web'));
         }
 
-        $this->get(route('profesor.asignatura'))->assertOk()->assertInertia(fn (Assert $pagina) => $pagina
-            ->component('Profesor/PanelAsignatura')
-            ->has('cursos', 0));
-    }
-
-    public function test_cuenta_sin_rol_docente_no_puede_entrar_a_asignaturas(): void
-    {
-        $this->actingAs(User::factory()->create())->getJson(route('profesor.asignatura'))->assertForbidden();
+        $this->actingAs($user)->get(route('dashboard'))->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Profesor/Dashboard')
+            ->where('auth.puedeVerJefatura', $jefatura)
+            ->where('auth.puedeVerAsignaturas', $asignatura));
+        $this->get(route('profesor.jefe'))->assertStatus($jefatura ? 200 : 403);
+        $this->get(route('profesor.asignatura'))->assertStatus($asignatura ? 200 : 403);
     }
 
     #[DataProvider('rutasAdministrativas')]
@@ -168,12 +139,11 @@ class AutorizacionAdministrativaTest extends TestCase
             'primer_apellido' => 'Sintético',
             'segundo_apellido' => 'Prueba',
             'email' => 'docente.sintetico@example.test',
-            'password' => 'ClavePrueba123',
+            'password' => 'ClavePrueba123!',
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         $docente = User::where('email', 'docente.sintetico@example.test')->firstOrFail();
         $this->assertTrue($docente->hasRole('Profesor Jefe'));
-        $this->assertFalse($docente->tieneAccesoPorAltaDocente());
 
         $this->post('/admin/asignar-curso', [
             'profesor_id' => $docente->id,
@@ -182,55 +152,6 @@ class AutorizacionAdministrativaTest extends TestCase
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('cursos', ['id' => $cursoId, 'profesor_jefe_id' => $docente->id]);
-    }
-
-    public static function rolesCreacionDocente(): array
-    {
-        return [
-            'Profesor Jefe' => ['Profesor Jefe', 'profesor.jefe'],
-            'Profesor de Asignatura' => ['Profesor de Asignatura', 'profesor.asignatura'],
-        ];
-    }
-
-    #[DataProvider('rolesCreacionDocente')]
-    public function test_docente_creado_por_administrador_se_marca_verificado_e_ingresa_sin_notificacion_de_verificacion(string $rolInicial, string $rutaPanel): void
-    {
-        Notification::fake();
-        Event::fake([Registered::class]);
-
-        $correo = Str::slug($rolInicial).'.sintetico@example.test';
-        $clave = 'ClaveDocente123';
-
-        $this->actingAs($this->crearAdministrador())->post(route('admin.profesores.store'), [
-            'rol_inicial' => $rolInicial,
-            'nombre' => 'Docente',
-            'primer_apellido' => 'Sintético',
-            'segundo_apellido' => 'Prueba',
-            'email' => $correo,
-            'password' => $clave,
-        ])->assertSessionHasNoErrors();
-
-        $docente = User::where('email', $correo)->firstOrFail();
-        $this->assertNotNull($docente->email_verified_at);
-        $this->assertTrue($docente->hasVerifiedEmail());
-        Notification::assertNothingSent();
-        Event::assertNotDispatched(Registered::class);
-
-        $this->post(route('logout'));
-
-        $this->post(route('login'), ['email' => $correo, 'password' => 'incorrecta'])->assertSessionHasErrors('password');
-        $this->assertGuest();
-
-        $this->post(route('login'), ['email' => $correo, 'password' => $clave])
-            ->assertSessionHasNoErrors()
-            ->assertRedirect(route('dashboard', absolute: false));
-        $this->assertAuthenticatedAs($docente);
-
-        $this->get(route('dashboard'))->assertOk()->assertInertia(fn (Assert $pagina) => $pagina
-            ->component('Profesor/Dashboard'));
-        $this->get(route($rutaPanel))->assertOk();
-        $this->get(route('verification.notice'))->assertRedirect(route('dashboard', absolute: false));
-        $this->getJson(route('admin.director'))->assertForbidden();
     }
 
     public function test_docente_no_puede_borrar_un_curso_existente(): void

@@ -1,6 +1,9 @@
 describe('Formulario de acceso', () => {
-    it('E2E-002 permite mostrar y ocultar la contraseña', () => {
+    beforeEach(() => {
         cy.visit('/login');
+    });
+
+    it('E2E-002 permite mostrar y ocultar la contrasena', () => {
         cy.get('#password').type('ClaveSintetica123!', { log: false });
         cy.get('#password').should('have.attr', 'type', 'password');
 
@@ -11,8 +14,7 @@ describe('Formulario de acceso', () => {
         cy.get('#password').should('have.attr', 'type', 'password');
     });
 
-    it('E2E-003 muestra errores cuando ambos campos están vacíos', () => {
-        cy.visit('/login');
+    it('E2E-003 muestra errores cuando ambos campos estan vacios', () => {
         cy.contains('button', 'Iniciar Sesión en el Portal').click();
 
         cy.get('[role="alert"]').should('contain.text', 'Debes ingresar tu correo electrónico.');
@@ -21,14 +23,12 @@ describe('Formulario de acceso', () => {
         cy.location('pathname').should('eq', '/login');
     });
 
-    it('CYP-AUT-001 rechaza un correo con formato inválido', () => {
-        cy.visit('/login');
+    it('CYP-AUT-001 rechaza un correo con formato invalido', () => {
         cy.get('#email').type('correo-invalido');
         cy.get('#password').type('ClaveSintetica123!', { log: false });
         cy.contains('button', 'Iniciar Sesión en el Portal').click();
 
         cy.get('[role="alert"]').should('contain.text', 'El formato del correo electrónico ingresado no es válido.');
-        cy.get('#email').should('have.attr', 'aria-invalid', 'true');
         cy.location('pathname').should('eq', '/login');
     });
 

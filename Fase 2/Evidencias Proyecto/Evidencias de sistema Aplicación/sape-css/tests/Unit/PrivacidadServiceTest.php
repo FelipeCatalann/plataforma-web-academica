@@ -92,4 +92,96 @@ class PrivacidadServiceTest extends TestCase
     {
         $this->assertSame('Hola mundo.', $this->servicio->restaurar('Hola mundo.', []));
     }
+
+    /** Nombre completo de un alumno posterior debe coincidir íntegro sin partirse con nombres compartidos previos. */
+    public function test_nombre_completo_tiene_prioridad_global_sobre_nombres_compartidos_de_otros_alumnos(): void
+    {
+        $curso = [
+            ['nombres' => 'Camila Emilio', 'apellidos' => 'Contreras Núñez'],
+            ['nombres' => 'Martín Paz', 'apellidos' => 'Cifuentes Sandoval'],
+            ['nombres' => 'Martín Emilio', 'apellidos' => 'Sandoval Sandoval'],
+        ];
+
+        ['texto' => $anonimo, 'mapa' => $mapa] = $this->servicio->anonimizar(
+            'Diseña un plan de acción para Martín Emilio Sandoval Sandoval.',
+            $curso
+        );
+
+        $this->assertSame('Diseña un plan de acción para [ALUMNO_3].', $anonimo);
+        $this->assertSame(['[ALUMNO_3]' => 'Martín Emilio Sandoval Sandoval'], $mapa);
+        $this->assertSame(
+            'Diseña un plan de acción para Martín Emilio Sandoval Sandoval.',
+            $this->servicio->restaurar($anonimo, $mapa)
+        );
+    }
+
+    /** Un primer nombre compartido por varios alumnos se anonimiza sin atribuirlo a un alumno equivocado. */
+    public function test_nombre_suelto_compartido_se_oculta_sin_atribuirlo_a_otro_estudiante(): void
+    {
+        $curso = [
+            ['nombres' => 'Martín Paz', 'apellidos' => 'Cifuentes Sandoval'],
+            ['nombres' => 'Martín Emilio', 'apellidos' => 'Sandoval Sandoval'],
+        ];
+
+        ['texto' => $anonimo, 'mapa' => $mapa] = $this->servicio->anonimizar(
+            '¿Cómo va Martín este semestre?',
+            $curso
+        );
+
+        $this->assertStringNotContainsString('Martín', $anonimo);
+        $this->assertStringContainsString('[ALUMNO_SIN_ESPECIFICAR]', $anonimo);
+        $this->assertSame([], $mapa);
+    }
+
+    /** REV-009: la anonimización debe ser insensible a mayúsculas, minúsculas y ausencia de tildes. */
+    public function test_anonimiza_insensible_a_mayusculas_y_tildes(): void
+    {
+        ['texto' => $anonimo, 'mapa' => $mapa] = $this->servicio->anonimizar(
+            'Como va javiera munoz, JAVIERA MUÑOZ y Benjamin Soto esta semana?',
+            $this->alumnos
+        );
+
+        foreach (['javiera', 'munoz', 'muñoz', 'benjamin', 'soto'] as $fragmento) {
+            $this->assertStringNotContainsStringIgnoringCase($fragmento, $anonimo);
+        }
+        $this->assertSame(2, substr_count($anonimo, '[ALUMNO_1]'));
+        $this->assertSame(1, substr_count($anonimo, '[ALUMNO_2]'));
+
+        $restaurado = $this->servicio->restaurar($anonimo, $mapa);
+        $this->assertStringContainsString('Javiera Ignacia Muñoz Rojas', $restaurado);
+        $this->assertStringContainsString('Benjamín Andrés Soto Paredes', $restaurado);
+    }
+
+    /** Estudiantes homónimos con distinto identificador se anonimizan como ambiguos sin fuga de PII. */
+    public function test_estudiantes_homonimos_con_distinto_id_se_marcan_ambiguos_sin_fuga(): void
+    {
+        $curso = [
+            ['id' => 'est-1', 'nombres' => 'Camila Paz', 'apellidos' => 'Vega Morales'],
+            ['id' => 'est-2', 'nombres' => 'Camila Paz', 'apellidos' => 'Vega Morales'],
+        ];
+
+        ['texto' => $anonimo, 'mapa' => $mapa] = $this->servicio->anonimizar(
+            'Evaluar situación de camila vega morales en Matemática.',
+            $curso
+        );
+
+        $this->assertStringNotContainsStringIgnoringCase('camila', $anonimo);
+        $this->assertStringNotContainsStringIgnoringCase('vega', $anonimo);
+        $this->assertStringContainsString('[ALUMNO_SIN_ESPECIFICAR]', $anonimo);
+        $this->assertSame([], $mapa);
+    }
+
+    /** ocultarContactos enmascara correo, RUT y teléfono chileno. */
+    public function test_ocultar_contactos_enmascara_correo_rut_y_telefono(): void
+    {
+        $texto = 'Contactar a apoderado@ejemplo.cl, RUT 12.345.678-K al +56 9 8765 4321.';
+        $limpio = $this->servicio->ocultarContactos($texto);
+
+        $this->assertStringContainsString('[CORREO]', $limpio);
+        $this->assertStringContainsString('[IDENTIFICADOR]', $limpio);
+        $this->assertStringContainsString('[TELÉFONO]', $limpio);
+        $this->assertStringNotContainsString('apoderado@ejemplo.cl', $limpio);
+        $this->assertStringNotContainsString('12.345.678-K', $limpio);
+        $this->assertStringNotContainsString('8765 4321', $limpio);
+    }
 }

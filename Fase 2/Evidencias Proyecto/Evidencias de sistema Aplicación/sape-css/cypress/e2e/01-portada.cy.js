@@ -1,5 +1,5 @@
-describe('Portada pública', () => {
-    it('E2E-001 muestra SAPE CSS y permite navegar al inicio de sesión', () => {
+describe('Portada publica', () => {
+    it('E2E-001 muestra SAPE CSS y permite navegar al inicio de sesion', () => {
         cy.visit('/');
 
         cy.get('#app').should('contain.text', 'S.A.P.E CSS');

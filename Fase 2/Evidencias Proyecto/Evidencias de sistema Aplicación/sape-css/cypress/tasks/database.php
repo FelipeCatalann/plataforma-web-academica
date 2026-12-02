@@ -2,37 +2,47 @@
 
 declare(strict_types=1);
 
-use Tests\Support\E2E\Guardas;
+$worker = getenv('E2E_WORKER') ?: '';
+$run = getenv('E2E_CYPRESS_RUN') ?: '';
+$database = getenv('DB_DATABASE') ?: '';
+$host = getenv('DB_HOST') ?: '';
+$port = getenv('DB_PORT') ?: '';
+$action = $argv[1] ?? '';
 
-require __DIR__.'/../../vendor/autoload.php';
+if (
+    getenv('APP_ENV') !== 'testing'
+    || getenv('E2E_ENABLED') !== 'true'
+    || getenv('DB_CONNECTION') !== 'pgsql'
+    || ! in_array(getenv('DB_URL'), [false, '', '(null)'], true)
+    || ! in_array($host, ['127.0.0.1', 'localhost'], true)
+    || preg_match('/\A[1-9][0-9]{0,4}\z/', $port) !== 1
+    || preg_match('/\A[1-9][0-9]{0,18}\z/', $worker) !== 1
+    || preg_match('/\A[0-9a-f]{32}\z/', $run) !== 1
+    || $database !== 'sape_e2e_worker_'.$worker
+    || ! in_array($action, ['create', 'mark'], true)
+) {
+    fwrite(STDERR, "La base Cypress debe ser local, desechable y marcada.\n");
+    exit(1);
+}
 
+$target = $action === 'create' ? 'postgres' : $database;
 try {
-    $entorno = Guardas::entorno();
-    $accion = $argv[1] ?? '';
-    if (! in_array($accion, ['create', 'mark'], true)) {
-        throw new LogicException('Acción de preparación de base de ensayo no disponible.');
-    }
-
-    ['base' => $base, 'host' => $host, 'puerto' => $puerto, 'marca' => $marca] = $entorno;
-    $destino = $accion === 'create' ? 'postgres' : $base;
     $pdo = new PDO(
-        "pgsql:host={$host};port={$puerto};dbname={$destino}",
+        "pgsql:host={$host};port={$port};dbname={$target}",
         (string) getenv('DB_USERNAME'),
         (string) getenv('DB_PASSWORD'),
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
     );
-
-    if ($accion === 'create') {
-        $pdo->exec('CREATE DATABASE '.$base." WITH TEMPLATE template0 ENCODING 'UTF8'");
+    if ($action === 'create') {
+        $pdo->exec('CREATE DATABASE '.$database.' WITH TEMPLATE template0 ENCODING \'UTF8\'');
+        $pdo->exec('ALTER DATABASE '.$database.' SET synchronous_commit TO off');
     } else {
         $pdo->beginTransaction();
-        $pdo->exec('CREATE TABLE public.cypress_fixture_scope (run_id varchar(32) PRIMARY KEY)');
-        $pdo->prepare('INSERT INTO public.cypress_fixture_scope (run_id) VALUES (?)')->execute([$marca]);
+        $pdo->exec('CREATE TABLE cypress_fixture_scope (run_id varchar(32) PRIMARY KEY)');
+        $pdo->prepare('INSERT INTO cypress_fixture_scope (run_id) VALUES (?)')->execute([$run]);
         $pdo->commit();
     }
 } catch (PDOException) {
-    fwrite(STDERR, "No se pudo preparar PostgreSQL para Cypress.\n");
-    exit(1);
-} catch (LogicException $error) {
-    fwrite(STDERR, $error->getMessage().PHP_EOL);
+    fwrite(STDERR, "Falló la preparación de PostgreSQL para Cypress. Comprueba el servicio local y los permisos de la cuenta de ensayo.\n");
     exit(1);
 }

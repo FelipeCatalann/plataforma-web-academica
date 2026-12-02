@@ -1,69 +1,101 @@
-import { login, reset } from '../support/ensayo.js';
+import { button, importFile, login, reset, state, upload } from '../support/ensayo';
 
-function selectWorkbook(format) {
-    cy.task('sape:planilla', format, { log: false }).then((base64) => {
-        cy.get('input[type="file"]').selectFile({
-            contents: Cypress.Buffer.from(base64, 'base64'),
-            fileName: `nomina-ensayo.${format}`,
-        });
-    });
-}
+const revisar = (name) => upload('/admin/importar/revisar', name);
 
-function reviewWorkbook() {
-    cy.contains('button', 'Revisar planilla').click();
-    return cy.get('[aria-label="Resumen de la planilla"]', { timeout: 20_000 });
-}
-
-describe('Importación de nómina y calificaciones', () => {
+describe('Importación de planillas', () => {
     beforeEach(() => {
         reset();
         login('director');
-        cy.visit('/admin/importar');
     });
 
-    for (const format of ['xlsx', 'xls']) {
-        it(`revisa sin guardar y confirma una planilla .${format}`, () => {
-            selectWorkbook(format);
-            reviewWorkbook().should('contain.text', 'Crear curso').and('contain.text', '4 de nómina');
-            cy.task('sape:conteos').should('include', { cursos: 0, matriculas: 0, calificaciones: 0 });
+    it('CYP-IMP-001 revisar planilla válida informa conteos y revierte la simulación', () => {
+        state('counts').then((antes) => {
+            revisar('nomina.xlsx').then(({ status, body }) => {
+                expect(status).to.eq(200);
+                expect(body.resumen).to.include({ anio_escolar: 2026, estudiantes: 4, ya_procesada: false });
+                expect(body.resumen.cursos).to.deep.eq(['2° Medio C (2026)']);
+                expect(body.resumen.calificaciones).to.be.greaterThan(0);
+            });
+            state('counts').should('deep.eq', antes);
+        });
+    });
 
-            cy.contains('button', 'Confirmar importación').click();
-            cy.contains('El archivo ha sido procesado e importado exitosamente.', { timeout: 20_000 }).should('be.visible');
-            cy.task('sape:conteos').then(({ cursos, matriculas, calificaciones }) => {
-                expect(cursos).to.eq(1);
-                expect(matriculas).to.eq(4);
-                expect(calificaciones).to.be.greaterThan(0);
+    for (const [id, file] of [['CYP-IMP-002', 'nomina.xlsx'], ['CYP-IMP-003', 'nomina.xls']]) {
+        it(`${id} confirma la importación en formato ${file}`, () => {
+            state('counts').then((antes) => {
+                importFile(file);
+                state('counts').then((despues) => {
+                    expect(despues.cursos).to.eq(antes.cursos + 1);
+                    expect(despues.matriculas).to.eq(antes.matriculas + 4);
+                    expect(despues.calificaciones).to.be.greaterThan(antes.calificaciones);
+                    expect(despues.importacion_excels).to.eq(1);
+                });
             });
         });
     }
 
-    it('CYP-IMP-007 vuelve a revisar una planilla idéntica sin duplicar los datos', () => {
-        selectWorkbook('xlsx');
-        reviewWorkbook().should('contain.text', 'Crear curso');
-        cy.contains('button', 'Confirmar importación').click();
-        cy.contains('El archivo ha sido procesado e importado exitosamente.', { timeout: 20_000 }).should('be.visible');
+    it('CYP-IMP-004 rechaza CSV y archivo Excel corrupto', () => {
+        button(/Importar Datos/i).click();
+        cy.get('input[type=file]').selectFile({
+            contents: Cypress.Buffer.from('curso,nombre\n2C,Ensayo'), fileName: 'invalida.csv', mimeType: 'text/csv',
+        }, { force: true });
+        cy.contains('Formato no compatible').should('be.visible');
+        for (const archivo of ['invalida.csv', 'corrupta.xlsx']) revisar(archivo).its('status').should('eq', 422);
+        state('counts').its('importacion_excels').should('eq', 0);
+    });
 
-        cy.task('sape:conteos').then((original) => {
-            cy.reload();
-            selectWorkbook('xlsx');
-            reviewWorkbook().should('contain.text', 'Ya importado');
-            cy.contains('button', 'Confirmar importación').click();
-            cy.contains('No se duplicaron registros.', { timeout: 20_000 }).should('be.visible');
-            cy.task('sape:conteos').should('deep.equal', original);
+    for (const [id, file] of [['CYP-IMP-005', 'incompleta.xlsx'], ['CYP-IMP-006', 'error-fila.xlsx']]) {
+        it(`${id} la revisión rechaza la planilla ${file} y revierte los cambios`, () => {
+            state('counts').then((antes) => {
+                revisar(file).then(({ status, body }) => {
+                    expect(status).to.eq(422);
+                    expect(body.errors).to.have.property('archivo_excel');
+                });
+                state('counts').should('deep.eq', antes);
+            });
+        });
+    }
+
+    it('CYP-IMP-007 repetir archivo idéntico conserva los conteos', () => {
+        importFile('nomina.xlsx');
+        state('counts').then((primero) => {
+            revisar('nomina.xlsx').then(({ body }) => expect(body.resumen.ya_procesada).to.eq(true));
+            importFile('nomina.xlsx');
+            state('counts').should('deep.eq', primero);
         });
     });
 
-    it('CYP-IMP-004 rechaza el CSV y conserva la base sin datos importados', () => {
-        cy.intercept('POST', '/admin/importar/revisar').as('revision');
-        cy.get('input[type="file"]').selectFile({
-            contents: Cypress.Buffer.from('curso,nombre\n1A,Ensayo'),
-            fileName: 'invalida.csv',
-            mimeType: 'text/csv',
+    it('CYP-IMP-008 acepta exactamente 10 MiB y rechaza un byte adicional', () => {
+        revisar('limite.xlsx').its('status').should('eq', 200);
+        revisar('superior.xlsx').then(({ status, body }) => {
+            expect(status).to.eq(422);
+            expect(body.errors).to.have.property('archivo_excel');
         });
-        cy.contains('button', 'Revisar planilla').click();
+    });
 
-        cy.wait('@revision').its('response.statusCode').should('eq', 422);
-        cy.contains('button', 'Confirmar importación').should('not.exist');
-        cy.task('sape:conteos').should('include', { cursos: 0, matriculas: 0, calificaciones: 0 });
+    it('CYP-IMP-009 rechaza cambiar un año cerrado con una importación', () => {
+        state('counts').then((antes) => {
+            revisar('cerrado.xlsx').then(({ status, body }) => {
+                expect(status).to.eq(422);
+                expect(JSON.stringify(body)).to.match(/cerrad/i);
+            });
+            state('counts').should('deep.eq', antes);
+        });
+    });
+
+    it('CYP-IMP-010 cancelar la vista previa conserva los datos', () => {
+        button(/Importar Datos/i).click();
+        state('counts').then((antes) => {
+            cy.task('sape:file', 'nomina.xlsx', { log: false }).then((base64) => {
+                cy.get('input[type=file]').selectFile({
+                    contents: Cypress.Buffer.from(base64, 'base64'), fileName: 'nomina.xlsx',
+                }, { force: true });
+            });
+            button(/Revisar/i).click();
+            cy.contains(/Planilla válida y lista para subir/i, { timeout: 30_000 }).should('be.visible');
+            button(/Elegir otro archivo/i).click();
+            state('counts').should('deep.eq', antes);
+            revisar('nomina.xlsx').its('status').should('eq', 200);
+        });
     });
 });

@@ -10,23 +10,29 @@ class ImportadorSyscol implements Import, WithMultipleSheets
 {
     use Importable;
 
-    private NominaSheetImport $nomina;
+    private ?NominaSheetImport $nomina = null;
 
-    public function __construct(array $cursosConfirmados = [])
-    {
-        $this->nomina = new NominaSheetImport($cursosConfirmados);
-    }
-
-    public function resumen(): array
-    {
-        return $this->nomina->resumen();
-    }
+    public function __construct(private bool $soloCompletarAsistencia = false) {}
 
     public function sheets(): array
     {
+        $this->nomina = new NominaSheetImport($this->soloCompletarAsistencia);
+
+        if ($this->soloCompletarAsistencia) {
+            return ['NOMINA' => $this->nomina];
+        }
+
         return [
             'NOMINA' => $this->nomina,
             'CALIFICACIONES' => new CalificacionesSheetImport($this->nomina),
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function cursosProcesados(): array
+    {
+        return $this->nomina ? $this->nomina->cursosProcesados() : [];
     }
 }

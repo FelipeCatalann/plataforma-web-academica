@@ -21,6 +21,12 @@ class EnlaceWhatsAppController extends Controller
      */
     public function prepararEnlace(Request $request): JsonResponse
     {
+        abort_unless(
+            config('sape.whatsapp_habilitado', false),
+            410,
+            'El canal de WhatsApp se encuentra desactivado. Utiliza Correo Gmail.'
+        );
+
         $validated = $request->validate([
             'estudiante_id' => 'required|uuid',
             'curso_id' => 'required|uuid',
@@ -45,6 +51,7 @@ class EnlaceWhatsAppController extends Controller
 
     public function confirmarContacto(Request $request, EnlaceWhatsApp $enlace): JsonResponse
     {
+        abort_unless(config('sape.whatsapp_habilitado', false), 410);
         abort_unless((string) $enlace->user_id === (string) $request->user()->id, 403);
 
         return DB::transaction(function () use ($request, $enlace): JsonResponse {

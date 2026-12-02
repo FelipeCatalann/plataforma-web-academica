@@ -1,8 +1,13 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import SearchableSelect from '@/Components/SearchableSelect';
-import { mensajeRevision, revisarImportacion } from '@/utils/revisarImportacion';
-import ResumenImportacion from '@/Components/ResumenImportacion';
+import AsistenteAsignacionIA from '@/Components/Director/AsistenteAsignacionIA';
+import SubidaExcelDirector from '@/Components/Director/SubidaExcelDirector';
+import ComparativaInteranual from '@/Components/Director/ComparativaInteranual';
+import TraspasoProfesoresTemporada from '@/Components/Director/TraspasoProfesoresTemporada';
+import SelectorAnioEscolar from '@/Components/SelectorAnioEscolar';
+import ModalCorreoGmail from '@/Components/ModalCorreoGmail';
+import IconoGmail from '@/Components/IconoGmail';
 import { Head, useForm, usePage, router } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -102,16 +107,28 @@ export default function PanelDirector({
     cursos = [],
     catalogoCursos = [],
     asignaturas = [],
+    temporadaActual = null,
+    aniosDisponibles = [],
+    comparativaAnual = [],
 }) {
+    const esTemporadaCerrada = Boolean(temporadaActual?.es_cerrado);
+    const anioSeleccionado = temporadaActual?.anio ?? new Date().getFullYear();
     const [vistaActiva, setVistaActiva] = useState('estadisticas');
     const { flash, errors: pageErrors } = usePage().props;
     const [alertaGlobal, setAlertaGlobal] = useState('');
     const [errorGlobal, setErrorGlobal] = useState('');
-    const [errorArchivoLocal, setErrorArchivoLocal] = useState('');
-    const [arrastrandoArchivo, setArrastrandoArchivo] = useState(false);
     const [cursoPorBorrar, setCursoPorBorrar] = useState(null);
     const [borrandoCursoId, setBorrandoCursoId] = useState(null);
     const [cursoSugeridoImportacion, setCursoSugeridoImportacion] = useState(null);
+    const [modalCorreoOpen, setModalCorreoOpen] = useState(false);
+    const [destinatarioCorreoDirector, setDestinatarioCorreoDirector] = useState(null);
+    const [cursoCorreoDirector, setCursoCorreoDirector] = useState(null);
+
+    const abrirCorreoDirector = (destinatario = null, cursoCtx = null) => {
+        setDestinatarioCorreoDirector(destinatario || { tipo: 'equipo_docente' });
+        setCursoCorreoDirector(cursoCtx);
+        setModalCorreoOpen(true);
+    };
 
     const [panelPersonalizarGrafico, setPanelPersonalizarGrafico] = useState(false);
     const colorDebounceRef = useRef(null);
@@ -199,8 +216,16 @@ export default function PanelDirector({
     }, [flash]);
 
     useEffect(() => {
-        if (pageErrors?.curso || pageErrors?.archivo_excel) {
-            setErrorGlobal(pageErrors.curso || pageErrors.archivo_excel);
+        const err =
+            pageErrors?.curso ||
+            pageErrors?.archivo_excel ||
+            pageErrors?.anio ||
+            pageErrors?.anio_origen ||
+            pageErrors?.anio_destino ||
+            pageErrors?.estado ||
+            pageErrors?.curso_ids;
+        if (err) {
+            setErrorGlobal(err);
             const timer = setTimeout(() => setErrorGlobal(''), 12000);
             return () => clearTimeout(timer);
         }
@@ -218,92 +243,17 @@ export default function PanelDirector({
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [cursoPorBorrar, borrandoCursoId]);
 
-    const { data: dataImp, setData: setDataImp, post: postImp, processing: procImp, reset: resetImp } = useForm({
-        archivo_excel: null,
-    });
     const fileInputRef = useRef(null);
-    const [archivoRevisado, setArchivoRevisado] = useState(null);
-    const [revisandoArchivo, setRevisandoArchivo] = useState(false);
 
-    const validarYGuardarArchivo = (file) => {
-        if (!file) return;
-        const nombre = (file.name || '').toLowerCase();
-        const extensionValida =
-            nombre.endsWith('.xlsx') || nombre.endsWith('.xls');
-
-        if (!extensionValida) {
-            setErrorArchivoLocal(
-                'Selecciona una planilla .xlsx o .xls exportada de Syscol.'
-            );
-            resetImp('archivo_excel');
-            if (fileInputRef.current) fileInputRef.current.value = '';
-            return;
-        }
-
-        if (file.size > 10 * 1024 * 1024) {
-            setErrorArchivoLocal('El archivo supera el tamaño máximo permitido de 10 MB.');
-            resetImp('archivo_excel');
-            if (fileInputRef.current) fileInputRef.current.value = '';
-            return;
-        }
-
-        setErrorArchivoLocal('');
-        setDataImp('archivo_excel', file);
-    };
-
-    const manejarSeleccionArchivo = (e) => {
-        const file = e.target.files?.[0];
-        if (file) validarYGuardarArchivo(file);
-    };
-
-    const manejarDropArchivo = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setArrastrandoArchivo(false);
-        if (procImp || revisandoArchivo) return;
-        const file = e.dataTransfer?.files?.[0];
-        if (file) validarYGuardarArchivo(file);
-    };
-
-    const limpiarArchivoSeleccionado = (e) => {
-        e.stopPropagation();
-        setErrorArchivoLocal('');
-        resetImp('archivo_excel');
-        if (fileInputRef.current) fileInputRef.current.value = '';
-    };
-
-    const manejarImportacion = async () => {
-        if (!dataImp.archivo_excel || procImp || revisandoArchivo) return;
-        setErrorArchivoLocal('');
-        if (archivoRevisado?.archivo !== dataImp.archivo_excel) {
-            setRevisandoArchivo(true);
-            try {
-                const { data: revision } = await revisarImportacion(dataImp.archivo_excel);
-                setArchivoRevisado({ archivo: dataImp.archivo_excel, cursos: revision.cursos });
-            } catch (error) {
-                setErrorArchivoLocal(mensajeRevision(error));
-            } finally {
-                setRevisandoArchivo(false);
-            }
-            return;
-        }
-
-        postImp(route('admin.importar.store'), {
-            preserveScroll: true,
-            onFinish: () => setArchivoRevisado(null),
-            onSuccess: () => {
-                resetImp('archivo_excel');
-                setCursoSugeridoImportacion(null);
-                if (fileInputRef.current) fileInputRef.current.value = '';
-            },
-        });
-    };
-
+    const [modoAsignacion, setModoAsignacion] = useState('ia');
+    const [filtroAsigMulti, setFiltroAsigMulti] = useState('');
     const { data: dataAsig, setData: setDataAsig, post: postAsig, processing: procAsig, reset: resetAsig, errors: errorsAsig } = useForm({
         profesor_id: '',
         curso_id: '',
+        curso_ids: [],
         tipo_rol: 'jefe',
         asignatura_id: '',
+        asignatura_nombres: [],
     });
 
     const [mostrarCrearProfesor, setMostrarCrearProfesor] = useState(false);
@@ -403,6 +353,7 @@ export default function PanelDirector({
             { id: 'mayuscula', texto: 'Al menos 1 mayúscula (A-Z)', cumplido: /[A-ZÁÉÍÓÚÑ]/.test(pwd) },
             { id: 'minuscula', texto: 'Al menos 1 minúscula (a-z)', cumplido: /[a-záéíóúñ]/.test(pwd) },
             { id: 'numero', texto: 'Al menos 1 número (0-9)', cumplido: /[0-9]/.test(pwd) },
+            { id: 'especial', texto: 'Al menos 1 signo especial (@, #, $, ., *, !)', cumplido: /[^A-Za-z0-9\s]/.test(pwd) },
         ];
     }, [dataNuevoProf.password]);
 
@@ -442,15 +393,59 @@ export default function PanelDirector({
         e.preventDefault();
         postAsig(route('admin.asignar.curso'), {
             preserveScroll: true,
-            onSuccess: () => resetAsig(),
+            onSuccess: () => {
+                resetAsig();
+                setFiltroAsigMulti('');
+            },
+        });
+    };
+
+    const toggleCursoMulti = (cursoId) => {
+        const idStr = String(cursoId);
+        setDataAsig((prev) => {
+            const actual = Array.isArray(prev.curso_ids) ? prev.curso_ids.map(String) : [];
+            const existe = actual.includes(idStr);
+            const siguientes = existe ? actual.filter((c) => c !== idStr) : [...actual, idStr];
+            return {
+                ...prev,
+                curso_id: siguientes[0] || '',
+                curso_ids: siguientes,
+            };
+        });
+    };
+
+    const toggleAsignaturaMulti = (nombreAsig) => {
+        setDataAsig((prev) => {
+            const actual = Array.isArray(prev.asignatura_nombres) ? prev.asignatura_nombres : [];
+            const existe = actual.includes(nombreAsig);
+            return {
+                ...prev,
+                asignatura_nombres: existe
+                    ? actual.filter((n) => n !== nombreAsig)
+                    : [...actual, nombreAsig],
+            };
         });
     };
 
     useEffect(() => {
-        if (dataAsig.curso_id && !cursos.some((c) => String(c.id) === String(dataAsig.curso_id))) {
-            setDataAsig((prev) => ({ ...prev, curso_id: '', asignatura_id: '' }));
-        }
-    }, [cursos, dataAsig.curso_id]);
+        const idsValidos = new Set((cursos || []).map((c) => String(c.id)));
+        setDataAsig((prev) => {
+            const cursoIdValido = prev.curso_id && idsValidos.has(String(prev.curso_id)) ? prev.curso_id : '';
+            const cursoIdsValidos = (prev.curso_ids || []).filter((id) => idsValidos.has(String(id)));
+            const cambioCurso = cursoIdValido !== prev.curso_id;
+            const cambioMulti = cursoIdsValidos.length !== (prev.curso_ids || []).length;
+            if (!cambioCurso && !cambioMulti) {
+                return prev;
+            }
+            return {
+                ...prev,
+                curso_id: cursoIdValido,
+                asignatura_id: cambioCurso ? '' : prev.asignatura_id,
+                curso_ids: cursoIdsValidos,
+                asignatura_nombres: cambioMulti ? [] : prev.asignatura_nombres,
+            };
+        });
+    }, [cursos]);
 
     const profesoresMap = useMemo(() => {
         const map = new Map();
@@ -459,6 +454,56 @@ export default function PanelDirector({
         });
         return map;
     }, [profesores]);
+
+    const asignaturasMultiCatalogo = useMemo(() => {
+        const seleccionCursos = (dataAsig.curso_ids || []).length > 0
+            ? (cursos || []).filter((c) => (dataAsig.curso_ids || []).map(String).includes(String(c.id)))
+            : [];
+
+        const mapa = new Map();
+        seleccionCursos.forEach((curso) => {
+            (curso.asignaturas || []).forEach((asig) => {
+                const nombre = (asig.nombre || '').trim();
+                if (!nombre) return;
+                const clave = nombre.toLowerCase();
+                if (!mapa.has(clave)) {
+                    mapa.set(clave, {
+                        nombre,
+                        cursosCount: 0,
+                        reemplazos: [],
+                    });
+                }
+                const entry = mapa.get(clave);
+                entry.cursosCount += 1;
+                const profActualId = asig.pivot?.profesor_id;
+                if (profActualId && String(profActualId) !== String(dataAsig.profesor_id)) {
+                    entry.reemplazos.push({
+                        curso: `${curso.nivel}° Medio ${curso.letra}`,
+                        docente: profesoresMap.get(String(profActualId)) || 'otro docente',
+                    });
+                }
+            });
+        });
+
+        const lista = Array.from(mapa.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+        if (!filtroAsigMulti.trim()) return lista;
+        const q = filtroAsigMulti.trim().toLowerCase();
+        return lista.filter((item) => item.nombre.toLowerCase().includes(q));
+    }, [cursos, dataAsig.curso_ids, dataAsig.profesor_id, profesoresMap, filtroAsigMulti]);
+
+    const reemplazosMultiResumen = useMemo(() => {
+        if (dataAsig.tipo_rol !== 'asignatura') return [];
+        const seleccionadas = new Set(dataAsig.asignatura_nombres || []);
+        const lista = [];
+        asignaturasMultiCatalogo.forEach((item) => {
+            if (seleccionadas.has(item.nombre)) {
+                item.reemplazos.forEach((rep) => {
+                    lista.push({ ...rep, asignatura: item.nombre });
+                });
+            }
+        });
+        return lista;
+    }, [dataAsig.tipo_rol, dataAsig.asignatura_nombres, asignaturasMultiCatalogo]);
 
     const profesoresOpciones = useMemo(() => {
         return (profesores || []).map((prof) => {
@@ -769,7 +814,7 @@ export default function PanelDirector({
                             exit={{ opacity: 0, y: -20, scale: 0.95 }}
                             role="status"
                             aria-live="polite"
-                            className="pointer-events-auto bg-emerald-50/95 backdrop-blur-md border border-emerald-400 text-emerald-900 px-5 py-3.5 rounded-2xl shadow-2xl font-bold text-sm flex items-center justify-between gap-4 max-w-2xl w-full"
+                            className="sape-toast-exito pointer-events-auto border border-emerald-400 px-5 py-3.5 rounded-2xl shadow-2xl font-bold text-sm flex items-center justify-between gap-4 max-w-2xl w-full"
                         >
                             <div className="flex items-center gap-3 min-w-0">
                                 <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center flex-shrink-0">
@@ -777,13 +822,13 @@ export default function PanelDirector({
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
                                     </svg>
                                 </div>
-                                <span className="break-words">{alertaGlobal}</span>
+                                <span className="break-words text-black">{alertaGlobal}</span>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => setAlertaGlobal('')}
                                 aria-label="Cerrar notificación de éxito"
-                                className="text-emerald-700 hover:text-emerald-950 p-1 rounded-lg hover:bg-emerald-100 transition-colors shrink-0"
+                                className="sape-toast-exito-cerrar p-1 rounded-lg transition-colors shrink-0"
                             >
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
@@ -828,12 +873,18 @@ export default function PanelDirector({
             <div className="w-full flex flex-col md:flex-row min-h-[calc(100vh-4rem)]">
                 <aside className="w-full md:w-72 bg-white border-r border-slate-200/80 shadow-sm flex-shrink-0 relative z-10">
                     <div className="p-6 space-y-6">
+                        <SelectorAnioEscolar
+                            temporadaActual={temporadaActual}
+                            aniosDisponibles={aniosDisponibles}
+                            rutaDestino={route('admin.director')}
+                            etiqueta="Temporada escolar"
+                        />
                         {['Centro de Mando', 'Administración'].map((seccionNombre) => (
                             <div key={seccionNombre} className="flex md:block items-center gap-1.5 shrink-0">
                                 <h2 className="hidden md:block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mb-3 px-3">
                                     {seccionNombre}
                                 </h2>
-                                <nav aria-label={seccionNombre} className="flex md:flex-col gap-1.5">
+                                <nav aria-label={seccionNombre} className="flex min-w-0 flex-wrap gap-1.5 md:flex-col md:flex-nowrap">
                                     {itemsNavegacion
                                         .filter((item) => item.seccion === seccionNombre)
                                         .map((item) => {
@@ -881,10 +932,43 @@ export default function PanelDirector({
                                 </nav>
                             </div>
                         ))}
+
+                        <div className="pt-4 border-t border-slate-200">
+                            <button
+                                type="button"
+                                onClick={() => abrirCorreoDirector({ tipo: 'equipo_docente' }, null)}
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 hover:border-sape-burdeo text-slate-800 font-bold text-xs sm:text-sm flex items-center gap-2.5 transition-colors shadow-sm"
+                            >
+                                <IconoGmail className="w-4 h-4 shrink-0" />
+                                <span>Correo Gmail</span>
+                            </button>
+                        </div>
                     </div>
                 </aside>
 
                 <section aria-label="Área de trabajo de Dirección" className="flex-1 p-4 sm:p-6 md:p-8 bg-slate-50/70 overflow-y-auto">
+                    {esTemporadaCerrada && (
+                        <div
+                            role="status"
+                            className="mb-6 bg-amber-50 border border-amber-200 rounded-2xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm"
+                        >
+                            <div className="text-amber-900 font-semibold">
+                                <strong className="font-extrabold">Modo histórico (Año {anioSeleccionado}):</strong>{' '}
+                                consulta en solo lectura. Los borrados de planillas y cambios de asignación están protegidos.
+                            </div>
+                            {temporadaActual?.anio_activo && temporadaActual.anio_activo !== anioSeleccionado && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        router.get(route('admin.director'), { anio: temporadaActual.anio_activo }, { preserveScroll: true })
+                                    }
+                                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-sape-burdeo text-sape-amarillo hover:bg-sape-burdeo-hover transition-colors shrink-0 self-start sm:self-auto"
+                                >
+                                    Ir al año activo ({temporadaActual.anio_activo})
+                                </button>
+                            )}
+                        </div>
+                    )}
                     <AnimatePresence mode="wait">
                         {vistaActiva === 'estadisticas' && (
                             <motion.div
@@ -1720,6 +1804,16 @@ export default function PanelDirector({
                                         </ResponsiveContainer>
                                     </div>
                                 </motion.div>
+
+                                <motion.div variants={fadeInUp}>
+                                    <ComparativaInteranual
+                                        comparativaAnual={comparativaAnual}
+                                        anioSeleccionado={anioSeleccionado}
+                                        onSeleccionarAnio={(anio) =>
+                                            router.get(route('admin.director'), { anio }, { preserveScroll: true })
+                                        }
+                                    />
+                                </motion.div>
                             </motion.div>
                         )}
 
@@ -1731,43 +1825,85 @@ export default function PanelDirector({
                                 exit={{ opacity: 0, y: -18 }}
                                 className="space-y-6"
                             >
-                                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                    <div>
-                                        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-                                            Asignación de Carga Académica
-                                        </h1>
-                                        <p className="text-slate-600 text-sm mt-1">
-                                            Registra nuevos docentes y vincúlalos con sus cursos y subsectores. Revisa a la derecha la titularidad vigente antes de realizar cambios.
-                                        </p>
+                                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col gap-4">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                        <div>
+                                            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+                                                Asignación de Carga Académica
+                                            </h1>
+                                            <p className="text-slate-600 text-sm mt-1">
+                                                Usa el Agente IA para procesar planillas Excel o listas docentes con comprobación previa, o asigna manualmente múltiples cursos y asignaturas.
+                                            </p>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+                                            <span className="text-xs font-bold px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-700 tabular-nums">
+                                                {profesores.length} {profesores.length === 1 ? 'docente registrado' : 'docentes registrados'} • {cursos.filter((c) => c.profesor_jefe_id).length}/{cursos.length} cursos con Jefe
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setMostrarCrearProfesor((prev) => !prev);
+                                                    clearErrorsNuevoProf();
+                                                }}
+                                                aria-expanded={mostrarCrearProfesor}
+                                                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-all ${
+                                                    mostrarCrearProfesor
+                                                        ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                                                        : 'bg-sape-burdeo text-sape-amarillo border-sape-burdeo hover:bg-sape-burdeo-hover shadow-sm'
+                                                }`}
+                                            >
+                                                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    {mostrarCrearProfesor ? (
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                                                    ) : (
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+                                                    )}
+                                                </svg>
+                                                <span>{mostrarCrearProfesor ? 'Cerrar Registro' : 'Crear Nuevo Profesor'}</span>
+                                            </button>
+                                        </div>
                                     </div>
-                                    <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-                                        <span className="text-xs font-bold px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-700 tabular-nums">
-                                            {profesores.length} {profesores.length === 1 ? 'docente registrado' : 'docentes registrados'} • {cursos.filter((c) => c.profesor_jefe_id).length}/{cursos.length} cursos con Jefe
-                                        </span>
+
+                                    <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
                                         <button
                                             type="button"
-                                            onClick={() => {
-                                                setMostrarCrearProfesor((prev) => !prev);
-                                                clearErrorsNuevoProf();
-                                            }}
-                                            aria-expanded={mostrarCrearProfesor}
-                                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-all ${
-                                                mostrarCrearProfesor
-                                                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                                                    : 'bg-sape-burdeo text-sape-amarillo border-sape-burdeo hover:bg-sape-burdeo-hover shadow-sm'
+                                            onClick={() => setModoAsignacion('ia')}
+                                            aria-pressed={modoAsignacion === 'ia'}
+                                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                                                modoAsignacion === 'ia'
+                                                    ? 'bg-sape-burdeo text-sape-amarillo border-sape-burdeo shadow-sm'
+                                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                                             }`}
                                         >
-                                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                {mostrarCrearProfesor ? (
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                                                ) : (
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-                                                )}
+                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
                                             </svg>
-                                            <span>{mostrarCrearProfesor ? 'Cerrar Registro' : 'Crear Nuevo Profesor'}</span>
+                                            <span>Asistente IA y Excel</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setModoAsignacion('manual')}
+                                            aria-pressed={modoAsignacion === 'manual'}
+                                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                                                modoAsignacion === 'manual'
+                                                    ? 'bg-sape-burdeo text-sape-amarillo border-sape-burdeo shadow-sm'
+                                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                            }`}
+                                        >
+                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                                            </svg>
+                                            <span>Asignación Manual Múltiple</span>
                                         </button>
                                     </div>
                                 </div>
+
+                                <TraspasoProfesoresTemporada
+                                    temporadaActual={temporadaActual}
+                                    aniosDisponibles={aniosDisponibles}
+                                    cursosCount={cursos.length}
+                                    onIrAImportar={() => setVistaActiva('importar')}
+                                />
 
                                 <AnimatePresence initial={false}>
                                     {mostrarCrearProfesor && (
@@ -1881,7 +2017,7 @@ export default function PanelDirector({
                                                                     className={`w-full rounded-xl px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-all shadow-sm disabled:cursor-not-allowed ${
                                                                         errorsNuevoProf.nombre
                                                                             ? 'border-red-400 bg-red-50/40 focus:border-red-600 focus:ring-red-600/20'
-                                                                            : 'border-slate-300 bg-slate-50/60 focus:bg-white focus:border-sape-burdeo focus:ring-sape-burdeo/20'
+                                                                            : 'border-slate-300 bg-slate-50 focus:bg-white focus:border-sape-burdeo focus:ring-sape-burdeo/20'
                                                                     }`}
                                                                 />
                                                                 {errorsNuevoProf.nombre && (
@@ -1908,7 +2044,7 @@ export default function PanelDirector({
                                                                     className={`w-full rounded-xl px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-all shadow-sm disabled:cursor-not-allowed ${
                                                                         errorsNuevoProf.primer_apellido
                                                                             ? 'border-red-400 bg-red-50/40 focus:border-red-600 focus:ring-red-600/20'
-                                                                            : 'border-slate-300 bg-slate-50/60 focus:bg-white focus:border-sape-burdeo focus:ring-sape-burdeo/20'
+                                                                            : 'border-slate-300 bg-slate-50 focus:bg-white focus:border-sape-burdeo focus:ring-sape-burdeo/20'
                                                                     }`}
                                                                 />
                                                                 {errorsNuevoProf.primer_apellido && (
@@ -1935,7 +2071,7 @@ export default function PanelDirector({
                                                                     className={`w-full rounded-xl px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-all shadow-sm disabled:cursor-not-allowed ${
                                                                         errorsNuevoProf.segundo_apellido
                                                                             ? 'border-red-400 bg-red-50/40 focus:border-red-600 focus:ring-red-600/20'
-                                                                            : 'border-slate-300 bg-slate-50/60 focus:bg-white focus:border-sape-burdeo focus:ring-sape-burdeo/20'
+                                                                            : 'border-slate-300 bg-slate-50 focus:bg-white focus:border-sape-burdeo focus:ring-sape-burdeo/20'
                                                                     }`}
                                                                 />
                                                                 {errorsNuevoProf.segundo_apellido && (
@@ -2008,7 +2144,7 @@ export default function PanelDirector({
                                                                         className={`w-full rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-all shadow-sm disabled:cursor-not-allowed ${
                                                                             errorsNuevoProf.password
                                                                                 ? 'border-red-400 bg-red-50/40 focus:border-red-600 focus:ring-red-600/20'
-                                                                                : 'border-slate-300 bg-slate-50/60 focus:bg-white focus:border-sape-burdeo focus:ring-sape-burdeo/20'
+                                                                                : 'border-slate-300 bg-slate-50 focus:bg-white focus:border-sape-burdeo focus:ring-sape-burdeo/20'
                                                                         }`}
                                                                     />
                                                                     <button
@@ -2107,14 +2243,29 @@ export default function PanelDirector({
                                     )}
                                 </AnimatePresence>
 
+                                {modoAsignacion === 'ia' && (
+                                    <AsistenteAsignacionIA
+                                        key={anioSeleccionado}
+                                        profesores={profesores}
+                                        cursos={cursos}
+                                        anioEscolar={anioSeleccionado}
+                                        soloLectura={esTemporadaCerrada}
+                                        onLoteAplicado={(mensaje) => {
+                                            setAlertaGlobal(mensaje);
+                                            setTimeout(() => setAlertaGlobal(''), 6500);
+                                        }}
+                                    />
+                                )}
+
                                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                                    {/* COLUMNA IZQUIERDA: FORMULARIO DE ASIGNACIÓN */}
-                                    <div className="lg:col-span-5 bg-white p-6 sm:p-7 rounded-2xl border border-slate-200/80 shadow-sm">
+                                    {/* COLUMNA IZQUIERDA: FORMULARIO MANUAL (CON SELECCIÓN MÚLTIPLE) */}
+                                    {modoAsignacion === 'manual' && (
+                                    <div className="lg:col-span-5 bg-white p-6 sm:p-7 rounded-2xl border border-slate-200 shadow-sm">
                                         <h2 className="text-lg font-extrabold text-slate-900 mb-1">
                                             Registrar o Actualizar Asignación
                                         </h2>
                                         <p className="text-xs text-slate-500 mb-5">
-                                            Cada selector muestra la carga vigente para evitar sobrescribir jefaturas o subsectores por error.
+                                            En modo Profesor de Asignatura puedes marcar varios cursos y asignaturas en un solo guardado.
                                         </p>
 
                                         <form onSubmit={manejarAsignacion} className="space-y-5">
@@ -2147,35 +2298,8 @@ export default function PanelDirector({
                                             </div>
 
                                             <div>
-                                                <label className="block text-sm font-bold text-slate-700 mb-1.5">
-                                                    2. Seleccionar Curso (Con Excel Cargado)
-                                                </label>
-                                                <SearchableSelect
-                                                    options={cursosOpciones}
-                                                    value={dataAsig.curso_id}
-                                                    onChange={(val) => {
-                                                        setDataAsig((prev) => ({
-                                                            ...prev,
-                                                            curso_id: val,
-                                                            asignatura_id: '',
-                                                        }));
-                                                    }}
-                                                    labelKey="nombre"
-                                                    subLabelKey="detalle"
-                                                    placeholder="-- Selecciona o busca un curso --"
-                                                    searchPlaceholder="Buscar curso por nivel, letra o Profesor Jefe..."
-                                                    name="curso_id"
-                                                    required
-                                                    error={errorsAsig.curso_id}
-                                                    emptyTitle="No hay cursos con Excel cargado"
-                                                    itemSingular="curso disponible"
-                                                    itemPlural="cursos disponibles"
-                                                />
-                                            </div>
-
-                                            <div>
                                                 <label className="block text-sm font-bold text-slate-700 mb-2">
-                                                    3. Tipo de Asignación (Rol)
+                                                    2. Tipo de Asignación (Rol)
                                                 </label>
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
                                                     <label
@@ -2191,14 +2315,20 @@ export default function PanelDirector({
                                                             value="jefe"
                                                             checked={dataAsig.tipo_rol === 'jefe'}
                                                             onChange={() => {
-                                                                setDataAsig('tipo_rol', 'jefe');
-                                                                setDataAsig('asignatura_id', '');
+                                                                setDataAsig((prev) => ({
+                                                                    ...prev,
+                                                                    tipo_rol: 'jefe',
+                                                                    curso_id: prev.curso_id || prev.curso_ids?.[0] || '',
+                                                                    curso_ids: [],
+                                                                    asignatura_id: '',
+                                                                    asignatura_nombres: [],
+                                                                }));
                                                             }}
                                                             className="text-sape-burdeo focus:ring-sape-burdeo w-4 h-4"
                                                         />
                                                         <div>
                                                             <span className="block font-bold text-sm text-slate-800">Profesor Jefe</span>
-                                                            <span className="block text-[11px] text-slate-500">Jefatura única de curso</span>
+                                                            <span className="block text-[11px] text-slate-500">Jefatura única</span>
                                                         </div>
                                                     </label>
                                                     <label
@@ -2213,49 +2343,201 @@ export default function PanelDirector({
                                                             name="tipo_rol"
                                                             value="asignatura"
                                                             checked={dataAsig.tipo_rol === 'asignatura'}
-                                                            onChange={() => setDataAsig('tipo_rol', 'asignatura')}
+                                                            onChange={() => {
+                                                                setDataAsig((prev) => ({
+                                                                    ...prev,
+                                                                    tipo_rol: 'asignatura',
+                                                                    curso_ids:
+                                                                        (prev.curso_ids || []).length > 0
+                                                                            ? prev.curso_ids
+                                                                            : prev.curso_id
+                                                                              ? [String(prev.curso_id)]
+                                                                              : [],
+                                                                }));
+                                                            }}
                                                             className="text-sape-burdeo focus:ring-sape-burdeo w-4 h-4"
                                                         />
                                                         <div>
                                                             <span className="block font-bold text-sm text-slate-800">Profesor de Asignatura</span>
-                                                            <span className="block text-[11px] text-slate-500">Subsector curricular</span>
+                                                            <span className="block text-[11px] text-slate-500">Múltiples cursos</span>
                                                         </div>
                                                     </label>
                                                 </div>
                                             </div>
 
-                                            <AnimatePresence>
-                                                {dataAsig.tipo_rol === 'asignatura' && (
-                                                    <motion.div
-                                                        initial={{ opacity: 0, y: -6 }}
-                                                        animate={{ opacity: 1, y: 0 }}
-                                                        exit={{ opacity: 0, y: -6 }}
-                                                        transition={{ duration: 0.16 }}
-                                                        className="pt-1 relative z-30"
-                                                    >
-                                                        <div>
-                                                            <label className="block text-sm font-bold text-slate-700 mb-1.5">
-                                                                4. Seleccionar Asignatura del Curso
+                                            {dataAsig.tipo_rol === 'jefe' ? (
+                                                <div>
+                                                    <label className="block text-sm font-bold text-slate-700 mb-1.5">
+                                                        3. Seleccionar Curso (Con Excel Cargado)
+                                                    </label>
+                                                    <SearchableSelect
+                                                        options={cursosOpciones}
+                                                        value={dataAsig.curso_id}
+                                                        onChange={(val) => {
+                                                            setDataAsig((prev) => ({
+                                                                ...prev,
+                                                                curso_id: val,
+                                                                curso_ids: val ? [String(val)] : [],
+                                                                asignatura_id: '',
+                                                            }));
+                                                        }}
+                                                        labelKey="nombre"
+                                                        subLabelKey="detalle"
+                                                        placeholder="-- Selecciona o busca un curso --"
+                                                        searchPlaceholder="Buscar curso por nivel, letra o Profesor Jefe..."
+                                                        name="curso_id"
+                                                        required
+                                                        error={errorsAsig.curso_id}
+                                                        emptyTitle="No hay cursos con Excel cargado"
+                                                        itemSingular="curso disponible"
+                                                        itemPlural="cursos disponibles"
+                                                    />
+                                                </div>
+                                            ) : (
+                                                <div className="space-y-4">
+                                                    <div>
+                                                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                                                            <label className="block text-sm font-bold text-slate-700">
+                                                                3. Seleccionar Cursos ({(dataAsig.curso_ids || []).length})
                                                             </label>
-                                                            <SearchableSelect
-                                                                options={asignaturasDisponibles}
-                                                                value={dataAsig.asignatura_id}
-                                                                onChange={(val) => setDataAsig('asignatura_id', val)}
-                                                                labelKey="nombre"
-                                                                subLabelKey="detalle"
-                                                                placeholder="-- Selecciona o busca la Asignatura --"
-                                                                searchPlaceholder="Buscar asignatura o docente actual..."
-                                                                name="asignatura_id"
-                                                                required={dataAsig.tipo_rol === 'asignatura'}
-                                                                error={errorsAsig.asignatura_id}
-                                                                emptyTitle="No se encontraron asignaturas"
-                                                                itemSingular="asignatura disponible"
-                                                                itemPlural="asignaturas disponibles"
-                                                            />
+                                                            <div className="flex items-center gap-2">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setDataAsig((prev) => ({
+                                                                            ...prev,
+                                                                            curso_ids: cursos.map((c) => String(c.id)),
+                                                                            curso_id: cursos[0]?.id ? String(cursos[0].id) : '',
+                                                                        }))
+                                                                    }
+                                                                    className="text-xs font-bold text-sape-burdeo hover:underline"
+                                                                >
+                                                                    Todos
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setDataAsig((prev) => ({
+                                                                            ...prev,
+                                                                            curso_ids: [],
+                                                                            curso_id: '',
+                                                                            asignatura_nombres: [],
+                                                                        }))
+                                                                    }
+                                                                    className="text-xs font-bold text-slate-500 hover:underline"
+                                                                >
+                                                                    Limpiar
+                                                                </button>
+                                                            </div>
                                                         </div>
-                                                    </motion.div>
-                                                )}
-                                            </AnimatePresence>
+                                                        <div className="grid grid-cols-3 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200 max-h-44 overflow-y-auto">
+                                                            {cursos.map((curso) => {
+                                                                const activo = (dataAsig.curso_ids || [])
+                                                                    .map(String)
+                                                                    .includes(String(curso.id));
+                                                                return (
+                                                                    <button
+                                                                        key={curso.id}
+                                                                        type="button"
+                                                                        aria-pressed={activo}
+                                                                        onClick={() => toggleCursoMulti(curso.id)}
+                                                                        className={`px-2.5 py-2 rounded-lg text-xs font-bold border transition-colors tabular-nums ${
+                                                                            activo
+                                                                                ? 'bg-sape-burdeo text-sape-amarillo border-sape-burdeo'
+                                                                                : 'bg-white text-slate-800 border-slate-300 hover:border-sape-burdeo'
+                                                                        }`}
+                                                                    >
+                                                                        {curso.nivel}° {curso.letra}
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                        {(errorsAsig.curso_ids || errorsAsig.curso_id) && (
+                                                            <p className="mt-1.5 text-xs font-semibold text-red-600">
+                                                                {errorsAsig.curso_ids || errorsAsig.curso_id}
+                                                            </p>
+                                                        )}
+                                                    </div>
+
+                                                    <div>
+                                                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                                                            <label className="block text-sm font-bold text-slate-700">
+                                                                4. Seleccionar Asignaturas ({(dataAsig.asignatura_nombres || []).length})
+                                                            </label>
+                                                            {asignaturasMultiCatalogo.length > 0 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setDataAsig(
+                                                                            'asignatura_nombres',
+                                                                            (dataAsig.asignatura_nombres || []).length === asignaturasMultiCatalogo.length
+                                                                                ? []
+                                                                                : asignaturasMultiCatalogo.map((a) => a.nombre)
+                                                                        )
+                                                                    }
+                                                                    className="text-xs font-bold text-sape-burdeo hover:underline"
+                                                                >
+                                                                    {(dataAsig.asignatura_nombres || []).length === asignaturasMultiCatalogo.length
+                                                                        ? 'Desmarcar'
+                                                                        : 'Todas'}
+                                                                </button>
+                                                            )}
+                                                        </div>
+
+                                                        {(dataAsig.curso_ids || []).length === 0 ? (
+                                                            <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                                                                Marca al menos un curso arriba para ver sus asignaturas.
+                                                            </p>
+                                                        ) : (
+                                                            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                                                                <input
+                                                                    type="text"
+                                                                    value={filtroAsigMulti}
+                                                                    onChange={(e) => setFiltroAsigMulti(e.target.value)}
+                                                                    placeholder="Filtrar asignatura..."
+                                                                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-sape-burdeo"
+                                                                />
+                                                                <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
+                                                                    {asignaturasMultiCatalogo.map((item) => {
+                                                                        const marcada = (dataAsig.asignatura_nombres || []).includes(item.nombre);
+                                                                        return (
+                                                                            <label
+                                                                                key={item.nombre}
+                                                                                className={`flex items-center justify-between gap-2 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                                                                                    marcada
+                                                                                        ? 'bg-white border-sape-burdeo'
+                                                                                        : 'bg-white border-slate-200 hover:border-slate-300'
+                                                                                }`}
+                                                                            >
+                                                                                <span className="inline-flex items-center gap-2 min-w-0">
+                                                                                    <input
+                                                                                        type="checkbox"
+                                                                                        checked={marcada}
+                                                                                        onChange={() => toggleAsignaturaMulti(item.nombre)}
+                                                                                        className="rounded border-slate-300 text-sape-burdeo focus:ring-sape-burdeo w-4 h-4 shrink-0"
+                                                                                    />
+                                                                                    <span className="text-xs font-bold text-slate-800 truncate">
+                                                                                        {item.nombre}
+                                                                                    </span>
+                                                                                </span>
+                                                                                <span className="text-[11px] font-semibold text-slate-500 tabular-nums shrink-0">
+                                                                                    {item.cursosCount}/{(dataAsig.curso_ids || []).length} cursos
+                                                                                </span>
+                                                                            </label>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            </div>
+                                                        )}
+
+                                                        {(errorsAsig.asignatura_ids || errorsAsig.asignatura_id) && (
+                                                            <p className="mt-1.5 text-xs font-semibold text-red-600">
+                                                                {errorsAsig.asignatura_ids || errorsAsig.asignatura_id}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )}
 
                                             {/* AVISOS CONTEXTUALES PRE-ENVÍO */}
                                             {dataAsig.tipo_rol === 'jefe' &&
@@ -2273,36 +2555,55 @@ export default function PanelDirector({
                                                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 space-y-1">
                                                     <p className="font-bold">Docente con jefatura activa en otro curso</p>
                                                     <p className="text-amber-800">
-                                                        El profesor seleccionado es actualmente Profesor Jefe de <strong>{profesorSeleccionadoJefaturaActual.nivel}° Medio {profesorSeleccionadoJefaturaActual.letra}</strong>. Un docente solo puede tener una jefatura titular, por lo que su curso anterior quedará sin Profesor Jefe.
+                                                        El profesor seleccionado es actualmente Profesor Jefe de <strong>{profesorSeleccionadoJefaturaActual.nivel}° Medio {profesorSeleccionadoJefaturaActual.letra}</strong>. Su curso anterior quedará sin Profesor Jefe.
                                                     </p>
                                                 </div>
                                             )}
 
-                                            {dataAsig.tipo_rol === 'asignatura' &&
-                                                asignaturaSeleccionadaActual?.pivot?.profesor_id &&
-                                                String(asignaturaSeleccionadaActual.pivot.profesor_id) !== String(dataAsig.profesor_id) && (
-                                                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 space-y-1">
-                                                        <p className="font-bold">Reemplazo de docente en {asignaturaSeleccionadaActual.nombre}</p>
-                                                        <p className="text-amber-800">
-                                                            Este subsector está actualmente a cargo de <strong>{profesoresMap.get(String(asignaturaSeleccionadaActual.pivot.profesor_id)) || 'otro docente'}</strong> en {cursoSeleccionadoParaAsig?.nivel}° Medio {cursoSeleccionadoParaAsig?.letra}.
-                                                        </p>
-                                                    </div>
-                                                )}
+                                            {dataAsig.tipo_rol === 'asignatura' && reemplazosMultiResumen.length > 0 && (
+                                                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 space-y-1">
+                                                    <p className="font-bold tabular-nums">
+                                                        Se reemplazarán {reemplazosMultiResumen.length} asignaciones vigentes
+                                                    </p>
+                                                    <p className="text-amber-800">
+                                                        {reemplazosMultiResumen
+                                                            .slice(0, 3)
+                                                            .map((r) => `${r.asignatura} en ${r.curso} (${r.docente})`)
+                                                            .join(' · ')}
+                                                        {reemplazosMultiResumen.length > 3
+                                                            ? ` y ${reemplazosMultiResumen.length - 3} más.`
+                                                            : '.'}
+                                                    </p>
+                                                </div>
+                                            )}
 
                                             <div className="pt-4 border-t border-slate-200 flex justify-end">
                                                 <button
                                                     type="submit"
-                                                    disabled={procAsig}
+                                                    disabled={
+                                                        esTemporadaCerrada ||
+                                                        procAsig ||
+                                                        !dataAsig.profesor_id ||
+                                                        (dataAsig.tipo_rol === 'jefe'
+                                                            ? !dataAsig.curso_id
+                                                            : (dataAsig.curso_ids || []).length === 0 ||
+                                                              (dataAsig.asignatura_nombres || []).length === 0)
+                                                    }
                                                     className="w-full sm:w-auto bg-sape-burdeo text-sape-amarillo px-7 py-3 rounded-xl font-bold shadow-md hover:bg-sape-burdeo-hover transition-all hover:-translate-y-0.5 disabled:opacity-50"
                                                 >
-                                                    {procAsig ? 'Guardando...' : 'Guardar Asignación'}
+                                                    {esTemporadaCerrada
+                                                        ? 'Temporada cerrada'
+                                                        : procAsig
+                                                          ? 'Guardando...'
+                                                          : 'Guardar Asignación'}
                                                 </button>
                                             </div>
                                         </form>
                                     </div>
+                                    )}
 
-                                    {/* COLUMNA DERECHA: ESTADO ACTUAL DE CARGAS ACADÉMICAS POR CURSO */}
-                                    <div className="lg:col-span-7 bg-white p-6 sm:p-7 rounded-2xl border border-slate-200/80 shadow-sm space-y-5">
+                                    {/* COLUMNA DERECHA (O COMPLETA EN MODO IA): ESTADO ACTUAL DE CARGAS POR CURSO */}
+                                    <div className={`${modoAsignacion === 'manual' ? 'lg:col-span-7' : 'lg:col-span-12'} bg-white p-6 sm:p-7 rounded-2xl border border-slate-200 shadow-sm space-y-5`}>
                                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
                                             <div>
                                                 <h2 className="text-lg font-extrabold text-slate-900">
@@ -2330,7 +2631,7 @@ export default function PanelDirector({
                                                             className={`rounded-2xl border p-4 transition-all ${
                                                                 esCursoSeleccionado
                                                                     ? 'border-sape-burdeo bg-sape-burdeo/[0.02] shadow-sm'
-                                                                    : 'border-slate-200/90 bg-slate-50/50 hover:border-slate-300'
+                                                                    : 'border-slate-200 bg-slate-50 hover:border-slate-300'
                                                             }`}
                                                         >
                                                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
@@ -2353,16 +2654,39 @@ export default function PanelDirector({
                                                                             <span>Sin Profesor Jefe</span>
                                                                         </span>
                                                                     )}
+                                                                    {curso.profesor_jefe_email && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                abrirCorreoDirector(
+                                                                                    {
+                                                                                        tipo: 'equipo_docente',
+                                                                                        nombre: curso.profesor_jefe_nombre,
+                                                                                        correo: curso.profesor_jefe_email,
+                                                                                    },
+                                                                                    curso
+                                                                                )
+                                                                            }
+                                                                            title={`Escribir correo Gmail a ${curso.profesor_jefe_nombre}`}
+                                                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:border-sape-burdeo hover:bg-slate-100 text-slate-800 text-xs font-bold transition-colors"
+                                                                        >
+                                                                            <IconoGmail className="w-3.5 h-3.5" />
+                                                                            <span>Gmail</span>
+                                                                        </button>
+                                                                    )}
                                                                     <button
                                                                         type="button"
-                                                                        onClick={() =>
+                                                                        onClick={() => {
+                                                                            setModoAsignacion('manual');
                                                                             setDataAsig((prev) => ({
                                                                                 ...prev,
                                                                                 curso_id: curso.id,
+                                                                                curso_ids: [String(curso.id)],
                                                                                 tipo_rol: 'jefe',
                                                                                 asignatura_id: '',
-                                                                            }))
-                                                                        }
+                                                                                asignatura_nombres: [],
+                                                                            }));
+                                                                        }}
                                                                         className="text-xs font-bold text-sape-burdeo hover:underline px-2 py-1"
                                                                     >
                                                                         {curso.profesor_jefe_nombre ? 'Cambiar' : 'Asignar Jefe'}
@@ -2386,14 +2710,32 @@ export default function PanelDirector({
                                                                             <button
                                                                                 key={asig.id}
                                                                                 type="button"
-                                                                                onClick={() =>
-                                                                                    setDataAsig((prev) => ({
-                                                                                        ...prev,
-                                                                                        curso_id: curso.id,
-                                                                                        tipo_rol: 'asignatura',
-                                                                                        asignatura_id: asig.id,
-                                                                                    }))
-                                                                                }
+                                                                                onClick={() => {
+                                                                                    setModoAsignacion('manual');
+                                                                                    setDataAsig((prev) => {
+                                                                                        const cursoIdStr = String(curso.id);
+                                                                                        const cursosPrev = prev.tipo_rol === 'asignatura' && Array.isArray(prev.curso_ids)
+                                                                                            ? prev.curso_ids.map(String)
+                                                                                            : [];
+                                                                                        const cursosNuevos = cursosPrev.includes(cursoIdStr)
+                                                                                            ? cursosPrev
+                                                                                            : [...cursosPrev, cursoIdStr];
+                                                                                        const asigsPrev = prev.tipo_rol === 'asignatura' && Array.isArray(prev.asignatura_nombres)
+                                                                                            ? prev.asignatura_nombres
+                                                                                            : [];
+                                                                                        const asigsNuevas = asigsPrev.includes(asig.nombre)
+                                                                                            ? asigsPrev
+                                                                                            : [...asigsPrev, asig.nombre];
+                                                                                        return {
+                                                                                            ...prev,
+                                                                                            curso_id: curso.id,
+                                                                                            curso_ids: cursosNuevos,
+                                                                                            tipo_rol: 'asignatura',
+                                                                                            asignatura_id: asig.id,
+                                                                                            asignatura_nombres: asigsNuevas,
+                                                                                        };
+                                                                                    });
+                                                                                }}
                                                                                 className={`text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
                                                                                     seleccionada
                                                                                         ? 'bg-white border-sape-burdeo ring-2 ring-sape-burdeo/15'
@@ -2514,14 +2856,14 @@ export default function PanelDirector({
                                             </button>
                                         </div>
 
-                                        <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2 pt-2.5 border-t border-white/15">
+                                        <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 pt-2.5 border-t border-white/15">
                                             {[
-                                                ...cursosSubidos.map((c) => ({ codigo: `${c.nivel}°${c.letra} ${c.anioEscolar}`, ok: true })),
+                                                ...cursosSubidos.map((c) => ({ codigo: `${c.nivel}°${c.letra} · ${c.anioEscolar}`, ok: true })),
                                                 ...cursosDisponibles.map((c) => ({ codigo: `${c.nivel}°${c.letra}`, ok: false })),
                                             ].map((item) => (
                                                 <div
                                                     key={item.codigo}
-                                                    className={`px-2 py-1.5 rounded-xl text-xs font-extrabold tabular-nums flex items-center justify-center gap-1.5 shadow-sm transition-transform ${
+                                                    className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold tabular-nums flex items-center justify-center gap-1.5 shadow-sm transition-transform ${
                                                         item.ok
                                                             ? 'bg-emerald-600 text-white border border-emerald-400/70'
                                                             : 'bg-white/10 text-white/70 border border-white/15'
@@ -2534,7 +2876,7 @@ export default function PanelDirector({
                                                     ) : (
                                                         <span className="w-1.5 h-1.5 rounded-full bg-amber-300/70 shrink-0" />
                                                     )}
-                                                    <span className="whitespace-nowrap">{item.codigo}</span>
+                                                    <span>{item.codigo}</span>
                                                 </div>
                                             ))}
                                         </div>
@@ -2669,15 +3011,21 @@ export default function PanelDirector({
                                                         </div>
                                                     </div>
 
-                                                    <div className="px-5 py-3.5 bg-slate-50/80 border-t border-slate-200/80 flex justify-end">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setCursoPorBorrar(item)}
-                                                            disabled={borrandoCursoId === item.curso_id}
-                                                            className="w-full inline-flex items-center justify-center gap-2 bg-white border border-red-300 text-red-700 hover:bg-red-600 hover:text-white hover:border-red-600 font-bold text-xs px-4 py-2 rounded-xl transition-colors disabled:opacity-50"
-                                                        >
-                                                            <span>Borrar Excel del Curso</span>
-                                                        </button>
+                                                    <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+                                                        {esTemporadaCerrada ? (
+                                                            <span className="text-xs font-bold text-slate-500">
+                                                                Temporada cerrada (protegido)
+                                                            </span>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setCursoPorBorrar(item)}
+                                                                disabled={borrandoCursoId === item.curso_id}
+                                                                className="w-full inline-flex items-center justify-center gap-2 bg-white border border-red-300 text-red-700 hover:bg-red-600 hover:text-white hover:border-red-600 font-bold text-xs px-4 py-2 rounded-xl transition-colors disabled:opacity-50"
+                                                            >
+                                                                <span>Borrar Excel del Curso</span>
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 </motion.div>
                                             ))}
@@ -2766,171 +3114,45 @@ export default function PanelDirector({
                                 exit={{ opacity: 0, y: -18 }}
                                 className="space-y-6 max-w-3xl mx-auto"
                             >
-                                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                     <div>
                                         <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
                                             Importación de Planillas Syscol
                                         </h1>
                                         <p className="text-slate-600 text-sm mt-1">
-                                            Carga planillas oficiales de Nómina y Calificaciones (.xlsx o .xls).
+                                            Sube las planillas de Nómina y Calificaciones una por una y sigue su estado en vivo.
                                         </p>
                                     </div>
                                     <button
                                         type="button"
                                         onClick={() => setVistaActiva('cursos')}
-                                        className="text-sm font-bold text-sape-burdeo hover:underline shrink-0"
+                                        className="text-sm font-bold text-sape-burdeo hover:underline shrink-0 tabular-nums"
                                     >
                                         Ver Cursos Cargados ({cursosSubidos.length})
                                     </button>
                                 </div>
 
-                                {cursoSugeridoImportacion && (
-                                    <div className="bg-sape-burdeo/5 border border-sape-burdeo/20 rounded-2xl p-4 flex items-center justify-between gap-4">
-                                        <div className="text-xs sm:text-sm text-slate-800">
-                                            <span className="font-extrabold text-sape-burdeo">
-                                                Importando para {cursoSugeridoImportacion.codigo}:
-                                            </span>{' '}
-                                            Selecciona la planilla cuyo nombre finalice en{' '}
-                                            <code className="font-mono font-bold bg-white px-2 py-0.5 rounded border border-slate-200">
-                                                _{cursoSugeridoImportacion.nivel}M{cursoSugeridoImportacion.letra}.xlsx
-                                            </code>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={() => setCursoSugeridoImportacion(null)}
-                                            className="text-xs font-bold text-slate-500 hover:text-slate-800 shrink-0"
-                                        >
-                                            Quitar filtro
-                                        </button>
-                                    </div>
-                                )}
-
-                                {(errorArchivoLocal || pageErrors?.archivo_excel || pageErrors?.curso) && (
-                                    <div
-                                        role="alert"
-                                        className="bg-red-50 border border-red-200 text-red-800 p-4 rounded-2xl flex items-start gap-3 text-sm"
-                                    >
-                                        <svg className="w-5 h-5 text-red-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                        </svg>
-                                        <div className="min-w-0 flex-1">
-                                            <p className="font-bold text-red-900">No se pudo procesar el archivo</p>
-                                            <p className="text-red-700 mt-0.5 break-words">
-                                                {errorArchivoLocal || pageErrors?.archivo_excel || pageErrors?.curso}
-                                            </p>
-                                        </div>
-                                    </div>
-                                )}
-
-                                <div className="bg-white p-8 rounded-2xl border border-slate-200/80 shadow-sm space-y-6">
-                                    <input
-                                        type="file"
-                                        ref={fileInputRef}
-                                        onChange={manejarSeleccionArchivo}
-                                        className="hidden"
-                                        accept=".xls, .xlsx"
-                                    />
-                                    <motion.div
-                                        whileHover={{ scale: 1.005 }}
-                                        onClick={() => !procImp && fileInputRef.current?.click()}
-                                        onDragOver={(e) => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            if (!procImp) setArrastrandoArchivo(true);
-                                        }}
-                                        onDragLeave={(e) => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            setArrastrandoArchivo(false);
-                                        }}
-                                        onDrop={manejarDropArchivo}
-                                        className={`flex flex-col items-center justify-center border-2 border-dashed rounded-2xl p-12 transition-all cursor-pointer text-center ${
-                                            arrastrandoArchivo
-                                                ? 'border-sape-burdeo bg-sape-burdeo/10'
-                                                : dataImp.archivo_excel
-                                                  ? 'border-sape-burdeo bg-sape-burdeo/5'
-                                                  : 'border-slate-300 hover:border-sape-burdeo/60 hover:bg-slate-50/70'
-                                        }`}
-                                    >
-                                        <div
-                                            className={`w-16 h-16 rounded-2xl flex items-center justify-center mb-4 transition-colors ${
-                                                dataImp.archivo_excel || arrastrandoArchivo
-                                                    ? 'bg-sape-burdeo text-sape-amarillo shadow-md'
-                                                    : 'bg-slate-100 text-slate-500'
-                                            }`}
-                                        >
-                                            <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path
-                                                    strokeLinecap="round"
-                                                    strokeLinejoin="round"
-                                                    strokeWidth="2"
-                                                    d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                                                />
-                                            </svg>
-                                        </div>
-
-                                        {dataImp.archivo_excel ? (
-                                            <div className="space-y-3 max-w-full">
-                                                <p className="text-slate-900 font-extrabold text-lg break-all">
-                                                    {dataImp.archivo_excel.name}
-                                                </p>
-                                                <div className="inline-flex items-center gap-3 bg-white border border-slate-200 px-4 py-1.5 rounded-full shadow-sm">
-                                                    <span className="text-xs font-semibold text-slate-600 tabular-nums">
-                                                        {(dataImp.archivo_excel.size / 1024).toFixed(1)} KB
-                                                    </span>
-                                                    {!procImp && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={limpiarArchivoSeleccionado}
-                                                            className="text-xs font-bold text-red-600 hover:text-red-800"
-                                                        >
-                                                            Quitar archivo
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <div className="space-y-1">
-                                                <p className="text-slate-800 font-bold text-lg">
-                                                    {arrastrandoArchivo
-                                                        ? 'Suelta aquí tu archivo Excel para cargarlo'
-                                                        : 'Arrastra tu archivo Excel aquí o haz clic para seleccionarlo'}
-                                                </p>
-                                                <p className="text-xs text-slate-500">
-                                                    Excel de hasta 10 MB con hojas NOMINA y CALIFICACIONES
-                                                </p>
-                                            </div>
-                                        )}
-                                    </motion.div>
-
-                                    {archivoRevisado?.archivo === dataImp.archivo_excel && (
-                                        <ResumenImportacion cursos={archivoRevisado.cursos} />
-                                    )}
-                                    <div className="flex justify-end">
-                                        <button
-                                            type="button"
-                                            onClick={manejarImportacion}
-                                            disabled={!dataImp.archivo_excel || procImp || revisandoArchivo}
-                                            className="bg-sape-burdeo text-sape-amarillo px-8 py-3 rounded-xl font-bold shadow-md hover:bg-sape-burdeo-hover transition-all hover:-translate-y-0.5 disabled:opacity-50"
-                                        >
-                                            {procImp ? 'Importando…' : revisandoArchivo ? 'Revisando…' :
-                                                archivoRevisado?.archivo === dataImp.archivo_excel ? 'Confirmar importación' : 'Revisar planilla'}
-                                        </button>
-                                    </div>
-                                </div>
+                                <SubidaExcelDirector
+                                    fileInputRef={fileInputRef}
+                                    cursoSugerido={cursoSugeridoImportacion}
+                                    onQuitarCursoSugerido={() => setCursoSugeridoImportacion(null)}
+                                    onVerCursos={() => setVistaActiva('cursos')}
+                                    temporadaCerrada={esTemporadaCerrada}
+                                    anioSeleccionado={anioSeleccionado}
+                                />
 
                                 {/* ESTADO DE SINCRONIZACIÓN ANUAL EN TIEMPO REAL */}
                                 <div className="rounded-2xl p-6 shadow-sm flex flex-col justify-between gap-4 bg-gradient-to-br from-sape-burdeo to-[#581023] text-white">
                                     <div className="flex items-start justify-between gap-4">
                                         <div>
-                                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sape-amarillo bg-white/10 px-2.5 py-1 rounded-lg">
+                                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sape-amarillo bg-sape-burdeo-hover px-2.5 py-1 rounded-lg border border-white/15">
                                                 Estado de Sincronización Anual
                                             </span>
                                             <div className="flex items-baseline gap-3 mt-2">
                                                 <span className="text-3xl sm:text-4xl font-extrabold tabular-nums tracking-tight">
                                                     {cursosSubidos.length} / {cursosSubidos.length + cursosDisponibles.length}
                                                 </span>
-                                                <span className="text-sm text-white/80 font-medium">
+                                                <span className="text-sm text-white/85 font-medium">
                                                     cursos con Excel cargado
                                                 </span>
                                             </div>
@@ -2944,57 +3166,65 @@ export default function PanelDirector({
                                         </button>
                                     </div>
 
-                                    <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2 pt-2.5 border-t border-white/15">
+                                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 pt-2.5 border-t border-white/15">
                                         {[
-                                            ...cursosSubidos.map((c) => ({ codigo: `${c.nivel}°${c.letra} ${c.anioEscolar}`, ok: true })),
-                                            ...cursosDisponibles.map((c) => ({ codigo: `${c.nivel}°${c.letra}`, ok: false })),
-                                        ].map((item) => (
-                                            <div
-                                                key={item.codigo}
-                                                className={`px-2 py-1.5 rounded-xl text-xs font-extrabold tabular-nums flex items-center justify-center gap-1.5 shadow-sm transition-transform ${
-                                                    item.ok
-                                                        ? 'bg-emerald-600 text-white border border-emerald-400/70'
-                                                        : 'bg-white/10 text-white/70 border border-white/15'
-                                                }`}
-                                            >
-                                                {item.ok ? (
-                                                    <svg className="w-3.5 h-3.5 text-emerald-100 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            ...cursosSubidos.map((c) => ({ codigo: `${c.nivel}°${c.letra} · ${c.anioEscolar}`, ok: true, raw: c })),
+                                            ...cursosDisponibles.map((c) => ({ codigo: `${c.nivel}°${c.letra}`, ok: false, raw: c })),
+                                        ].map((item) =>
+                                            item.ok ? (
+                                                <div
+                                                    key={item.codigo}
+                                                    className="px-2.5 py-1.5 rounded-xl text-xs font-extrabold tabular-nums flex items-center justify-center gap-1.5 bg-emerald-600 text-white border border-emerald-400/70"
+                                                >
+                                                    <svg className="w-3.5 h-3.5 text-emerald-100 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
                                                     </svg>
-                                                ) : (
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-300/70 shrink-0" />
-                                                )}
-                                                <span className="whitespace-nowrap">{item.codigo}</span>
-                                            </div>
-                                        ))}
+                                                    <span>{item.codigo}</span>
+                                                </div>
+                                            ) : (
+                                                <button
+                                                    key={item.codigo}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setCursoSugeridoImportacion(item.raw);
+                                                        fileInputRef.current?.click();
+                                                    }}
+                                                    title={`Seleccionar Excel para ${item.raw.codigo}`}
+                                                    className="px-2.5 py-1.5 rounded-xl text-xs font-extrabold tabular-nums flex items-center justify-center gap-1.5 bg-sape-burdeo-hover text-white/90 border border-white/20 hover:border-sape-amarillo hover:text-sape-amarillo transition-colors"
+                                                >
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0" aria-hidden="true" />
+                                                    <span>{item.codigo}</span>
+                                                </button>
+                                            )
+                                        )}
                                     </div>
                                 </div>
 
-                                {/* DOCUMENTACIÓN CONCISA DE REQUISITOS DE PLANILLA SYSCOL */}
-                                <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
-                                    <h2 className="text-sm font-extrabold text-slate-900">
-                                        Requisitos de la Planilla Oficial Syscol
+                                {/* REFERENCIA RÁPIDA DE PLANILLA SYSCOL */}
+                                <div className="bg-white px-6 py-4 rounded-2xl border border-slate-200 shadow-sm">
+                                    <h2 className="text-sm font-extrabold text-slate-900 mb-3">
+                                        Requisitos de la planilla Syscol
                                     </h2>
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-600">
-                                        <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70 space-y-1">
-                                            <p className="font-bold text-slate-800">1. Estructura de Hojas</p>
-                                            <p>
-                                                El libro Excel debe incluir las pestañas <strong>NOMINA</strong> (RUT, nombre, contacto apoderado) y <strong>CALIFICACIONES</strong> (subsectores y notas N1–N10 por semestre).
-                                            </p>
+                                    <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                                        <div>
+                                            <dt className="font-bold text-slate-800">Hojas obligatorias</dt>
+                                            <dd className="text-slate-600 mt-0.5">
+                                                Pestañas <strong>NOMINA</strong> y <strong>CALIFICACIONES</strong> en formato .xlsx o .xls.
+                                            </dd>
                                         </div>
-                                        <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70 space-y-1">
-                                            <p className="font-bold text-slate-800">2. Identificación del Curso</p>
-                                            <p>
-                                                La revisión usa el año, grado y curso de cada fila de la planilla.
-                                            </p>
+                                        <div>
+                                            <dt className="font-bold text-slate-800">Curso automático</dt>
+                                            <dd className="text-slate-600 mt-0.5">
+                                                Año, nivel y letra se leen directamente desde cada fila de la planilla.
+                                            </dd>
                                         </div>
-                                        <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70 space-y-1">
-                                            <p className="font-bold text-slate-800">3. Control de Duplicados</p>
-                                            <p>
-                                                El sistema detecta automáticamente archivos idénticos para evitar cargas duplicadas y revierte la operación ante cualquier inconsistencia de formato.
-                                            </p>
+                                        <div>
+                                            <dt className="font-bold text-slate-800">Protección ante errores</dt>
+                                            <dd className="text-slate-600 mt-0.5">
+                                                Si hay un error de formato o archivo repetido, nada se duplica ni sobrescribe.
+                                            </dd>
                                         </div>
-                                    </div>
+                                    </dl>
                                 </div>
                             </motion.div>
                         )}
@@ -3082,6 +3312,14 @@ export default function PanelDirector({
                     </div>
                 )}
             </AnimatePresence>
+
+            <ModalCorreoGmail
+                isOpen={modalCorreoOpen}
+                onClose={() => setModalCorreoOpen(false)}
+                curso={cursoCorreoDirector}
+                profesorNombre={auth?.user?.name}
+                destinatarioInicial={destinatarioCorreoDirector}
+            />
         </AuthenticatedLayout>
     );
 }

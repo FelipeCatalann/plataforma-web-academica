@@ -57,3 +57,12 @@ src/plugins/impeccable-live.client.ts
 # impeccable-live-ignore-end
 
 .impeccable/
+testsprite_tests/tmp/
+testsprite_tests/tmp/config.json
+
+playwright-report/
+test-results/
+
+cypress.env.json
+cypress/results/
+/docs/presentacion/

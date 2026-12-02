@@ -8,9 +8,12 @@ use App\Models\MensajeChat;
 use App\Models\SesionChat;
 use App\Services\ConexionIA;
 use App\Services\ConfiguracionIAService;
+use App\Services\HerramientasPedagogicasService;
 use App\Services\PrivacidadService;
-use App\Services\RendimientoAcademico;
+use App\Services\ProveedorIAAdapter;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,11 +24,9 @@ use Illuminate\Validation\ValidationException;
 
 class ChatbotController extends Controller
 {
-    private const INSTRUCCIONES_PLAN_APOYO = 'Plan en 3 secciones breves: Situación actual, Acciones de apoyo y Revisión del avance. Basa la situación en las notas individuales (no en el promedio del curso) y distingue notas parciales de promedios; si no hay promedios <4,0, plantea seguimiento preventivo sin etiquetarlo en riesgo; si faltan datos, indícalo. Propón 2-3 acciones sugeridas (quién, cuándo, evidencia observable). No fijes una meta de nota si el docente no la pidió ni supongas causas, asistencia ni contexto familiar. Si piden pauta con apoderado, agrega 2 preguntas breves. Menciona al estudiante con su token una vez y omite RUT salvo pedido explícito.';
+    private const MAX_RONDAS_TOOLS = 2;
 
-    private const MAX_HISTORIAL_MENSAJES = 4;
-
-    private const MAX_CARACTERES_RESPUESTA_HISTORIAL = 500;
+    private const MAX_LLAMADAS_TOOLS = 4;
 
     public function listarSesiones(Request $request, ConfiguracionIAService $iaService): JsonResponse
     {
@@ -53,9 +54,7 @@ class ChatbotController extends Controller
                 $mensajes = $sesion->mensajes->map(fn ($m) => [
                     'id' => $m->id,
                     'role' => $m->autor === 'DOCENTE' ? 'user' : 'ai',
-                    'content' => $m->autor === 'DOCENTE'
-                        ? $m->contenido
-                        : $this->formatearRespuestaAsistente($m->contenido),
+                    'content' => $m->contenido,
                     'modeloNombre' => $m->modelo_nombre,
                     'fecha' => $m->creadoEn ?? $m->created_at,
                 ])->values()->all();
@@ -166,23 +165,15 @@ class ChatbotController extends Controller
 
             // INDG-27: anonimizar el mensaje antes de enviarlo a la IA.
             $privacidad = app(PrivacidadService::class);
+            $herramientasService = app(HerramientasPedagogicasService::class);
             ['texto' => $mensajeSeguro, 'mapa' => $mapa] = $privacidad->anonimizar(
                 $request->mensaje, $curso->estudiantes
             );
 
+            $indiceCurso = $herramientasService->prepararIndiceCurso($curso, $mapa);
+            $aniosDisponibles = $herramientasService->aniosAutorizadosUsuario($user);
+            $contextoAcademico = $herramientasService->construirResumenCursoBase($curso, $indiceCurso, $alcance, false, $aniosDisponibles);
             $mensajeSeguro = $this->anonimizarRutsEnTexto($mensajeSeguro, $curso->estudiantes);
-            $esPlanApoyo = preg_match(
-                '/\bplan(?:es)?\s+(?:de\s+)?(?:apo(?:y|ll)o|accion|acompanamiento|refuerzo|intervencion|mejora)\b/i',
-                Str::ascii($mensajeSeguro)
-            ) === 1;
-            $alumnosMencionados = array_keys($mapa);
-            if (preg_match_all('/\[RUT_(\d+)\]/', $mensajeSeguro, $coincidenciasRut)) {
-                foreach ($coincidenciasRut[1] as $numRut) {
-                    $alumnosMencionados[] = "[ALUMNO_{$numRut}]";
-                }
-            }
-            $alumnosMencionados = array_values(array_unique($alumnosMencionados));
-            $contextoAcademico = $this->construirContextoAcademicoReal($curso, $mapa, $alumnosMencionados);
 
             // 3. Resolver modelo, API Key y preferencias del usuario (o fallback a Groq del sistema)
             $credenciales = $iaService->resolverCredencialesAgente(
@@ -199,91 +190,249 @@ class ChatbotController extends Controller
             );
 
             $reglaFormato = $credenciales['formato_visual'] === 'texto_plano'
-                ? 'Solo texto plano (saltos de línea y guiones), sin Markdown, negritas, tablas ni "|".'
-                : 'Markdown limpio (###, negritas, listas); prohibido usar tablas o "|".';
-            $reglaFormato .= ' Usa saltos de línea reales, nunca <br>.';
+                ? 'Responde en texto plano claro y fluido, con saltos de línea y listas con guiones simples. Evita negritas, casillas de verificación (- [ ], ✅), tablas, barras verticales y etiquetas HTML como <br>.'
+                : 'Responde en Markdown limpio y fluido con subtítulos breves (###), negritas y viñetas simples (-). Prohibido usar tablas Markdown con barras verticales (|), etiquetas HTML como <br>, casillas de verificación (- [ ], ✅) o símbolos decorativos; para planes o comparativas con varios campos, usa un subtítulo breve y viñetas claras (- **Campo:** detalle).';
 
-            $reglaDatosReales = 'Usa solo datos reales del contexto; nunca inventes cifras ni ejemplos.';
-
-            $reglaIdentidad = 'Privacidad: cita siempre [ALUMNO_X] y [RUT_X] con corchetes (se reemplazan en pantalla); nunca escribas "Alumno X" sin corchetes ni niegues nombres/RUT.';
+            $reglaIdentidad = 'Al mencionar a un estudiante o su RUT, copia únicamente tokens exactos entregados por el contexto, el historial o las herramientas con sus corchetes ([ALUMNO_X] o [RUT_X]). Nunca inventes ni adivines un token [ALUMNO_X], nunca incluyas en listas de riesgo a estudiantes sin asignaturas ni promedio general bajo 4.0, ni inventes datos inexistentes (como asistencia por asignatura). Si aparece [ALUMNO_SIN_ESPECIFICAR], indica brevemente que hay más de un estudiante con ese nombre y pide precisar el apellido.';
 
             $instrucciones = $privacidad->anonimizar($credenciales['instrucciones_personalizadas'], $curso->estudiantes)['texto'];
             $instrucciones = $this->anonimizarRutsEnTexto($instrucciones, $curso->estudiantes);
             $extraInstrucciones = $instrucciones !== ''
-                ? " Extra docente: {$instrucciones}."
+                ? " Instrucción adicional del docente: {$instrucciones}."
                 : '';
 
             $rol = $alcance['asignaturas'] !== null
                 ? 'Profesor de Asignatura'
                 : ($user->hasRole('Administrador') ? 'Administrador' : 'Profesor Jefe');
             $limiteAsignaturas = $alcance['asignaturas'] !== null
-                ? ' Promedios solo de sus asignaturas.'
+                ? ' Las notas y los promedios corresponden a las asignaturas impartidas por este docente.'
                 : '';
-            $promptSistema = "Asistente pedagógico experto (Chile, Decreto 67) para {$rol}.{$limiteAsignaturas}\n{$contextoAcademico}\nReglas: {$reglaDatosReales} {$reglaIdentidad} {$credenciales['instruccion_tono']} {$credenciales['instruccion_extension']} {$reglaFormato}{$extraInstrucciones}";
-            if ($esPlanApoyo) {
-                $promptSistema .= "\n".self::INSTRUCCIONES_PLAN_APOYO;
-            }
 
-            // 4. API Key (del modelo personalizado encriptado o GROQ_API_KEY por defecto)
+            $anioCursoActual = (int) $curso->anioEscolar;
+            $construirPromptSistema = static function (string $bloqueContexto, bool $conTools) use ($rol, $limiteAsignaturas, $reglaIdentidad, $credenciales, $reglaFormato, $extraInstrucciones, $anioCursoActual): string {
+                $guiaTools = $conTools
+                    ? ' Cuando pregunten por casos en riesgo, alumnos bajo 4.0, una asignatura específica, el detalle o plan de un estudiante ([ALUMNO_X]), asistencia, evolución semestral, comparativa de cursos, otro año escolar o historial anual de un alumno, llama SIEMPRE primero a la herramienta correspondiente antes de nombrar estudiantes o dar cifras; nunca inventes datos.'
+                    : '';
+
+                $reglaTemporal = $conTools
+                    ? "Regla de año escolar: el año escolar actual en consulta es {$anioCursoActual}. Cuando no se indique otro año, asume SIEMPRE {$anioCursoActual}. Si el usuario pregunta por otro año escolar (ej. 2025, 2027 o 'el año pasado') o por años anteriores de un estudiante, verifica obligatoriamente ese año en el sistema con `consultar_anio_escolar`, `resumen_colegio_cursos` (con parámetro `anio`) o `historial_estudiante_anios` antes de responder; si ese año no tiene datos registrados, dilo explícitamente sin inventar cifras."
+                    : "Regla de año escolar: el año escolar actual en consulta es {$anioCursoActual}. Cuando no se indique otro año, asume SIEMPRE {$anioCursoActual}. Si se consulta otro año sin datos en el contexto entregado, indica claramente que no hay registros disponibles para ese año.";
+
+                return <<<PROMPT
+                Eres un asistente pedagógico experto y empático. Ayudas a un {$rol} de Chile.{$limiteAsignaturas}
+
+                {$bloqueContexto}
+
+                {$reglaTemporal}
+                Sé directo y profesional. Usa únicamente las cifras entregadas por el contexto o las herramientas.{$guiaTools} Al proponer estrategias, considera el porcentaje de calificaciones bajo 4.0 y distínguelo de los porcentajes de estudiantes. Sugiere acciones pedagógicas concretas, pautas de evaluación o dinámicas de clase según la consulta y el Decreto 67.
+                Presenta primero lo esencial y cierra la respuesta con una idea completa dentro de la extensión elegida.
+                {$reglaIdentidad}
+                {$credenciales['instruccion_tono']} {$credenciales['instruccion_extension']}
+                {$reglaFormato}{$extraInstrucciones}
+                PROMPT;
+            };
+
+            // 4. API Key (clave personal, plan institucional en BD o GROQ_API_KEY de respaldo)
             $apiKey = $credenciales['api_key'];
 
             if (empty($apiKey)) {
-                return response()->json(['respuesta' => 'Configura una clave de IA para continuar.'], 422);
+                return response()->json([
+                    'respuesta' => 'Falta configurar una API Key de IA. Activa el plan del colegio o conecta tu clave en Configuración → IA.',
+                    'requiere_configuracion' => true,
+                ], 422);
             }
 
-            // Construir mensajes incluyendo los últimos 2 turnos de la sesión (siempre anonimizados y acotados)
-            $mensajesPayload = [
-                ['role' => 'system', 'content' => $promptSistema],
-            ];
+            // Construir mensajes incluyendo contexto previo de la sesión si existe (siempre anonimizado)
+            $mensajesPayload = [];
+            $consultaPrevia = null;
+            $numerosExpuestos = [];
+            $this->registrarNumerosTokensExpuestos($mensajeSeguro, $numerosExpuestos);
+            $this->registrarNumerosTokensExpuestos($instrucciones, $numerosExpuestos);
 
             if ($sesionActiva) {
-                $previos = $sesionActiva->mensajes()
-                    ->reorder('created_at', 'desc')
-                    ->orderByDesc('id')
-                    ->limit(self::MAX_HISTORIAL_MENSAJES)
-                    ->get()
-                    ->reverse();
+                $previos = $sesionActiva->mensajes()->reorder('created_at', 'desc')->limit(4)->get()->reverse();
                 foreach ($previos as $prev) {
-                    $esMensajeDocente = $prev->autor === 'DOCENTE';
-                    $contenido = $esMensajeDocente ? $prev->contenido : $this->formatearRespuestaAsistente($prev->contenido);
-                    $anonPrev = $privacidad->anonimizar($contenido, $curso->estudiantes);
+                    $anonPrev = $privacidad->anonimizar($prev->contenido, $curso->estudiantes);
                     $textoPrevSeguro = $this->anonimizarRutsEnTexto($anonPrev['texto'], $curso->estudiantes);
-                    if (! $esMensajeDocente && mb_strlen($textoPrevSeguro) > self::MAX_CARACTERES_RESPUESTA_HISTORIAL) {
-                        $textoPrevSeguro = rtrim(mb_substr($textoPrevSeguro, 0, self::MAX_CARACTERES_RESPUESTA_HISTORIAL - 3)).'...';
+                    $esMensajeDocente = $prev->autor === 'DOCENTE';
+                    $limiteChars = $esMensajeDocente ? 400 : 650;
+                    $textoPrevRecortado = Str::limit($textoPrevSeguro, $limiteChars, '…');
+                    if ($esMensajeDocente) {
+                        $consultaPrevia = $textoPrevRecortado;
                     }
+                    $this->registrarNumerosTokensExpuestos($textoPrevRecortado, $numerosExpuestos);
                     $mensajesPayload[] = [
                         'role' => $esMensajeDocente ? 'user' : 'assistant',
-                        'content' => $textoPrevSeguro,
+                        'content' => $textoPrevRecortado,
                     ];
                 }
             }
 
+            $definicionesTools = $herramientasService->seleccionarParaConsulta(
+                $herramientasService->definiciones($user, $curso, $alcance),
+                $mensajeSeguro,
+                $consultaPrevia,
+            );
+            array_unshift($mensajesPayload, [
+                'role' => 'system',
+                'content' => $construirPromptSistema($contextoAcademico, $definicionesTools !== []),
+            ]);
             $mensajesPayload[] = ['role' => 'user', 'content' => $mensajeSeguro];
             foreach ($mensajesPayload as &$mensaje) {
                 $mensaje['content'] = $privacidad->ocultarContactos($mensaje['content']);
             }
             unset($mensaje);
 
-            if (array_sum(array_map(fn ($mensaje) => mb_strlen($mensaje['content']), $mensajesPayload)) > 32000) {
+            $totalCharsPayload = array_sum(array_map(fn ($mensaje) => mb_strlen($mensaje['content']), $mensajesPayload));
+            if ($totalCharsPayload > 32000) {
                 return response()->json(['respuesta' => 'El contexto es demasiado extenso. Inicia un chat nuevo.'], 422);
             }
 
-            // 5. Petición al proveedor OpenAI-compatible con fallback automático ante 429/503
-            ['response' => $response, 'credenciales' => $credencialesUsadas] = ConexionIA::enviarChatCompletions(
-                $credenciales,
-                $mensajesPayload,
-                30
-            );
+            // 5. Petición multi-proveedor con Tool Calling seguro vía ProveedorIAAdapter
+            $proveedor = (string) ($credenciales['proveedor'] ?? 'groq');
+            $presupuesto = ProveedorIAAdapter::presupuestoTokens($proveedor, (string) $credenciales['model'], (int) $credenciales['max_tokens']);
+            $endpoint = ProveedorIAAdapter::endpointGeneracion($proveedor);
+            $peticion = ProveedorIAAdapter::prepararPeticion($proveedor, [
+                'model' => $credenciales['model'],
+                'messages' => $mensajesPayload,
+                'temperature' => $credenciales['temperature'],
+                'max_tokens' => $presupuesto,
+                'tools' => $definicionesTools,
+                'tool_choice' => 'auto',
+            ]);
+            $cliente = ConexionIA::cliente($credenciales['base_url'], $credenciales['headers'], 30);
+            $usoRespaldoGroq = false;
+            $herramientasUsadas = [];
+            $rondaTools = 0;
+            $totalLlamadasTools = 0;
+
+            $response = $this->enviarConRespaldoGroq($cliente, $endpoint, $peticion, $proveedor, $credenciales, $usoRespaldoGroq);
+
+            // Degradación automática: si el modelo o proveedor no soporta tools (HTTP 400 / tool_use_failed), reintentar sin tools con nómina compacta
+            if (ProveedorIAAdapter::esErrorSoporteHerramientas($response)) {
+                $contextoFallback = $herramientasService->construirResumenCursoBase($curso, $indiceCurso, $alcance, true, $aniosDisponibles);
+                if (preg_match_all('/\b(20\d{2})\b/', (string) $request->mensaje, $coincidenciasAnio)) {
+                    foreach (array_unique(array_map('intval', $coincidenciasAnio[1])) as $anioMencionado) {
+                        if ($anioMencionado !== (int) $curso->anioEscolar) {
+                            $contextoFallback .= "\n".$herramientasService->construirResumenAnioFallback($anioMencionado, $user, $curso);
+                        }
+                    }
+                }
+                $this->registrarNumerosTokensExpuestos($contextoFallback, $numerosExpuestos);
+                $mensajesFallback = $mensajesPayload;
+                $mensajesFallback[0]['content'] = $privacidad->ocultarContactos($construirPromptSistema($contextoFallback, false));
+
+                $peticion = ProveedorIAAdapter::prepararPeticion($proveedor, [
+                    'model' => $credenciales['model'],
+                    'messages' => $mensajesFallback,
+                    'temperature' => $credenciales['temperature'],
+                    'max_tokens' => ProveedorIAAdapter::presupuestoTokens($proveedor, (string) $credenciales['model'], (int) $credenciales['max_tokens']),
+                ]);
+                $response = $this->enviarConRespaldoGroq($cliente, $endpoint, $peticion, $proveedor, $credenciales, $usoRespaldoGroq);
+            }
+
+            $extraida = $response->successful() ? ProveedorIAAdapter::extraerRespuesta($response, $proveedor) : null;
+
+            // Bucle acotado de Tool Calling (máximo MAX_RONDAS_TOOLS rondas / MAX_LLAMADAS_TOOLS ejecuciones)
+            while ($response->successful() && ! empty($extraida['tool_calls']) && $rondaTools < self::MAX_RONDAS_TOOLS) {
+                $iaService->registrarConsumoYCuota($user, $credenciales, $response);
+
+                $cupoRestante = max(1, self::MAX_LLAMADAS_TOOLS - $totalLlamadasTools);
+                $llamadasRonda = array_slice($extraida['tool_calls'], 0, $cupoRestante);
+                $resultadosPorId = [];
+
+                foreach ($llamadasRonda as $call) {
+                    $nombreTool = (string) ($call['name'] ?? '');
+                    $argsTool = is_array($call['arguments'] ?? null) ? $call['arguments'] : [];
+                    $resultadoTool = $herramientasService->ejecutar(
+                        $nombreTool,
+                        $argsTool,
+                        $user,
+                        $curso,
+                        $alcance,
+                        $indiceCurso,
+                        $privacidad
+                    );
+                    $this->registrarNumerosTokensExpuestos($resultadoTool, $numerosExpuestos);
+                    $resultadosPorId[(string) $call['id']] = $resultadoTool;
+                    $herramientasUsadas[] = HerramientasPedagogicasService::etiquetaPublica($nombreTool);
+                    $totalLlamadasTools++;
+                }
+
+                $rondaTools++;
+                ProveedorIAAdapter::agregarRondaHerramientas(
+                    $proveedor,
+                    $peticion,
+                    $extraida['content'],
+                    $llamadasRonda,
+                    $resultadosPorId
+                );
+
+                // Al alcanzar el máximo de rondas o llamadas, quitar tools para forzar respuesta textual final
+                if ($rondaTools >= self::MAX_RONDAS_TOOLS || $totalLlamadasTools >= self::MAX_LLAMADAS_TOOLS) {
+                    ProveedorIAAdapter::desactivarHerramientasEnPeticion($peticion);
+                }
+
+                $response = $this->enviarConRespaldoGroq($cliente, $endpoint, $peticion, $proveedor, $credenciales, $usoRespaldoGroq);
+
+                if (ProveedorIAAdapter::esErrorSoporteHerramientas($response)) {
+                    ProveedorIAAdapter::desactivarHerramientasEnPeticion($peticion);
+                    $response = $this->enviarConRespaldoGroq($cliente, $endpoint, $peticion, $proveedor, $credenciales, $usoRespaldoGroq);
+                }
+
+                $extraida = $response->successful() ? ProveedorIAAdapter::extraerRespuesta($response, $proveedor) : null;
+            }
+
+            // Si aún devolvió tool_calls tras agotar rondas, forzar un cierre textual sin herramientas
+            if ($response->successful() && ! empty($extraida['tool_calls'])) {
+                $iaService->registrarConsumoYCuota($user, $credenciales, $response);
+                ProveedorIAAdapter::desactivarHerramientasEnPeticion($peticion);
+                $response = $this->enviarConRespaldoGroq($cliente, $endpoint, $peticion, $proveedor, $credenciales, $usoRespaldoGroq);
+                $extraida = $response->successful() ? ProveedorIAAdapter::extraerRespuesta($response, $proveedor) : null;
+            }
+
+            if ($response->successful() && ($extraida['finish_reason'] ?? null) === 'length') {
+                $iaService->registrarConsumoYCuota($user, $credenciales, $response);
+                $tokensRestantesHeader = $response->header('x-ratelimit-remaining-tokens');
+                $tokensRestantes = ($tokensRestantesHeader !== '' && is_numeric($tokensRestantesHeader))
+                    ? (int) $tokensRestantesHeader
+                    : null;
+
+                // Si Groq reporta pocos tokens restantes en este minuto, reintentar en el modelo de respaldo
+                if ($proveedor === 'groq' && ! $usoRespaldoGroq && $tokensRestantes !== null && $tokensRestantes < 2500) {
+                    $respaldo = ProveedorIAAdapter::modeloRespaldoGroq((string) $credenciales['model']);
+                    if ($respaldo !== null) {
+                        $usoRespaldoGroq = true;
+                        $credenciales['model'] = $respaldo['model'];
+                        $credenciales['modelo_nombre'] = $respaldo['nombre'];
+                        $credenciales['modelo_etiqueta'] = $respaldo['nombre'];
+                        $peticion['model'] = $respaldo['model'];
+                    }
+                }
+
+                ProveedorIAAdapter::desactivarHerramientasEnPeticion($peticion);
+                ProveedorIAAdapter::ampliarParaReintento(
+                    $proveedor,
+                    $peticion,
+                    "\nResponde de nuevo de forma íntegra y concisa. Prioriza los puntos solicitados y omite detalles secundarios para terminar la respuesta."
+                );
+                $response = $this->enviarConRespaldoGroq($cliente, $endpoint, $peticion, $proveedor, $credenciales, $usoRespaldoGroq);
+                $extraida = $response->successful() ? ProveedorIAAdapter::extraerRespuesta($response, $proveedor) : null;
+            }
 
             // 6. Procesar respuesta y persistir en sesion_chats / mensaje_chats
             if ($response->successful()) {
-                $iaService->registrarConsumoYCuota($user, $credencialesUsadas, $response);
-                $respuestaAPI = $response->json('choices.0.message.content') ?? '';
-                $textoRestaurado = $this->restaurarIdentidadesCurso($respuestaAPI, $mapa, $privacidad);
-                $textoIA = $this->formatearRespuestaAsistente($textoRestaurado);
+                $iaService->registrarConsumoYCuota($user, $credenciales, $response);
+                $respuestaAPI = $extraida['content'] ?? null;
+                if (($extraida['finish_reason'] ?? null) === 'length' || ! is_string($respuestaAPI) || trim($respuestaAPI) === '') {
+                    return response()->json(['respuesta' => 'El modelo no logró terminar la respuesta. Reintenta la consulta o pide una parte más específica.'], 502);
+                }
+
+                $textoRestaurado = $this->restaurarIdentidadesCurso($respuestaAPI, $mapa, $privacidad, $numerosExpuestos);
+                $textoIA = $this->limpiarTablasMarkdown($textoRestaurado);
 
                 $tituloSesion = $sesionActiva?->titulo ?: Str::limit(trim($request->mensaje), 46);
-                $sesionActiva = DB::transaction(function () use ($sesionActiva, $user, $curso, $alcance, $tituloSesion, $credencialesUsadas, $validado, $textoIA) {
+                $sesionActiva = DB::transaction(function () use ($sesionActiva, $user, $curso, $alcance, $tituloSesion, $credenciales, $validado, $textoIA) {
                     $sesion = $sesionActiva ?? SesionChat::create([
                         'user_id' => $user->id,
                         'curso_id' => $curso->id,
@@ -291,7 +440,7 @@ class ChatbotController extends Controller
                         'titulo' => $tituloSesion,
                         'estado' => 'ACTIVA',
                     ]);
-                    $sesion->modelo_id = $credencialesUsadas['modelo_id'];
+                    $sesion->modelo_id = $credenciales['modelo_id'];
                     $sesion->expiraEn = now()->addDays(SesionChat::diasRetencion());
                     $sesion->touch();
 
@@ -304,7 +453,7 @@ class ChatbotController extends Controller
                         'sesion_id' => $sesion->id,
                         'autor' => 'ASISTENTE_IA',
                         'contenido' => $textoIA,
-                        'modelo_nombre' => $credencialesUsadas['modelo_nombre'],
+                        'modelo_nombre' => Str::limit((string) ($credenciales['modelo_etiqueta'] ?? $credenciales['modelo_nombre']), 80, ''),
                     ]);
 
                     return $sesion;
@@ -314,17 +463,21 @@ class ChatbotController extends Controller
                     'respuesta' => $textoIA,
                     'sesion_id' => $sesionActiva->id,
                     'titulo_sesion' => $tituloSesion,
-                    'modelo' => $credencialesUsadas['model'],
-                    'modelo_id' => $credencialesUsadas['modelo_id'],
-                    'modelo_nombre' => $credencialesUsadas['modelo_nombre'],
-                    'proveedor' => $credencialesUsadas['proveedor_nombre'],
+                    'modelo' => $credenciales['model'],
+                    'modelo_id' => $credenciales['modelo_id'],
+                    'modelo_nombre' => $credenciales['modelo_etiqueta'] ?? $credenciales['modelo_nombre'],
+                    'proveedor' => $credenciales['proveedor_nombre'],
+                    'herramientas_usadas' => array_values(array_unique($herramientasUsadas)),
                 ])->header('Cache-Control', 'no-store');
             }
 
-            Log::warning('El proveedor rechazó la consulta de chat.', ['estado_http' => $response->status()]);
+            Log::warning(
+                'El proveedor rechazó la consulta de chat.',
+                ProveedorIAAdapter::metadatosErrorSeguro($response, $proveedor, (string) $credenciales['model']) + ['prompt_chars' => $totalCharsPayload]
+            );
 
             return response()->json([
-                'respuesta' => 'El proveedor de IA no pudo responder. Intenta nuevamente.',
+                'respuesta' => ProveedorIAAdapter::mensajeErrorSeguro($response, (string) ($credenciales['proveedor_nombre'] ?? 'IA'), (string) $credenciales['model']),
             ], $response->status() === 429 ? 429 : 502);
 
         } catch (ValidationException $e) {
@@ -356,145 +509,39 @@ class ChatbotController extends Controller
     }
 
     /**
-     * Construye el resumen estadístico compacto del curso y tokeniza alumnos sin duplicar datos
-     * ni exponer nombres reales a la IA (INDG-27).
+     * Envía una petición al proveedor y, si Groq devuelve 429 temporal (TPM),
+     * intenta una sola vez en el modelo de respaldo (bucket TPM separado).
      */
-    private function construirContextoAcademicoReal(Curso $curso, array &$mapa, array $alumnosMencionados): string
-    {
-        $totalAlumnos = $curso->estudiantes->count();
-        $notasCurso = [];
-        $notasPorAsignaturaCurso = [];
+    private function enviarConRespaldoGroq(
+        PendingRequest $cliente,
+        string $endpoint,
+        array &$peticion,
+        string $proveedor,
+        array &$credenciales,
+        bool &$usoRespaldoGroq
+    ): Response {
+        $response = $cliente->post($endpoint, $peticion);
 
-        $alumnosPromedioBajo4 = 0;
-        $alumnosAsignaturaPromedioBajo4 = 0;
-        $alumnosConNotaIndividualBajo4 = 0;
-        $alumnosAmbosCriterios = 0;
+        if ($proveedor === 'groq' && ! $usoRespaldoGroq && ProveedorIAAdapter::esErrorLimiteTemporal($response)) {
+            $respaldo = ProveedorIAAdapter::modeloRespaldoGroq((string) $credenciales['model']);
+            if ($respaldo !== null) {
+                $usoRespaldoGroq = true;
+                $credenciales['model'] = $respaldo['model'];
+                $credenciales['modelo_nombre'] = $respaldo['nombre'];
+                $credenciales['modelo_etiqueta'] = $respaldo['nombre'];
+                $peticion['model'] = $respaldo['model'];
 
-        $nominaCompacta = [];
-        $detalleMencionados = [];
-        $hayMencionados = $alumnosMencionados !== [];
-        $vistos = [];
-        $contador = 0;
-
-        foreach ($curso->estudiantes as $estudiante) {
-            $nombreCompleto = trim(($estudiante->nombres ?? '').' '.($estudiante->apellidos ?? ''));
-            if ($nombreCompleto === '' || isset($vistos[$nombreCompleto])) {
-                continue;
-            }
-            $vistos[$nombreCompleto] = true;
-            $contador++;
-
-            $tokenAlumno = "[ALUMNO_{$contador}]";
-            $tokenEstudianteAlt = "[ESTUDIANTE_{$contador}]";
-            $tokenRut = "[RUT_{$contador}]";
-            $rutReal = trim((string) ($estudiante->identificadorInterno ?? $estudiante->run ?? 'Sin RUT'));
-            if ($rutReal === '') {
-                $rutReal = 'Sin RUT';
-            }
-
-            // Registrar siempre en el mapa en memoria para restaurar al volver de la IA
-            $mapa[$tokenAlumno] = $nombreCompleto;
-            $mapa[$tokenEstudianteAlt] = $nombreCompleto;
-            $mapa[$tokenRut] = $rutReal;
-
-            $rendimiento = RendimientoAcademico::resumir($estudiante->calificaciones);
-            $valoresAlumno = $rendimiento['notas'];
-            $promedioGeneral = $rendimiento['promedio'];
-            array_push($notasCurso, ...$valoresAlumno);
-
-            $asignaturasRojas = [];
-            foreach ($rendimiento['asignaturas'] as $asignatura) {
-                $asig = $asignatura['asignatura'];
-                $notasPorAsignaturaCurso[$asig]['notas'] ??= [];
-                array_push($notasPorAsignaturaCurso[$asig]['notas'], ...array_column($asignatura['notas'], 'valor'));
-            }
-            foreach ($rendimiento['alertas'] as $asignatura) {
-                $asig = $asignatura['asignatura'];
-                $asignaturasRojas[] = "{$asig}({$asignatura['promedio']})";
-                $notasPorAsignaturaCurso[$asig]['alumnos_bajo_4'] = ($notasPorAsignaturaCurso[$asig]['alumnos_bajo_4'] ?? 0) + 1;
-            }
-
-            $tienePromedioRojo = $promedioGeneral !== null && $promedioGeneral < 4.0;
-            $tieneAsignaturaRoja = count($asignaturasRojas) > 0;
-            $tieneNotaSueltaRoja = count(array_filter($valoresAlumno, fn ($v) => $v < 4.0)) > 0;
-
-            if ($tienePromedioRojo) {
-                $alumnosPromedioBajo4++;
-            }
-            if ($tieneAsignaturaRoja) {
-                $alumnosAsignaturaPromedioBajo4++;
-            }
-            if ($tieneNotaSueltaRoja) {
-                $alumnosConNotaIndividualBajo4++;
-            }
-            if ($tienePromedioRojo && $tieneAsignaturaRoja) {
-                $alumnosAmbosCriterios++;
-            }
-
-            $textoProm = $promedioGeneral ?? 'S/I';
-            $fichaCompacta = "{$tokenAlumno}|RUT:{$tokenRut}|Prom:{$textoProm}"
-                .($tieneAsignaturaRoja ? '|Rojas:'.implode(',', $asignaturasRojas) : '');
-
-            if ($hayMencionados) {
-                if (in_array($tokenAlumno, $alumnosMencionados, true)) {
-                    $asignaturasAlumno = collect($rendimiento['asignaturas'])->map(
-                        fn ($asignatura) => "{$asignatura['asignatura']} (promedio {$asignatura['promedio']}, ".count($asignatura['notas']).' calificaciones)'
-                    )->implode('; ');
-                    $detalleMencionados[] = "{$fichaCompacta} :: ".($asignaturasAlumno ?: 'sin calificaciones numéricas en el alcance del docente');
+                if (in_array($respaldo['model'], ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'], true)) {
+                    $peticion['reasoning_effort'] = $peticion['reasoning_effort'] ?? 'low';
+                } else {
+                    unset($peticion['reasoning_effort']);
                 }
-            } else {
-                $nominaCompacta[] = [
-                    'promedio' => $promedioGeneral ?? 7.0,
-                    'ficha' => $fichaCompacta,
-                ];
+
+                $response = $cliente->post($endpoint, $peticion);
             }
         }
 
-        $promedioCurso = RendimientoAcademico::promedio($notasCurso) ?? 'S/I';
-        $pctPromedioBajo4 = $totalAlumnos > 0 ? round(($alumnosPromedioBajo4 / $totalAlumnos) * 100) : 0;
-        $pctAsignaturaBajo4 = $totalAlumnos > 0 ? round(($alumnosAsignaturaPromedioBajo4 / $totalAlumnos) * 100) : 0;
-        $pctNotaIndividualBajo4 = $totalAlumnos > 0 ? round(($alumnosConNotaIndividualBajo4 / $totalAlumnos) * 100) : 0;
-
-        $resumenAsignaturas = [];
-        foreach ($notasPorAsignaturaCurso as $asig => $datos) {
-            $notas = $datos['notas'] ?? [];
-            if (count($notas) === 0) {
-                continue;
-            }
-            $prom = RendimientoAcademico::promedio($notas);
-            $bajo4 = $datos['alumnos_bajo_4'] ?? 0;
-            $resumenAsignaturas[] = [
-                'promedio' => $prom,
-                'texto' => "{$asig}: promedio {$prom} ({$bajo4}<4.0)",
-            ];
-        }
-        usort($resumenAsignaturas, fn ($a, $b) => $a['promedio'] <=> $b['promedio']);
-        $textoAsignaturas = implode('; ', array_column($resumenAsignaturas, 'texto'));
-
-        $lineas = [
-            "Curso: {$curso->nivel}° Medio {$curso->letra} ({$totalAlumnos} est.) | Prom: {$promedioCurso}",
-            "Riesgo: prom<4.0: {$alumnosPromedioBajo4}/{$totalAlumnos} ({$pctPromedioBajo4}%) | asig<4.0: {$alumnosAsignaturaPromedioBajo4}/{$totalAlumnos} ({$pctAsignaturaBajo4}%) | nota<4.0: {$alumnosConNotaIndividualBajo4}/{$totalAlumnos} ({$pctNotaIndividualBajo4}%) | ambos: {$alumnosAmbosCriterios}",
-        ];
-
-        if ($textoAsignaturas !== '') {
-            $lineas[] = "Asignaturas: {$textoAsignaturas}";
-        }
-
-        if ($detalleMencionados !== []) {
-            $lineas[] = "Estudiantes consultados:\n".implode("\n", $detalleMencionados);
-        } elseif ($nominaCompacta !== []) {
-            usort($nominaCompacta, fn ($a, $b) => $a['promedio'] <=> $b['promedio']);
-            $lineas[] = "Nómina (menor a mayor prom.):\n".implode("\n", array_column($nominaCompacta, 'ficha'));
-        }
-
-        return implode("\n", $lineas);
-    }
-
-    private function formatearRespuestaAsistente(string $texto): string
-    {
-        $texto = $this->limpiarTablasMarkdown($texto);
-
-        return preg_replace('~[ \t]*\\\\?(?:<br[ \t]*/?>|&lt;br[ \t]*/?&gt;)[ \t]*~i', "  \n", $texto) ?? $texto;
+        return $response;
     }
 
     /**
@@ -523,24 +570,58 @@ class ChatbotController extends Controller
     }
 
     /**
-     * Restaura tanto los tokens exactos ([ALUMNO_19], [RUT_19]) como variantes sin corchetes
-     * que el modelo pueda haber escrito ("Estudiante 19", "Alumno 19", "RUT 19").
+     * Registra los índices de estudiantes ([ALUMNO_N], [ESTUDIANTE_N], [RUT_N]) que realmente
+     * fueron expuestos al modelo en este turno (prompt, historial, fallback o resultados de tools).
      */
-    private function restaurarIdentidadesCurso(string $texto, array $mapa, PrivacidadService $privacidad): string
+    private function registrarNumerosTokensExpuestos(string $texto, array &$numerosExpuestos): void
     {
-        $restaurado = $privacidad->restaurar($texto, $mapa);
+        if ($texto === '') {
+            return;
+        }
 
-        // Ordenar números de mayor a menor (ej: 19 antes que 1) para evitar reemplazos parciales
-        $numeros = [];
-        foreach (array_keys($mapa) as $token) {
-            if (preg_match('/^\[(?:ALUMNO|ESTUDIANTE|RUT)_(\d+)\]$/', $token, $m)) {
-                $numeros[(int) $m[1]] = (int) $m[1];
+        if (preg_match_all('/\[(?:ALUMNO|ESTUDIANTE|RUT)_(\d+)\]/', $texto, $matches)) {
+            foreach ($matches[1] as $numStr) {
+                $num = (int) $numStr;
+                if ($num > 0) {
+                    $numerosExpuestos[$num] = $num;
+                }
             }
         }
+    }
+
+    /**
+     * Restaura únicamente las identidades cuyos tokens fueron expuestos al modelo en esta consulta,
+     * evitando que tokens inventados o frases genéricas ("Estudiante 1") se conviertan en alumnos reales.
+     */
+    private function restaurarIdentidadesCurso(
+        string $texto,
+        array $mapa,
+        PrivacidadService $privacidad,
+        array $numerosExpuestos
+    ): string {
+        $mapaPermitido = [];
+        $numeros = [];
+
+        foreach ($numerosExpuestos as $num) {
+            $numInt = (int) $num;
+            if ($numInt <= 0) {
+                continue;
+            }
+            $numeros[$numInt] = $numInt;
+            foreach (["[ALUMNO_{$numInt}]", "[ESTUDIANTE_{$numInt}]", "[RUT_{$numInt}]"] as $token) {
+                if (isset($mapa[$token])) {
+                    $mapaPermitido[$token] = $mapa[$token];
+                }
+            }
+        }
+
+        $restaurado = $privacidad->restaurar($texto, $mapaPermitido);
+
+        // Ordenar números de mayor a menor (ej: 19 antes que 1) para evitar reemplazos parciales
         rsort($numeros);
 
         foreach ($numeros as $num) {
-            $nombreReal = $mapa["[ALUMNO_{$num}]"] ?? $mapa["[ESTUDIANTE_{$num}]"] ?? null;
+            $nombreReal = $mapaPermitido["[ALUMNO_{$num}]"] ?? $mapaPermitido["[ESTUDIANTE_{$num}]"] ?? null;
             if ($nombreReal) {
                 $restaurado = preg_replace(
                     '/\[?\b(?:ALUMNO|ESTUDIANTE)[\s_]+'.$num.'\b\]?(?!\d)/iu',
@@ -549,7 +630,7 @@ class ChatbotController extends Controller
                 ) ?? $restaurado;
             }
 
-            $rutReal = $mapa["[RUT_{$num}]"] ?? null;
+            $rutReal = $mapaPermitido["[RUT_{$num}]"] ?? null;
             if ($rutReal) {
                 $restaurado = preg_replace(
                     '/\[?\bRUT[\s_]+'.$num.'\b\]?(?!\d)/iu',
@@ -559,65 +640,182 @@ class ChatbotController extends Controller
             }
         }
 
+        // Neutralizar cualquier token con corchetes que el modelo haya inventado sin respaldo
+        $restaurado = preg_replace('/\[(?:ALUMNO|ESTUDIANTE)_\d+\]/u', 'un estudiante del curso', $restaurado) ?? $restaurado;
+        $restaurado = preg_replace('/\[RUT_\d+\]/u', 'RUT no consultado', $restaurado) ?? $restaurado;
+        $restaurado = str_replace('[ALUMNO_SIN_ESPECIFICAR]', 'el estudiante (nombre compartido en el curso)', $restaurado);
+
         return $restaurado;
     }
 
     /**
-     * Convierte cualquier tabla Markdown con barras "|" que el LLM haya generado
-     * accidentalmente en listas limpias con viñetas, eliminando filas "|---|---|".
+     * Convierte cualquier tabla Markdown con barras "|" y etiquetas HTML "<br>" que el LLM
+     * haya generado accidentalmente en bloques estructurados con subtítulos y viñetas limpias.
      */
     private function limpiarTablasMarkdown(string $texto): string
     {
-        if (! str_contains($texto, '|')) {
+        if (! str_contains($texto, '|') && stripos($texto, '<br') === false) {
             return $texto;
         }
 
         // Si el modelo colapsó varias filas de tabla en una sola línea separadas por "| |"
         $normalizado = preg_replace('/\|\s+\|/', "|\n|", $texto) ?? $texto;
         $lineas = explode("\n", $normalizado);
+        $totalLineas = count($lineas);
         $resultado = [];
         $encabezadosTabla = [];
+        $enTabla = false;
 
-        foreach ($lineas as $linea) {
+        $esFilaSeparadora = static function (string $trim): bool {
+            return (bool) preg_match('/^\|?[\s\-:|]+\|[\s\-:|]+\|?$/', $trim) && str_contains($trim, '-');
+        };
+
+        $extraerCeldas = static function (string $trim): array {
+            return array_values(array_filter(
+                array_map('trim', explode('|', trim($trim, '|'))),
+                fn ($c) => $c !== ''
+            ));
+        };
+
+        $palabrasEncabezado = [
+            'fase', 'etapa', 'criterio', 'indicador', 'aspecto', 'categoría', 'categoria',
+            'dimensión', 'dimension', 'paso', 'semana', 'objetivo', 'asignatura', 'estudiante',
+            'alumno', 'acción', 'accion', 'acciones', 'área', 'area', 'elemento', 'bloque',
+        ];
+
+        for ($i = 0; $i < $totalLineas; $i++) {
+            $linea = $lineas[$i];
             $trim = trim($linea);
 
-            // Omitir filas separadoras de tablas Markdown (ej: |---|---| o |:---:|---:|)
-            if (preg_match('/^\|?[\s\-:|]+\|[\s\-:|]+\|?$/', $trim) && str_contains($trim, '-')) {
+            if ($esFilaSeparadora($trim)) {
+                $enTabla = true;
+
                 continue;
             }
 
-            // Detectar fila de tabla con al menos 2 separadores "|"
             if (substr_count($trim, '|') >= 2) {
-                $celdas = array_values(array_filter(
-                    array_map('trim', explode('|', trim($trim, '|'))),
-                    fn ($c) => $c !== ''
-                ));
+                $celdas = $extraerCeldas($trim);
 
                 if (count($celdas) >= 2) {
-                    // Detectar si es fila de encabezado genérico de tabla
-                    $primeraLower = mb_strtolower(strip_tags($celdas[0]));
+                    $siguienteTrim = ($i + 1 < $totalLineas) ? trim($lineas[$i + 1]) : '';
+                    $seguidaPorSeparador = $esFilaSeparadora($siguienteTrim);
+                    $limpiarEtiquetaHtml = static fn (string $c): string => preg_replace('/<\/?[a-z][^>]*>/iu', '', $c) ?? $c;
+                    $primeraLower = mb_strtolower(trim($limpiarEtiquetaHtml($celdas[0]), '*_ '));
+
                     if (
-                        $encabezadosTabla === []
-                        && in_array($primeraLower, ['criterio', 'indicador', 'aspecto', 'categoría', 'categoria', 'dimensión', 'dimension'], true)
+                        $seguidaPorSeparador
+                        || (! $enTabla && $encabezadosTabla === [] && in_array($primeraLower, $palabrasEncabezado, true))
                     ) {
-                        $encabezadosTabla = $celdas;
+                        $encabezadosTabla = array_map(
+                            fn ($c) => trim($limpiarEtiquetaHtml($c), '*_ '),
+                            $celdas
+                        );
+                        $enTabla = true;
 
                         continue;
                     }
 
+                    $enTabla = true;
                     $tituloCelda = array_shift($celdas);
-                    $tituloLimpio = trim($tituloCelda, '* ');
-                    $resto = implode(' — ', $celdas);
-                    $resultado[] = "- **{$tituloLimpio}:** {$resto}";
+                    $tituloLimpio = trim($this->limpiarCeldaChat($tituloCelda), '* ');
+
+                    if (count($celdas) === 1) {
+                        $detalle = $this->formatearValorCelda($celdas[0], '  ');
+                        if (str_contains($detalle, "\n")) {
+                            $resultado[] = "- **{$tituloLimpio}:**\n{$detalle}";
+                        } else {
+                            $resultado[] = "- **{$tituloLimpio}:** {$detalle}";
+                        }
+
+                        continue;
+                    }
+
+                    // Tabla de 3 o más columnas: bloque estructurado con etiquetas de columna
+                    $resultado[] = "### {$tituloLimpio}";
+                    foreach ($celdas as $idxCol => $valorCelda) {
+                        $etiquetaCol = $encabezadosTabla[$idxCol + 1] ?? null;
+                        $detalle = $this->formatearValorCelda($valorCelda, '  ');
+
+                        if ($etiquetaCol !== null && $etiquetaCol !== '') {
+                            if (str_contains($detalle, "\n")) {
+                                $resultado[] = "- **{$etiquetaCol}:**\n{$detalle}";
+                            } else {
+                                $resultado[] = "- **{$etiquetaCol}:** {$detalle}";
+                            }
+                        } else {
+                            if (str_contains($detalle, "\n")) {
+                                $resultado[] = $detalle;
+                            } else {
+                                $resultado[] = "- {$detalle}";
+                            }
+                        }
+                    }
+                    $resultado[] = '';
 
                     continue;
                 }
             }
 
+            $enTabla = false;
             $encabezadosTabla = [];
-            $resultado[] = $linea;
+            $resultado[] = $this->limpiarBrFueraDeTabla($linea);
         }
 
-        return implode("\n", $resultado);
+        $salida = implode("\n", $resultado);
+
+        return preg_replace("/\n{3,}/", "\n\n", trim($salida)) ?? trim($salida);
+    }
+
+    /**
+     * Limpia etiquetas <br> y viñetas inline "•" dentro de una celda de tabla,
+     * devolviendo texto limpio o una sub-lista Markdown indentada si hay varios puntos.
+     */
+    private function formatearValorCelda(string $valor, string $indent = '  '): string
+    {
+        $normalizado = preg_replace('/<br\s*\/?>/iu', "\n", $valor) ?? $valor;
+        if (substr_count($normalizado, '•') >= 2 && ! str_contains($normalizado, "\n")) {
+            $normalizado = str_replace('•', "\n•", $normalizado);
+        }
+
+        $partes = array_values(array_filter(
+            array_map(
+                fn ($p) => trim(preg_replace('/^(?:[•\-]\s+|\*\s+|•)/u', '', trim($p)) ?? trim($p)),
+                explode("\n", $normalizado)
+            ),
+            fn ($p) => $p !== ''
+        ));
+
+        if (count($partes) <= 1) {
+            return $partes[0] ?? $this->limpiarCeldaChat($valor);
+        }
+
+        return implode("\n", array_map(fn ($p) => "{$indent}- {$p}", $partes));
+    }
+
+    private function limpiarCeldaChat(string $texto): string
+    {
+        $sinBr = preg_replace('/<br\s*\/?>/iu', ' ', $texto) ?? $texto;
+
+        return trim(preg_replace('/^[•]\s*/u', '', trim($sinBr)) ?? trim($sinBr));
+    }
+
+    private function limpiarBrFueraDeTabla(string $linea): string
+    {
+        if (stripos($linea, '<br') === false) {
+            return $linea;
+        }
+
+        $partes = preg_split('/<br\s*\/?>/iu', $linea) ?: [$linea];
+        $limpias = [];
+        foreach ($partes as $idx => $parte) {
+            $p = trim($parte);
+            if ($p === '') {
+                continue;
+            }
+            $p = preg_replace('/^[•]\s*/u', '', $p) ?? $p;
+            $limpias[] = $idx === 0 ? $p : "  - {$p}";
+        }
+
+        return implode("\n", $limpias);
     }
 }
