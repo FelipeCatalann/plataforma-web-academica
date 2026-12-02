@@ -262,7 +262,6 @@ class DashboardController extends Controller
             'email' => trim($validated['email']),
             'password' => Hash::make($validated['password']),
         ]);
-        $profesor->email_verified_at = now();
         $profesor->alta_docente_administrativa = $validated['rol_inicial'] === 'Profesor de Asignatura';
         DB::transaction(function () use ($profesor, $validated): void {
             $profesor->save();

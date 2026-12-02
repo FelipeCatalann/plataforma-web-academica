@@ -157,25 +157,27 @@ class InformeIAController extends Controller
                 return response()->json(['error' => 'Configura una clave de IA para generar el informe.'], 422);
             }
 
-            ['response' => $response, 'credenciales' => $credencialesUsadas] = ConexionIA::enviarChatCompletions(
-                $credenciales,
-                [
-                    [
-                        'role' => 'system',
-                        'content' => $esApoyo
-                            ? 'Apoyas al profesor jefe con sugerencias verificables, que el docente revisará antes de usar.'
-                            : 'Eres un profesor jefe y orientador experto en redacción de informes pedagógicos formales.',
+            $response = ConexionIA::cliente($credenciales['base_url'], $credenciales['headers'], 30)
+                ->post('chat/completions', [
+                    'model' => $credenciales['model'],
+                    'messages' => [
+                        [
+                            'role' => 'system',
+                            'content' => $esApoyo
+                                ? 'Apoyas al profesor jefe con sugerencias verificables, que el docente revisará antes de usar.'
+                                : 'Eres un profesor jefe y orientador experto en redacción de informes pedagógicos formales.',
+                        ],
+                        [
+                            'role' => 'user',
+                            'content' => $prompt,
+                        ],
                     ],
-                    [
-                        'role' => 'user',
-                        'content' => $prompt,
-                    ],
-                ],
-                30
-            );
+                    'temperature' => $credenciales['temperature'],
+                    'max_tokens' => $credenciales['max_tokens'],
+                ]);
 
             if ($response->successful()) {
-                $iaService->registrarConsumoYCuota($request->user(), $credencialesUsadas, $response);
+                $iaService->registrarConsumoYCuota($request->user(), $credenciales, $response);
                 $informeTokenizado = trim((string) $response->json('choices.0.message.content'));
                 if ($informeTokenizado === '') {
                     return response()->json(['error' => 'El proveedor de IA devolvió una respuesta vacía.'], 502);
@@ -191,9 +193,8 @@ class InformeIAController extends Controller
                 return response()->json([
                     'success' => true,
                     'informe' => $informeFinal,
-                    'modelo' => $credencialesUsadas['model'],
-                    'modelo_nombre' => $credencialesUsadas['modelo_nombre'] ?? $credencialesUsadas['model'],
-                    'proveedor' => $credencialesUsadas['proveedor_nombre'],
+                    'modelo' => $credenciales['model'],
+                    'proveedor' => $credenciales['proveedor_nombre'],
                 ])->header('Cache-Control', 'no-store');
             }
 

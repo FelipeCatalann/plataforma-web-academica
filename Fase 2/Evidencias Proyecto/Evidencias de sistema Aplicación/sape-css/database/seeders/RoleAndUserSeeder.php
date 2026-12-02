@@ -34,7 +34,7 @@ class RoleAndUserSeeder extends Seeder
         // 3. Crear usuario Profesor Jefe (El que ya usabas)
         $profJefe = User::firstOrCreate(['email' => 'jefe1ma@colegio.cl'], [
             'name' => 'Carlos (Profe Jefe 1MA)',
-            'password' => '1234Ab',
+            'password' => Str::password(32),
         ]);
         if ($profJefe->wasRecentlyCreated) {
             $profJefe->assignRole($roleProfJefe);

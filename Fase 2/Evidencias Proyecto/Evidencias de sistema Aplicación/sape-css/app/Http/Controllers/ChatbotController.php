@@ -21,11 +21,14 @@ use Illuminate\Validation\ValidationException;
 
 class ChatbotController extends Controller
 {
-    private const INSTRUCCIONES_PLAN_APOYO = 'Plan en 3 secciones breves: Situación actual, Acciones de apoyo y Revisión del avance. Basa la situación en las notas individuales (no en el promedio del curso) y distingue notas parciales de promedios; si no hay promedios <4,0, plantea seguimiento preventivo sin etiquetarlo en riesgo; si faltan datos, indícalo. Propón 2-3 acciones sugeridas (quién, cuándo, evidencia observable). No fijes una meta de nota si el docente no la pidió ni supongas causas, asistencia ni contexto familiar. Si piden pauta con apoderado, agrega 2 preguntas breves. Menciona al estudiante con su token una vez y omite RUT salvo pedido explícito.';
-
-    private const MAX_HISTORIAL_MENSAJES = 4;
-
-    private const MAX_CARACTERES_RESPUESTA_HISTORIAL = 500;
+    private const INSTRUCCIONES_PLAN_APOYO = <<<'PROMPT'
+        Divide el plan en tres secciones breves tituladas Situación actual, Acciones de apoyo y Revisión del avance.
+        Basa la situación individual en las notas del estudiante, nunca en el promedio de una asignatura del curso.
+        Distingue las notas parciales de los promedios. Si no hay promedios bajo 4,0, plantea seguimiento preventivo sin etiquetar al estudiante en riesgo. Si faltan datos, indica qué debe revisar el docente.
+        Propón dos o tres acciones realistas. Para cada una indica quién la realiza, cuándo aplicarla y qué evidencia revisar. Las acciones y plazos son sugerencias, no acuerdos ya tomados.
+        Usa una evidencia observable para revisar el avance, como comparar dos ejercicios similares. No fijes una meta de nota si el docente no la pidió. No supongas contenidos, causas, asistencia ni antecedentes familiares.
+        Si piden una pauta con el apoderado, agrega dos preguntas breves al final. Menciona al estudiante con su token una sola vez y omite su RUT salvo solicitud explícita.
+        PROMPT;
 
     public function listarSesiones(Request $request, ConfiguracionIAService $iaService): JsonResponse
     {
@@ -175,14 +178,8 @@ class ChatbotController extends Controller
                 '/\bplan(?:es)?\s+(?:de\s+)?(?:apo(?:y|ll)o|accion|acompanamiento|refuerzo|intervencion|mejora)\b/i',
                 Str::ascii($mensajeSeguro)
             ) === 1;
-            $alumnosMencionados = array_keys($mapa);
-            if (preg_match_all('/\[RUT_(\d+)\]/', $mensajeSeguro, $coincidenciasRut)) {
-                foreach ($coincidenciasRut[1] as $numRut) {
-                    $alumnosMencionados[] = "[ALUMNO_{$numRut}]";
-                }
-            }
-            $alumnosMencionados = array_values(array_unique($alumnosMencionados));
-            $contextoAcademico = $this->construirContextoAcademicoReal($curso, $mapa, $alumnosMencionados);
+            $alumnosDelPlan = $esPlanApoyo ? array_keys($mapa) : [];
+            $contextoAcademico = $this->construirContextoAcademicoReal($curso, $mapa, $alumnosDelPlan);
 
             // 3. Resolver modelo, API Key y preferencias del usuario (o fallback a Groq del sistema)
             $credenciales = $iaService->resolverCredencialesAgente(
@@ -199,27 +196,27 @@ class ChatbotController extends Controller
             );
 
             $reglaFormato = $credenciales['formato_visual'] === 'texto_plano'
-                ? 'Solo texto plano (saltos de línea y guiones), sin Markdown, negritas, tablas ni "|".'
-                : 'Markdown limpio (###, negritas, listas); prohibido usar tablas o "|".';
-            $reglaFormato .= ' Usa saltos de línea reales, nunca <br>.';
+                ? 'IMPORTANTE: No uses tablas, ni barras "|", ni negritas, ni formato Markdown. Escribe solo en texto plano usando saltos de línea y guiones simples para las listas.'
+                : 'Usa formato Markdown editorial limpio (subtítulos ### solo cuando ayuden a organizar secciones, negritas para conceptos clave y listas con viñetas o numeradas bien redactadas). No uses tablas con barras verticales ("|" o "|---|---|").';
+            $reglaFormato .= ' Separa las ideas con saltos de línea reales. No uses etiquetas HTML como <br>, ni sus variantes escapadas.';
 
-            $reglaDatosReales = 'Usa solo datos reales del contexto; nunca inventes cifras ni ejemplos.';
+            $reglaDatosReales = 'Usa exclusivamente las cifras reales del curso entregadas en el contexto. PROHIBIDO inventar ejemplos hipotéticos, estimaciones o frases como "Resultado esperado (ejemplo)".';
 
-            $reglaIdentidad = 'Privacidad: cita siempre [ALUMNO_X] y [RUT_X] con corchetes (se reemplazan en pantalla); nunca escribas "Alumno X" sin corchetes ni niegues nombres/RUT.';
+            $reglaIdentidad = 'REGLA DE NOMBRES Y RUT: En el contexto cada alumno está representado con su token [ALUMNO_X] y su RUT con [RUT_X]. El sistema reemplaza automáticamente [ALUMNO_X] y [RUT_X] por el nombre real y el RUT real en la pantalla del profesor. Cuando menciones a un estudiante o te pidan su nombre o RUT, escribe SIEMPRE el token exacto entre corchetes (por ejemplo: [ALUMNO_19] y [RUT_19]). NUNCA escribas "Estudiante 19" ni "Alumno 19" sin corchetes, y NUNCA digas que no puedes entregar nombres o RUT por privacidad.';
 
             $instrucciones = $privacidad->anonimizar($credenciales['instrucciones_personalizadas'], $curso->estudiantes)['texto'];
             $instrucciones = $this->anonimizarRutsEnTexto($instrucciones, $curso->estudiantes);
             $extraInstrucciones = $instrucciones !== ''
-                ? " Extra docente: {$instrucciones}."
+                ? " Instrucción adicional del docente: {$instrucciones}."
                 : '';
 
             $rol = $alcance['asignaturas'] !== null
                 ? 'Profesor de Asignatura'
                 : ($user->hasRole('Administrador') ? 'Administrador' : 'Profesor Jefe');
             $limiteAsignaturas = $alcance['asignaturas'] !== null
-                ? ' Promedios solo de sus asignaturas.'
+                ? ' Los promedios incluyen solo las asignaturas impartidas por este docente.'
                 : '';
-            $promptSistema = "Asistente pedagógico experto (Chile, Decreto 67) para {$rol}.{$limiteAsignaturas}\n{$contextoAcademico}\nReglas: {$reglaDatosReales} {$reglaIdentidad} {$credenciales['instruccion_tono']} {$credenciales['instruccion_extension']} {$reglaFormato}{$extraInstrucciones}";
+            $promptSistema = "Eres un asistente pedagógico experto y empático. Estás hablando con un {$rol} de Chile. El docente te consulta sobre este curso:{$limiteAsignaturas}\n{$contextoAcademico}\nDa diagnósticos claros basados en los datos reales del curso, sugerencias pedagógicas prácticas, pautas de evaluación y dinámicas según el Decreto 67. {$reglaDatosReales} {$reglaIdentidad} {$credenciales['instruccion_tono']} {$credenciales['instruccion_extension']} {$reglaFormato}{$extraInstrucciones}";
             if ($esPlanApoyo) {
                 $promptSistema .= "\n".self::INSTRUCCIONES_PLAN_APOYO;
             }
@@ -231,26 +228,18 @@ class ChatbotController extends Controller
                 return response()->json(['respuesta' => 'Configura una clave de IA para continuar.'], 422);
             }
 
-            // Construir mensajes incluyendo los últimos 2 turnos de la sesión (siempre anonimizados y acotados)
+            // Construir mensajes incluyendo contexto previo de la sesión si existe (siempre anonimizado)
             $mensajesPayload = [
                 ['role' => 'system', 'content' => $promptSistema],
             ];
 
             if ($sesionActiva) {
-                $previos = $sesionActiva->mensajes()
-                    ->reorder('created_at', 'desc')
-                    ->orderByDesc('id')
-                    ->limit(self::MAX_HISTORIAL_MENSAJES)
-                    ->get()
-                    ->reverse();
+                $previos = $sesionActiva->mensajes()->reorder('created_at', 'desc')->limit(6)->get()->reverse();
                 foreach ($previos as $prev) {
                     $esMensajeDocente = $prev->autor === 'DOCENTE';
                     $contenido = $esMensajeDocente ? $prev->contenido : $this->formatearRespuestaAsistente($prev->contenido);
                     $anonPrev = $privacidad->anonimizar($contenido, $curso->estudiantes);
                     $textoPrevSeguro = $this->anonimizarRutsEnTexto($anonPrev['texto'], $curso->estudiantes);
-                    if (! $esMensajeDocente && mb_strlen($textoPrevSeguro) > self::MAX_CARACTERES_RESPUESTA_HISTORIAL) {
-                        $textoPrevSeguro = rtrim(mb_substr($textoPrevSeguro, 0, self::MAX_CARACTERES_RESPUESTA_HISTORIAL - 3)).'...';
-                    }
                     $mensajesPayload[] = [
                         'role' => $esMensajeDocente ? 'user' : 'assistant',
                         'content' => $textoPrevSeguro,
@@ -268,22 +257,24 @@ class ChatbotController extends Controller
                 return response()->json(['respuesta' => 'El contexto es demasiado extenso. Inicia un chat nuevo.'], 422);
             }
 
-            // 5. Petición al proveedor OpenAI-compatible con fallback automático ante 429/503
-            ['response' => $response, 'credenciales' => $credencialesUsadas] = ConexionIA::enviarChatCompletions(
-                $credenciales,
-                $mensajesPayload,
-                30
-            );
+            // 5. Petición al proveedor OpenAI-compatible (Groq por defecto)
+            $response = ConexionIA::cliente($credenciales['base_url'], $credenciales['headers'], 30)
+                ->post('chat/completions', [
+                    'model' => $credenciales['model'],
+                    'messages' => $mensajesPayload,
+                    'temperature' => $credenciales['temperature'],
+                    'max_tokens' => $credenciales['max_tokens'],
+                ]);
 
             // 6. Procesar respuesta y persistir en sesion_chats / mensaje_chats
             if ($response->successful()) {
-                $iaService->registrarConsumoYCuota($user, $credencialesUsadas, $response);
+                $iaService->registrarConsumoYCuota($user, $credenciales, $response);
                 $respuestaAPI = $response->json('choices.0.message.content') ?? '';
                 $textoRestaurado = $this->restaurarIdentidadesCurso($respuestaAPI, $mapa, $privacidad);
                 $textoIA = $this->formatearRespuestaAsistente($textoRestaurado);
 
                 $tituloSesion = $sesionActiva?->titulo ?: Str::limit(trim($request->mensaje), 46);
-                $sesionActiva = DB::transaction(function () use ($sesionActiva, $user, $curso, $alcance, $tituloSesion, $credencialesUsadas, $validado, $textoIA) {
+                $sesionActiva = DB::transaction(function () use ($sesionActiva, $user, $curso, $alcance, $tituloSesion, $credenciales, $validado, $textoIA) {
                     $sesion = $sesionActiva ?? SesionChat::create([
                         'user_id' => $user->id,
                         'curso_id' => $curso->id,
@@ -291,7 +282,7 @@ class ChatbotController extends Controller
                         'titulo' => $tituloSesion,
                         'estado' => 'ACTIVA',
                     ]);
-                    $sesion->modelo_id = $credencialesUsadas['modelo_id'];
+                    $sesion->modelo_id = $credenciales['modelo_id'];
                     $sesion->expiraEn = now()->addDays(SesionChat::diasRetencion());
                     $sesion->touch();
 
@@ -304,7 +295,7 @@ class ChatbotController extends Controller
                         'sesion_id' => $sesion->id,
                         'autor' => 'ASISTENTE_IA',
                         'contenido' => $textoIA,
-                        'modelo_nombre' => $credencialesUsadas['modelo_nombre'],
+                        'modelo_nombre' => $credenciales['modelo_nombre'],
                     ]);
 
                     return $sesion;
@@ -314,10 +305,10 @@ class ChatbotController extends Controller
                     'respuesta' => $textoIA,
                     'sesion_id' => $sesionActiva->id,
                     'titulo_sesion' => $tituloSesion,
-                    'modelo' => $credencialesUsadas['model'],
-                    'modelo_id' => $credencialesUsadas['modelo_id'],
-                    'modelo_nombre' => $credencialesUsadas['modelo_nombre'],
-                    'proveedor' => $credencialesUsadas['proveedor_nombre'],
+                    'modelo' => $credenciales['model'],
+                    'modelo_id' => $credenciales['modelo_id'],
+                    'modelo_nombre' => $credenciales['modelo_nombre'],
+                    'proveedor' => $credenciales['proveedor_nombre'],
                 ])->header('Cache-Control', 'no-store');
             }
 
@@ -356,10 +347,10 @@ class ChatbotController extends Controller
     }
 
     /**
-     * Construye el resumen estadístico compacto del curso y tokeniza alumnos sin duplicar datos
-     * ni exponer nombres reales a la IA (INDG-27).
+     * Construye el resumen estadístico real del curso y tokeniza alumnos en riesgo
+     * para que la IA entregue cifras exactas sin conocer nombres reales (INDG-27).
      */
-    private function construirContextoAcademicoReal(Curso $curso, array &$mapa, array $alumnosMencionados): string
+    private function construirContextoAcademicoReal(Curso $curso, array &$mapa, array $alumnosDelPlan): string
     {
         $totalAlumnos = $curso->estudiantes->count();
         $notasCurso = [];
@@ -370,9 +361,9 @@ class ChatbotController extends Controller
         $alumnosConNotaIndividualBajo4 = 0;
         $alumnosAmbosCriterios = 0;
 
-        $nominaCompacta = [];
-        $detalleMencionados = [];
-        $hayMencionados = $alumnosMencionados !== [];
+        $nominaTokenizada = [];
+        $detalleAlumnosRiesgo = [];
+        $evidenciaIndividual = [];
         $vistos = [];
         $contador = 0;
 
@@ -410,7 +401,7 @@ class ChatbotController extends Controller
             }
             foreach ($rendimiento['alertas'] as $asignatura) {
                 $asig = $asignatura['asignatura'];
-                $asignaturasRojas[] = "{$asig}({$asignatura['promedio']})";
+                $asignaturasRojas[] = "{$asig} ({$asignatura['promedio']})";
                 $notasPorAsignaturaCurso[$asig]['alumnos_bajo_4'] = ($notasPorAsignaturaCurso[$asig]['alumnos_bajo_4'] ?? 0) + 1;
             }
 
@@ -432,25 +423,36 @@ class ChatbotController extends Controller
             }
 
             $textoProm = $promedioGeneral ?? 'S/I';
-            $fichaCompacta = "{$tokenAlumno}|RUT:{$tokenRut}|Prom:{$textoProm}"
-                .($tieneAsignaturaRoja ? '|Rojas:'.implode(',', $asignaturasRojas) : '');
+            $textoRojas = count($asignaturasRojas) > 0
+                ? 'asignaturas bajo 4.0: '.implode(', ', $asignaturasRojas)
+                : 'sin asignaturas bajo 4.0';
 
-            if ($hayMencionados) {
-                if (in_array($tokenAlumno, $alumnosMencionados, true)) {
-                    $asignaturasAlumno = collect($rendimiento['asignaturas'])->map(
-                        fn ($asignatura) => "{$asignatura['asignatura']} (promedio {$asignatura['promedio']}, ".count($asignatura['notas']).' calificaciones)'
-                    )->implode('; ');
-                    $detalleMencionados[] = "{$fichaCompacta} :: ".($asignaturasAlumno ?: 'sin calificaciones numéricas en el alcance del docente');
-                }
-            } else {
-                $nominaCompacta[] = [
+            $nominaTokenizada[] = "{$tokenAlumno} (RUT: {$tokenRut}, Promedio: {$textoProm}, {$textoRojas})";
+
+            if (in_array($tokenAlumno, $alumnosDelPlan, true)) {
+                $asignaturasAlumno = collect($rendimiento['asignaturas'])->map(
+                    fn ($asignatura) => "{$asignatura['asignatura']} (promedio {$asignatura['promedio']}, ".count($asignatura['notas']).' calificaciones)'
+                )->implode('; ');
+                $evidenciaIndividual[] = $tokenAlumno.': '.($asignaturasAlumno ?: 'sin calificaciones numéricas en el alcance del docente');
+            }
+
+            if ($tienePromedioRojo || $tieneAsignaturaRoja) {
+                $detalleAlumnosRiesgo[] = [
                     'promedio' => $promedioGeneral ?? 7.0,
-                    'ficha' => $fichaCompacta,
+                    'resumen' => "{$tokenAlumno} (RUT: {$tokenRut}): promedio general {$textoProm}".(
+                        count($asignaturasRojas) > 0
+                            ? ', asignaturas bajo 4.0: '.implode(', ', $asignaturasRojas)
+                            : ''
+                    ),
                 ];
             }
         }
 
-        $promedioCurso = RendimientoAcademico::promedio($notasCurso) ?? 'S/I';
+        usort($detalleAlumnosRiesgo, fn ($a, $b) => $a['promedio'] <=> $b['promedio']);
+        $topRiesgo = array_column($detalleAlumnosRiesgo, 'resumen');
+
+        $promedioCurso = RendimientoAcademico::promedio($notasCurso) ?? 'Sin calificaciones';
+
         $pctPromedioBajo4 = $totalAlumnos > 0 ? round(($alumnosPromedioBajo4 / $totalAlumnos) * 100) : 0;
         $pctAsignaturaBajo4 = $totalAlumnos > 0 ? round(($alumnosAsignaturaPromedioBajo4 / $totalAlumnos) * 100) : 0;
         $pctNotaIndividualBajo4 = $totalAlumnos > 0 ? round(($alumnosConNotaIndividualBajo4 / $totalAlumnos) * 100) : 0;
@@ -465,26 +467,35 @@ class ChatbotController extends Controller
             $bajo4 = $datos['alumnos_bajo_4'] ?? 0;
             $resumenAsignaturas[] = [
                 'promedio' => $prom,
-                'texto' => "{$asig}: promedio {$prom} ({$bajo4}<4.0)",
+                'texto' => "{$asig}: promedio {$prom} ({$bajo4} estudiantes con promedio bajo 4.0)",
             ];
         }
         usort($resumenAsignaturas, fn ($a, $b) => $a['promedio'] <=> $b['promedio']);
         $textoAsignaturas = implode('; ', array_column($resumenAsignaturas, 'texto'));
 
         $lineas = [
-            "Curso: {$curso->nivel}° Medio {$curso->letra} ({$totalAlumnos} est.) | Prom: {$promedioCurso}",
-            "Riesgo: prom<4.0: {$alumnosPromedioBajo4}/{$totalAlumnos} ({$pctPromedioBajo4}%) | asig<4.0: {$alumnosAsignaturaPromedioBajo4}/{$totalAlumnos} ({$pctAsignaturaBajo4}%) | nota<4.0: {$alumnosConNotaIndividualBajo4}/{$totalAlumnos} ({$pctNotaIndividualBajo4}%) | ambos: {$alumnosAmbosCriterios}",
+            "- Curso: {$curso->nivel}° Medio {$curso->letra} ({$totalAlumnos} estudiantes matriculados).",
+            "- Promedio general del curso: {$promedioCurso}.",
+            "- Estudiantes con promedio general menor a 4.0: {$alumnosPromedioBajo4} de {$totalAlumnos} ({$pctPromedioBajo4}% del curso).",
+            "- Estudiantes con al menos una asignatura con promedio menor a 4.0: {$alumnosAsignaturaPromedioBajo4} de {$totalAlumnos} ({$pctAsignaturaBajo4}% del curso).",
+            "- Estudiantes con alguna calificación parcial menor a 4.0: {$alumnosConNotaIndividualBajo4} de {$totalAlumnos} ({$pctNotaIndividualBajo4}% del curso).",
+            "- Estudiantes que coinciden en ambos criterios (promedio general < 4.0 y asignatura < 4.0): {$alumnosAmbosCriterios} estudiantes.",
         ];
 
         if ($textoAsignaturas !== '') {
-            $lineas[] = "Asignaturas: {$textoAsignaturas}";
+            $lineas[] = "- Rendimiento real por asignatura (de menor a mayor promedio): {$textoAsignaturas}.";
         }
 
-        if ($detalleMencionados !== []) {
-            $lineas[] = "Estudiantes consultados:\n".implode("\n", $detalleMencionados);
-        } elseif ($nominaCompacta !== []) {
-            usort($nominaCompacta, fn ($a, $b) => $a['promedio'] <=> $b['promedio']);
-            $lineas[] = "Nómina (menor a mayor prom.):\n".implode("\n", array_column($nominaCompacta, 'ficha'));
+        if (count($topRiesgo) > 0) {
+            $lineas[] = '- Casos reales prioritarios del curso: '.implode(' | ', $topRiesgo).'.';
+        }
+
+        if (count($nominaTokenizada) > 0) {
+            $lineas[] = '- Nómina completa del curso (usa siempre [ALUMNO_X] y [RUT_X] para que el profesor vea el nombre y RUT real): '.implode(' | ', $nominaTokenizada).'.';
+        }
+
+        if ($evidenciaIndividual !== []) {
+            $lineas[] = "- Rendimiento individual por asignatura de los estudiantes mencionados en el plan:\n".implode("\n", $evidenciaIndividual);
         }
 
         return implode("\n", $lineas);

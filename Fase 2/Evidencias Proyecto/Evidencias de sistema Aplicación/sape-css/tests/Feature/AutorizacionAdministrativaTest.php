@@ -3,12 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Illuminate\Auth\Events\Registered;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -33,28 +30,22 @@ class AutorizacionAdministrativaTest extends TestCase
         ];
     }
 
-    public function test_cuenta_sin_verificacion_de_correo_puede_entrar_a_rutas_protegidas_segun_su_rol(): void
+    public function test_cuenta_no_verificada_no_entra_en_rutas_protegidas(): void
     {
-        $admin = User::factory()->unverified()->create();
-        $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
+        $user = User::factory()->unverified()->create();
+        $user->assignRole(Role::findOrCreate('Administrador', 'web'));
 
-        $this->actingAs($admin)->get('/panel-director')->assertOk();
-        $this->get('/dashboard')->assertOk();
+        $this->actingAs($user)->getJson('/panel-director')->assertForbidden();
+        $this->get('/dashboard')->assertRedirect(route('verification.notice'));
+        $this->get('/verify-email')->assertOk();
+    }
 
-        $profJefe = User::factory()->unverified()->create();
-        $profJefe->assignRole(Role::findOrCreate('Profesor Jefe', 'web'));
+    public function test_docente_de_asignatura_fuera_del_alta_administrativa_debe_verificar_su_correo(): void
+    {
+        $docente = User::factory()->unverified()->create();
+        $docente->assignRole(Role::findOrCreate('Profesor de Asignatura', 'web'));
 
-        $this->actingAs($profJefe)->get(route('dashboard'))->assertOk();
-        $this->get(route('profesor.jefe'))->assertOk();
-        $this->getJson(route('admin.director'))->assertForbidden();
-
-        $profAsignatura = User::factory()->unverified()->create();
-        $profAsignatura->assignRole(Role::findOrCreate('Profesor de Asignatura', 'web'));
-
-        $this->actingAs($profAsignatura)->get(route('dashboard'))->assertOk();
-        $this->get(route('profesor.asignatura'))->assertOk();
-        $this->getJson(route('profesor.jefe'))->assertForbidden();
-        $this->getJson(route('admin.director'))->assertForbidden();
+        $this->actingAs($docente)->get(route('profesor.asignatura'))->assertRedirect(route('verification.notice'));
     }
 
     public function test_panel_docente_bloquea_asignacion_con_rol_revocado(): void
@@ -184,25 +175,12 @@ class AutorizacionAdministrativaTest extends TestCase
         $this->assertDatabaseHas('cursos', ['id' => $cursoId, 'profesor_jefe_id' => $docente->id]);
     }
 
-    public static function rolesCreacionDocente(): array
+    public function test_profesor_de_asignatura_creado_por_administrador_puede_ingresar_sin_verificar_el_correo(): void
     {
-        return [
-            'Profesor Jefe' => ['Profesor Jefe', 'profesor.jefe'],
-            'Profesor de Asignatura' => ['Profesor de Asignatura', 'profesor.asignatura'],
-        ];
-    }
-
-    #[DataProvider('rolesCreacionDocente')]
-    public function test_docente_creado_por_administrador_se_marca_verificado_e_ingresa_sin_notificacion_de_verificacion(string $rolInicial, string $rutaPanel): void
-    {
-        Notification::fake();
-        Event::fake([Registered::class]);
-
-        $correo = Str::slug($rolInicial).'.sintetico@example.test';
+        $correo = 'asignatura.sintetica@example.test';
         $clave = 'ClaveDocente123';
-
         $this->actingAs($this->crearAdministrador())->post(route('admin.profesores.store'), [
-            'rol_inicial' => $rolInicial,
+            'rol_inicial' => 'Profesor de Asignatura',
             'nombre' => 'Docente',
             'primer_apellido' => 'Sintético',
             'segundo_apellido' => 'Prueba',
@@ -211,26 +189,20 @@ class AutorizacionAdministrativaTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $docente = User::where('email', $correo)->firstOrFail();
-        $this->assertNotNull($docente->email_verified_at);
-        $this->assertTrue($docente->hasVerifiedEmail());
-        Notification::assertNothingSent();
-        Event::assertNotDispatched(Registered::class);
-
+        $this->assertFalse($docente->hasVerifiedEmail());
         $this->post(route('logout'));
 
         $this->post(route('login'), ['email' => $correo, 'password' => 'incorrecta'])->assertSessionHasErrors('password');
         $this->assertGuest();
-
-        $this->post(route('login'), ['email' => $correo, 'password' => $clave])
-            ->assertSessionHasNoErrors()
-            ->assertRedirect(route('dashboard', absolute: false));
+        $this->post(route('login'), ['email' => $correo, 'password' => $clave])->assertSessionHasNoErrors();
         $this->assertAuthenticatedAs($docente);
-
-        $this->get(route('dashboard'))->assertOk()->assertInertia(fn (Assert $pagina) => $pagina
-            ->component('Profesor/Dashboard'));
-        $this->get(route($rutaPanel))->assertOk();
+        $this->get(route('dashboard'))->assertOk();
+        $this->get(route('profesor.asignatura'))->assertOk();
         $this->get(route('verification.notice'))->assertRedirect(route('dashboard', absolute: false));
         $this->getJson(route('admin.director'))->assertForbidden();
+
+        $docente->assignRole(Role::findOrCreate('Administrador', 'web'));
+        $this->actingAs($docente)->get(route('dashboard'))->assertRedirect(route('verification.notice'));
     }
 
     public function test_docente_no_puede_borrar_un_curso_existente(): void
