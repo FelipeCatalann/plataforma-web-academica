@@ -73,6 +73,11 @@ jobs:
           extensions: pdo_pgsql, pgsql, mbstring, gd, zip, intl
           coverage: none
 
+      - name: Verificar PHP 8.3.37 o superior
+        run: |
+          php --version
+          php -r "if (version_compare(PHP_VERSION, '8.3.37', '<')) { fwrite(STDERR, 'Se requiere PHP 8.3.37 o superior'.PHP_EOL); exit(1); }"
+
       - name: Preparar Node 22
         uses: actions/setup-node@v5
         with:

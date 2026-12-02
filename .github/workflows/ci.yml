@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: PHP 8.3.36
+      - name: Preparar PHP 8.3
         uses: shivammathur/setup-php@v2
         env:
           update: true
@@ -52,6 +52,11 @@ jobs:
           php-version: '8.3'
           extensions: pdo_pgsql, pgsql, mbstring, gd, zip, intl
           coverage: none
+
+      - name: Verificar PHP 8.3.37 o superior
+        run: |
+          php --version
+          php -r "if (version_compare(PHP_VERSION, '8.3.37', '<')) { fwrite(STDERR, 'Se requiere PHP 8.3.37 o superior'.PHP_EOL); exit(1); }"
 
       - name: Node 22
         uses: actions/setup-node@v5
