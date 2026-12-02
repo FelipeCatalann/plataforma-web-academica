@@ -1,0 +1,136 @@
+name: Cypress E2E
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cypress:
+    name: Cypress en Chrome
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: 'Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css'
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: sape_e2e
+          POSTGRES_PASSWORD: sape_e2e_password
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd="pg_isready -U sape_e2e -d postgres"
+          --health-interval=5s --health-timeout=5s --health-retries=10
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      APP_URL: http://127.0.0.1:8000
+      E2E_BASE_URL: http://127.0.0.1:8000
+      E2E_ENABLED: 'true'
+      DB_CONNECTION: pgsql
+      DB_URL: '(null)'
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_USERNAME: sape_e2e
+      DB_PASSWORD: sape_e2e_password
+      SESSION_DRIVER: database
+      SESSION_COOKIE: sape_cypress_session
+      CACHE_STORE: database
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      BCRYPT_ROUNDS: '4'
+      GROQ_API_KEY: sape-cypress-synthetic
+      SAPE_WHATSAPP_HABILITADO: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Comprobar clave de Cypress Cloud
+        if: github.ref == 'refs/heads/main'
+        env:
+          CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}
+        run: |
+          if [ -z "$CYPRESS_RECORD_KEY" ]; then
+            echo '::error::Configura el secreto CYPRESS_RECORD_KEY del proyecto SAPE CSS en GitHub Actions.'
+            exit 1
+          fi
+
+      - name: Preparar PHP
+        uses: shivammathur/setup-php@v2
+        env:
+          update: true
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, pgsql, mbstring, gd, zip, intl
+          coverage: none
+
+      - name: Preparar Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Instalar dependencias PHP
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Preparar la base desechable
+        run: |
+          worker="${GITHUB_RUN_ID}${GITHUB_RUN_ATTEMPT}"
+          password="$(php -r 'echo bin2hex(random_bytes(24));')"
+          key="$(php -r 'echo "base64:".base64_encode(random_bytes(32));')"
+          echo "::add-mask::$password"
+          echo "::add-mask::$key"
+
+          export E2E_WORKER="$worker"
+          export E2E_CYPRESS_RUN="$(php -r 'echo bin2hex(random_bytes(16));')"
+          export DB_DATABASE="sape_e2e_worker_$worker"
+          export E2E_ACCOUNT_PASSWORD="$password"
+          export APP_KEY="$key"
+
+          php cypress/tasks/database.php create
+          php artisan migrate --no-interaction --force --database=pgsql
+          php cypress/tasks/database.php mark
+          node --test cypress/tasks/fixtures.test.mjs
+
+          {
+            echo "E2E_WORKER=$E2E_WORKER"
+            echo "E2E_CYPRESS_RUN=$E2E_CYPRESS_RUN"
+            echo "DB_DATABASE=$DB_DATABASE"
+            echo "E2E_ACCOUNT_PASSWORD=$E2E_ACCOUNT_PASSWORD"
+            echo "APP_KEY=$APP_KEY"
+          } >> "$GITHUB_ENV"
+
+      - name: Ejecutar Cypress
+        id: cypress
+        uses: cypress-io/github-action@v7
+        with:
+          working-directory: 'Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css'
+          build: npm run build
+          start: php -S 127.0.0.1:8000 -t public cypress/tasks/server.php
+          wait-on: 'http://127.0.0.1:8000/up'
+          wait-on-timeout: 120
+          browser: chrome
+          record: ${{ github.ref == 'refs/heads/main' }}
+        env:
+          CYPRESS_RECORD_KEY: ${{ github.ref == 'refs/heads/main' && secrets.CYPRESS_RECORD_KEY || '' }}
+          COMMIT_INFO_BRANCH: ${{ github.ref_name }}
+          COMMIT_INFO_SHA: ${{ github.sha }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Mostrar enlace de Cypress Cloud
+        if: always() && steps.cypress.outputs.resultsUrl != ''
+        env:
+          RESULTS_URL: ${{ steps.cypress.outputs.resultsUrl }}
+        run: |
+          printf 'Cypress Cloud: %s\n' "$RESULTS_URL"
+          printf '[Abrir ejecución en Cypress Cloud](%s)\n' "$RESULTS_URL" >> "$GITHUB_STEP_SUMMARY"
