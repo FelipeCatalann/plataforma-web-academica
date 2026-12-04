@@ -24,7 +24,7 @@ if (
 $stateFile = $directory.'/provider-mode.txt';
 $modo = is_file($stateFile) ? trim((string) file_get_contents($stateFile)) : 'ok';
 if ($modo === 'no-key') {
-    config(['services.ia.groq_api_key' => '']);
+    config(['services.ia.openrouter_api_key' => '']);
 }
 if ($modo === 'whatsapp-on') {
     config(['sape.whatsapp_habilitado' => true]);
@@ -32,7 +32,24 @@ if ($modo === 'whatsapp-on') {
 
 Http::preventStrayRequests();
 Http::fake([
-    'https://api.groq.com/openai/v1/*' => static function (Request $request) use ($modo, $directory, $worker) {
+    'https://openrouter.ai/api/v1/key' => Http::response(['data' => ['limit_remaining' => 5]]),
+    'https://openrouter.ai/api/v1/models?*' => static function () use ($modo) {
+        if ($modo === '500') {
+            return Http::response(['error' => ['message' => 'Respuesta simulada de ensayo']], 500);
+        }
+
+        return Http::response(['data' => array_map(static fn (array $modelo): array => [
+            'id' => $modelo[0],
+            'architecture' => ['input_modalities' => ['text'], 'output_modalities' => ['text']],
+            'supported_parameters' => ['tools', 'tool_choice'],
+            'pricing' => ['prompt' => $modelo[1], 'completion' => $modelo[2]],
+        ], [
+            ['openai/gpt-oss-120b', '0.00000003', '0.00000015'],
+            ['z-ai/glm-5.3-flash', '0.0000000356', '0.0000000815'],
+            ['deepseek/deepseek-v4.1-flash-1017', '0.00000002', '0.00000020'],
+        ])]);
+    },
+    'https://openrouter.ai/api/v1/chat/completions' => static function (Request $request) use ($modo, $directory, $worker) {
         $data = $request->data();
         $mensajes = $data['messages'] ?? [];
         $tool = in_array('tool', array_column($mensajes, 'role'), true);
@@ -47,9 +64,6 @@ Http::fake([
         }
         if (in_array($modo, ['429', '500'], true)) {
             return Http::response(['error' => ['message' => 'Respuesta simulada de ensayo']], (int) $modo);
-        }
-        if (str_ends_with($request->url(), '/models')) {
-            return Http::response(['data' => [['id' => 'openai/gpt-oss-120b'], ['id' => 'llama-3.3-70b-versatile']]]);
         }
         if ($modo === 'without-tools' && ! empty($data['tools'])) {
             return Http::response(['error' => ['message' => 'tools are not supported']], 400);

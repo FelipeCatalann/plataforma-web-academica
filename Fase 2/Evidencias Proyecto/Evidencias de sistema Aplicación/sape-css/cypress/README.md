@@ -19,4 +19,4 @@ GitHub Actions registra el perfil ordinario en SAPE CSS, proyecto `3wya1g`, usan
 
 ## Comprobación manual con IA real
 
-Para la comprobación previa al cierre, define `E2E_RUN_LIVE=1` y una clave de Groq de ensayo en `GROQ_API_KEY` y ejecuta `pwsh -File cypress/tasks/run.ps1 -Profile live`. Se ejecutan dos flujos con datos sintéticos. Revisa el borrador y registra el resultado humano junto con el modelo, el proveedor y la fecha que guarda la corrida local.
+Para la comprobación previa al cierre, define `E2E_RUN_LIVE=1` y una clave de OpenRouter de ensayo en `OPENROUTER_API_KEY` y ejecuta `pwsh -File cypress/tasks/run.ps1 -Profile live`. Se ejecutan dos flujos con datos sintéticos. Revisa el borrador y registra el resultado humano junto con el modelo, el proveedor y la fecha que guarda la corrida local.

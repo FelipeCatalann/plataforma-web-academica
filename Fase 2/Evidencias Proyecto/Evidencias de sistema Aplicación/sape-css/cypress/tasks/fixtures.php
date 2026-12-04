@@ -161,8 +161,8 @@ $response = match ($action) {
         ->join('asignaturas as a', 'a.id', '=', 'ac.asignatura_id')
         ->orderBy('c.anioEscolar')->orderBy('c.letra')->orderBy('a.codigo')
         ->get(['c.id as course_id', 'c.anioEscolar as year', 'c.profesor_jefe_id as jefe', 'ac.profesor_id as teacher', 'a.codigo as code'])->all(),
-    'user-configuration-protected' => (static function () use ($account): array {
-        $raw = (string) $account()->getRawOriginal('configuracion_ia');
+    'institutional-key-protected' => (static function (): array {
+        $raw = (string) DB::table('configuracion_ia_institucional')->where('clave', 'principal')->value('api_key_cifrada');
 
         return ['stored' => $raw !== '', 'masked' => ! str_contains($raw, 'MUESTRA_FICTICIA_IA_921')];
     })(),

@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($Record -and $Profile -ne 'core') { throw 'La grabación solo está habilitada en el perfil ordinario.' }
 if ($Record -and -not $env:CYPRESS_RECORD_KEY) { throw 'CYPRESS_RECORD_KEY no está disponible para grabar la ejecución.' }
-if ($Profile -eq 'live' -and ($env:E2E_RUN_LIVE -ne '1' -or -not $env:GROQ_API_KEY)) {
+if ($Profile -eq 'live' -and ($env:E2E_RUN_LIVE -ne '1' -or -not $env:OPENROUTER_API_KEY)) {
     throw 'El ensayo manual requiere E2E_RUN_LIVE=1 y una clave de proveedor de ensayo.'
 }
 $e2eAppRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
@@ -48,7 +48,7 @@ $env:CACHE_PREFIX = 'sape_cypress_'
 $env:E2E_PROVIDER_MODE = if ($Profile -eq 'live') { 'live' } else { 'controlled' }
 $env:E2E_CYPRESS_STATE = $e2eRunDir
 $env:SAPE_WHATSAPP_HABILITADO = 'false'
-if ($Profile -ne 'live') { $env:GROQ_API_KEY = 'clave-ficticia-cypress' }
+if ($Profile -ne 'live') { $env:OPENROUTER_API_KEY = 'clave-ficticia-cypress' }
 $env:APP_CONFIG_CACHE = [IO.Path]::GetRelativePath($e2eAppRoot, (Join-Path $e2eRunDir 'config.php'))
 $env:APP_SERVICES_CACHE = [IO.Path]::GetRelativePath($e2eAppRoot, (Join-Path $e2eRunDir 'services.php'))
 $env:APP_PACKAGES_CACHE = [IO.Path]::GetRelativePath($e2eAppRoot, (Join-Path $e2eRunDir 'packages.php'))

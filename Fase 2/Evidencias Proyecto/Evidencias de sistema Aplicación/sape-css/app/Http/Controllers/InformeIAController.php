@@ -152,15 +152,14 @@ class InformeIAController extends Controller
                 return response()->json(['error' => 'El contexto es demasiado extenso para generar el informe.'], 422);
             }
 
-            // 5. Petición multi-proveedor vía ProveedorIAAdapter
             if (empty($credenciales['api_key'])) {
                 return response()->json([
-                    'error' => 'Falta configurar una API Key de IA. Activa el plan del colegio o conecta tu clave en Configuración → IA.',
+                    'error' => 'Dirección debe configurar la clave de IA del colegio.',
                     'requiere_configuracion' => true,
                 ], 422);
             }
 
-            $proveedor = (string) ($credenciales['proveedor'] ?? 'groq');
+            $proveedor = $credenciales['proveedor'];
             $presupuesto = ProveedorIAAdapter::presupuestoTokens($proveedor, (string) $credenciales['model'], (int) $credenciales['max_tokens']);
             $endpoint = ProveedorIAAdapter::endpointGeneracion($proveedor);
             $peticion = ProveedorIAAdapter::prepararPeticion($proveedor, [
@@ -181,70 +180,11 @@ class InformeIAController extends Controller
 
             $cliente = ConexionIA::cliente($credenciales['base_url'], $credenciales['headers'], 30);
             $response = $cliente->post($endpoint, $peticion);
-            $usoRespaldoGroq = false;
-
-            if ($proveedor === 'groq' && ProveedorIAAdapter::esErrorLimiteTemporal($response)) {
-                $respaldo = ProveedorIAAdapter::modeloRespaldoGroq((string) $credenciales['model']);
-                if ($respaldo !== null) {
-                    $usoRespaldoGroq = true;
-                    $credenciales['model'] = $respaldo['model'];
-                    $credenciales['modelo_nombre'] = $respaldo['nombre'];
-                    $peticion = ProveedorIAAdapter::prepararPeticion($proveedor, [
-                        'model' => $credenciales['model'],
-                        'messages' => [
-                            [
-                                'role' => 'system',
-                                'content' => 'Eres un profesor jefe y orientador experto en redacción de informes pedagógicos formales.',
-                            ],
-                            [
-                                'role' => 'user',
-                                'content' => $prompt,
-                            ],
-                        ],
-                        'temperature' => $credenciales['temperature'],
-                        'max_tokens' => ProveedorIAAdapter::presupuestoTokens($proveedor, (string) $credenciales['model'], (int) $credenciales['max_tokens']),
-                    ]);
-                    $response = $cliente->post($endpoint, $peticion);
-                }
-            }
-
             $extraida = $response->successful() ? ProveedorIAAdapter::extraerRespuesta($response, $proveedor) : null;
             if ($response->successful() && ($extraida['finish_reason'] ?? null) === 'length') {
                 $iaService->registrarConsumoYCuota($request->user(), $credenciales, $response);
-                $tokensRestantesHeader = $response->header('x-ratelimit-remaining-tokens');
-                $tokensRestantes = ($tokensRestantesHeader !== '' && is_numeric($tokensRestantesHeader))
-                    ? (int) $tokensRestantesHeader
-                    : null;
-
-                if ($proveedor === 'groq' && ! $usoRespaldoGroq && $tokensRestantes !== null && $tokensRestantes < 2500) {
-                    $respaldo = ProveedorIAAdapter::modeloRespaldoGroq((string) $credenciales['model']);
-                    if ($respaldo !== null) {
-                        $usoRespaldoGroq = true;
-                        $credenciales['model'] = $respaldo['model'];
-                        $credenciales['modelo_nombre'] = $respaldo['nombre'];
-                        $peticion['model'] = $respaldo['model'];
-                        if (! ProveedorIAAdapter::esModeloRazonamientoGroq($respaldo['model'])) {
-                            unset($peticion['reasoning_effort']);
-                        }
-                    }
-                }
-
                 ProveedorIAAdapter::ampliarParaReintento($proveedor, $peticion, "\nRedacta de forma íntegra y concisa.");
                 $response = $cliente->post($endpoint, $peticion);
-
-                if ($proveedor === 'groq' && ! $usoRespaldoGroq && ProveedorIAAdapter::esErrorLimiteTemporal($response)) {
-                    $respaldo = ProveedorIAAdapter::modeloRespaldoGroq((string) $credenciales['model']);
-                    if ($respaldo !== null) {
-                        $usoRespaldoGroq = true;
-                        $credenciales['model'] = $respaldo['model'];
-                        $credenciales['modelo_nombre'] = $respaldo['nombre'];
-                        $peticion['model'] = $respaldo['model'];
-                        if (! ProveedorIAAdapter::esModeloRazonamientoGroq($respaldo['model'])) {
-                            unset($peticion['reasoning_effort']);
-                        }
-                        $response = $cliente->post($endpoint, $peticion);
-                    }
-                }
 
                 $extraida = $response->successful() ? ProveedorIAAdapter::extraerRespuesta($response, $proveedor) : null;
             }

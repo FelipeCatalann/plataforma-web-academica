@@ -204,7 +204,6 @@ class ConfiguracionController extends Controller
             'proveedorIA' => $configuracionIA['conexion_activa']['proveedor_nombre'] ?? $configuracionIA['modelo_activo_proveedor'],
             'configuracionIA' => $configuracionIA,
             'configuracionInstitucional' => $configuracionInstitucional,
-            'planesColegio' => array_values(ConfiguracionIAService::PLANES_COLEGIO),
             'rolInfo' => [
                 'esAdministrador' => $esAdministrador,
                 'esProfesorJefe' => $esProfesorJefe,
@@ -231,10 +230,41 @@ class ConfiguracionController extends Controller
         ]);
     }
 
+    public function catalogoIAInstitucional(ConfiguracionIAService $iaService): JsonResponse
+    {
+        $modelos = $iaService->obtenerCatalogoInstitucional();
+        if ($modelos === null) {
+            return response()->json([
+                'message' => 'No pudimos cargar los modelos de IA. Intenta nuevamente.',
+            ], 502);
+        }
+
+        return response()->json(['modelos' => $modelos]);
+    }
+
     public function guardarConfiguracionIA(Request $request, ConfiguracionIAService $iaService): JsonResponse
     {
         $user = $request->user();
         $accion = (string) $request->input('accion', 'actualizar_preferencias');
+
+        if ($accion === 'guardar_modelo_institucional') {
+            abort_unless($user?->hasRole('Administrador'), 403);
+
+            $validado = $request->validate(['modelo_id' => 'required|string|max:120']);
+            $instActualizada = $iaService->guardarModeloInstitucionalOpenRouter($user, $validado['modelo_id']);
+            if ($instActualizada === null) {
+                return response()->json([
+                    'message' => 'No pudimos comprobar la disponibilidad del modelo. Intenta nuevamente.',
+                ], 502);
+            }
+
+            return response()->json([
+                'ok' => true,
+                'message' => 'Modelo del colegio actualizado.',
+                'configuracionInstitucional' => $instActualizada,
+                'configuracionIA' => $iaService->obtenerConfiguracionPublica($user),
+            ]);
+        }
 
         if ($accion === 'guardar_institucional') {
             abort_unless(
@@ -243,28 +273,17 @@ class ConfiguracionController extends Controller
                 'Solo Administración puede configurar el plan institucional de IA.'
             );
 
-            $planesValidos = implode(',', array_keys(ConfiguracionIAService::PLANES_COLEGIO));
-            $validado = $request->validate([
-                'plan_activo' => "required|string|in:{$planesValidos}",
-                'proveedor' => 'required|string|in:groq,openai,gemini,anthropic,openrouter,custom',
-                'base_url' => 'nullable|url|max:255',
-                'api_key' => 'nullable|string|min:6|max:300',
-                'limpiar_api_key' => 'nullable|boolean',
-                'modelo_chat' => 'required|string|max:120',
-                'modelo_informes' => 'nullable|string|max:120',
-                'presupuesto_mensual_usd' => 'nullable|numeric|min:0|max:10000',
-                'alerta_porcentaje' => 'nullable|integer|min:10|max:100',
-                'solicitudes_diarias_limite' => 'nullable|integer|min:100|max:50000',
-                'permitir_clave_personal_docentes' => 'nullable|boolean',
-                'verificada' => 'nullable|boolean',
-            ]);
+            $validado = $request->validate(
+                ['api_key' => 'required|string|min:6|max:300'],
+                ['api_key.required' => 'Ingresa una clave API para actualizar la conexión del colegio.'],
+            );
+            $instActualizada = $iaService->guardarClaveOpenRouter($user, $validado['api_key']);
 
-            $instActualizada = $iaService->guardarConfiguracionInstitucional($user, $validado);
             $configActualizada = $iaService->obtenerConfiguracionPublica($user);
 
             return response()->json([
                 'ok' => true,
-                'message' => 'Plan de IA del colegio guardado y activado.',
+                'message' => 'Clave de IA del colegio guardada.',
                 'configuracionInstitucional' => $instActualizada,
                 'configuracionIA' => $configActualizada,
             ]);
@@ -286,32 +305,7 @@ class ConfiguracionController extends Controller
         }
 
         if ($accion === 'agregar_modelo') {
-            $esAdmin = $user && method_exists($user, 'hasRole') && $user->hasRole('Administrador');
-            $inst = ConfiguracionIAInstitucional::vigente();
-            if (! $esAdmin && $inst && ! $inst->permitir_clave_personal_docentes) {
-                return response()->json([
-                    'ok' => false,
-                    'message' => 'Dirección deshabilitó el uso de API Keys personales. Usa el plan institucional del colegio.',
-                ], 403);
-            }
-
-            $validado = $request->validate([
-                'proveedor' => 'required|string|in:groq,openai,gemini,anthropic,openrouter,custom',
-                'model_id' => 'required|string|max:120',
-                'nombre' => 'nullable|string|max:60',
-                'subtitulo' => 'nullable|string|max:60',
-                'api_key' => 'required|string|min:6|max:300',
-                'base_url' => 'nullable|url|max:255',
-                'activar_inmediatamente' => 'nullable|boolean',
-            ]);
-
-            $configActualizada = $iaService->agregarModeloPersonalizado($user, $validado);
-
-            return response()->json([
-                'ok' => true,
-                'message' => 'Modelo guardado de forma encriptada en tu cuenta.',
-                'configuracionIA' => $configActualizada,
-            ]);
+            abort(403, 'El colegio utiliza una conexión de IA institucional.');
         }
 
         if ($accion === 'eliminar_modelo') {
@@ -350,7 +344,7 @@ class ConfiguracionController extends Controller
                 ], 422);
             }
 
-            $proveedor = (string) ($credenciales['proveedor'] ?? 'groq');
+            $proveedor = $credenciales['proveedor'];
             $endpoint = ProveedorIAAdapter::endpointGeneracion($proveedor);
             $payload = ProveedorIAAdapter::prepararPeticion($proveedor, [
                 'model' => $credenciales['model'],
@@ -417,48 +411,15 @@ class ConfiguracionController extends Controller
 
     public function probarConexionIA(Request $request, ConfiguracionIAService $iaService): JsonResponse
     {
-        $user = $request->user();
-        $validado = $request->validate([
-            'api_key' => 'nullable|string|max:300',
-            'proveedor' => 'nullable|string|in:groq,openai,gemini,anthropic,openrouter,custom',
-            'modelo_id' => 'nullable|string|max:120',
-            'model_id' => 'nullable|string|max:120',
-            'base_url' => 'nullable|string|max:255',
-            'verificar_respuesta' => 'nullable|boolean',
-            'probar_institucional' => 'nullable|boolean',
-        ]);
+        abort_unless($request->user()?->hasRole('Administrador'), 403);
+        $request->validate(['verificar_respuesta' => 'nullable|boolean']);
 
-        $apiKeyInput = trim((string) ($validado['api_key'] ?? ''));
-        $proveedorId = (string) ($validado['proveedor'] ?? 'groq');
-        $probarInstitucional = $request->boolean('probar_institucional');
-
-        if ($probarInstitucional) {
-            abort_unless($user && method_exists($user, 'hasRole') && $user->hasRole('Administrador'), 403);
-        }
-
-        if ($apiKeyInput !== '') {
-            $proveedorInfo = ConfiguracionIAService::PROVEEDORES[$proveedorId] ?? ConfiguracionIAService::PROVEEDORES['groq'];
-            $baseUrl = ConexionIA::validarBaseUrl((string) (($validado['base_url'] ?? '') ?: $proveedorInfo['base_url']));
-            $apiKey = $apiKeyInput;
-            $proveedorNombre = $proveedorInfo['nombre'];
-            $activeModel = trim((string) ($validado['model_id'] ?? '')) ?: ConfiguracionIAService::MODELO_CHAT_DEFAULT;
-        } elseif ($probarInstitucional) {
-            $credenciales = $iaService->resolverCredencialesAgente(null, 'chat');
-            $apiKey = $credenciales['api_key'];
-            $baseUrl = $credenciales['base_url'];
-            $proveedorNombre = $credenciales['proveedor_nombre'];
-            $activeModel = trim((string) ($validado['model_id'] ?? '')) ?: $credenciales['model'];
-            $proveedorId = $credenciales['proveedor'];
-        } else {
-            $credenciales = $iaService->resolverCredencialesAgente($user, 'chat', [
-                'modelo_id' => $validado['modelo_id'] ?? null,
-            ]);
-            $apiKey = $credenciales['api_key'];
-            $baseUrl = $credenciales['base_url'];
-            $proveedorNombre = $credenciales['proveedor_nombre'];
-            $activeModel = trim((string) ($validado['model_id'] ?? '')) ?: $credenciales['model'];
-            $proveedorId = $credenciales['proveedor'];
-        }
+        $credenciales = $iaService->resolverCredencialesAgente(null, 'chat');
+        $apiKey = $credenciales['api_key'];
+        $baseUrl = $credenciales['base_url'];
+        $proveedorId = $credenciales['proveedor'];
+        $proveedorNombre = $credenciales['proveedor_nombre'];
+        $activeModel = $credenciales['model'];
 
         if ($apiKey === '') {
             return response()->json([
@@ -541,7 +502,8 @@ class ConfiguracionController extends Controller
                 }
             }
 
-            if ($probarInstitucional && ($inst = ConfiguracionIAInstitucional::vigente())) {
+            $inst = ConfiguracionIAInstitucional::vigente();
+            if ($verificarRespuesta && $inst?->proveedor === 'openrouter' && $credenciales['origen_credencial'] === 'institucional_bd') {
                 $inst->verificada_en = now();
                 $inst->save();
             }

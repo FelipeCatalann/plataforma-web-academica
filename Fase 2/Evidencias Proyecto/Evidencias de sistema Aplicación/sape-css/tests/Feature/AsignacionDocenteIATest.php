@@ -615,46 +615,24 @@ class AsignacionDocenteIATest extends TestCase
             ->assertJsonPath('asignaciones.0.asignatura_id', $mate1A);
     }
 
-    public function test_prompt_compacto_evita_uuids_masivos_y_reintenta_con_respaldo_si_groq_responde_413(): void
+    public function test_prompt_compacto_evita_uuids_y_informa_el_limite_sin_cambiar_de_modelo(): void
     {
         Http::preventStrayRequests();
-
         $admin = $this->crearAdministrador();
         [$curso1A, $mate1A] = $this->crearCursoConAsignatura('1', 'A', 'Matemática');
-        $prof = $this->crearDocente('Ana Morales', 'ana@colegio.cl', 'Profesor de Asignatura');
-
-        $jsonOk = json_encode([
-            'resumen_ia' => 'Asignación preparada tras respaldo.',
-            'diagnostico_excel' => ['formato_detectado' => 'Texto libre', 'mapeo_columnas' => [], 'notas_adaptacion' => []],
-            'docentes_nuevos' => [],
-            'asignaciones' => [[
-                'profesor_ref' => (string) $prof->id,
-                'curso' => '1°A',
-                'tipo_rol' => 'asignatura',
-                'asignatura' => 'Matemática',
-                'confianza' => 'alta',
-            ]],
-            'no_reconocidos' => [],
-        ], JSON_UNESCAPED_UNICODE);
+        $this->crearDocente('Ana Morales', 'ana@colegio.cl', 'Profesor de Asignatura');
 
         Http::fake([
-            '*' => Http::sequence()
-                ->push(['error' => ['message' => 'Request too large for model', 'type' => 'tokens']], 413)
-                ->push([
-                    'choices' => [['message' => ['content' => $jsonOk], 'finish_reason' => 'stop']],
-                    'usage' => ['prompt_tokens' => 450, 'completion_tokens' => 90, 'total_tokens' => 540],
-                ], 200),
+            'https://openrouter.ai/api/v1/chat/completions' => Http::response([
+                'error' => ['message' => 'Request too large for model'],
+            ], 413),
         ]);
 
-        $this->actingAs($admin)
-            ->postJson('/admin/asignacion-ia/analizar', [
-                'instrucciones' => 'Asigna a Ana Morales en Matemática de 1°A.',
-            ])
-            ->assertOk()
-            ->assertJsonPath('asignaciones.0.curso_id', $curso1A)
-            ->assertJsonPath('asignaciones.0.asignatura_id', $mate1A);
+        $this->actingAs($admin)->postJson('/admin/asignacion-ia/analizar', [
+            'instrucciones' => 'Asigna a Ana Morales en Matemática de 1°A.',
+        ])->assertUnprocessable();
 
-        Http::assertSentCount(2);
+        Http::assertSentCount(1);
         Http::assertSent(function ($request) use ($curso1A, $mate1A) {
             $body = json_encode($request->data());
 

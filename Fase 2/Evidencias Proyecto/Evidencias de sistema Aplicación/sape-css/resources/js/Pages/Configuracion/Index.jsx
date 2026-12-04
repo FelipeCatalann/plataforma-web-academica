@@ -11,7 +11,6 @@ import {
     sincronizarPreferenciasDesdeServidor,
     PREFERENCIAS_DEFAULT,
     VARIANTES_MODO_OSCURO,
-    MODELOS_GROQ_SISTEMA,
     OPCIONES_TONO_IA,
     OPCIONES_EXTENSION_IA,
     OPCIONES_PRECISION_IA,
@@ -82,13 +81,8 @@ const CRITERIOS_CORREO = [
 ];
 
 export default function ConfiguracionIndex({
-    iaConfigurada = false,
-    iaSistemaConfigurada = false,
-    modeloIA = PREFERENCIAS_DEFAULT.modeloActivoNombre,
-    proveedorIA = 'Groq Cloud',
     configuracionIA = null,
     configuracionInstitucional = null,
-    planesColegio = [],
     rolInfo = {
         esAdministrador: false,
         esProfesorJefe: false,
@@ -141,24 +135,7 @@ export default function ConfiguracionIndex({
     const [mensajeGuardado, setMensajeGuardado] = useState('');
     const [errorGuardado, setErrorGuardado] = useState('');
 
-    // Estado sincronizado con el servidor para modelos, plan institucional y configuración IA
-    const [modelosSistema] = useState(
-        () => configuracionIA?.modelos_sistema || MODELOS_GROQ_SISTEMA
-    );
-    const [modelosPersonalizados, setModelosPersonalizados] = useState(
-        () => configuracionIA?.modelos_personalizados || []
-    );
     const [institucional, setInstitucional] = useState(() => configuracionInstitucional);
-    const [conexionActiva, setConexionActiva] = useState(
-        () =>
-            configuracionIA?.conexion_activa || {
-                configurada: iaConfigurada,
-                modelo_nombre: modeloIA,
-                proveedor_nombre: proveedorIA,
-                origen: iaSistemaConfigurada ? 'servidor_env' : 'ninguna',
-                plan_nombre: configuracionInstitucional?.plan_nombre || 'Groq Cloud · Free Key',
-            }
-    );
     const [metricasConsumo, setMetricasConsumo] = useState(
         () =>
             configuracionIA?.metricas_consumo || {
@@ -203,14 +180,8 @@ export default function ConfiguracionIndex({
         if (configuracionIA) {
             const sincronizadas = sincronizarPreferenciasDesdeServidor(configuracionIA);
             setPreferencias(sincronizadas);
-            if (Array.isArray(configuracionIA.modelos_personalizados)) {
-                setModelosPersonalizados(configuracionIA.modelos_personalizados);
-            }
             if (configuracionIA.metricas_consumo) {
                 setMetricasConsumo(configuracionIA.metricas_consumo);
-            }
-            if (configuracionIA.conexion_activa) {
-                setConexionActiva(configuracionIA.conexion_activa);
             }
         }
     }, [configuracionIA]);
@@ -249,9 +220,10 @@ export default function ConfiguracionIndex({
         }, 4500);
     };
 
-    const todosLosModelos = [...modelosSistema, ...modelosPersonalizados];
-    const modeloActivoObj =
-        todosLosModelos.find((m) => m.id === preferencias.modeloActivoId) || modelosSistema[0];
+    const iaInstitucionalActiva = institucional?.proveedor === 'openrouter' && institucional.configurada;
+    const modeloActivoObj = iaInstitucionalActiva
+        ? { id: 'institucional', model_id: institucional.modelo_chat, nombre: institucional.modelo_nombre }
+        : null;
 
     const seleccionarPaleta = (idPaleta) => {
         const nuevas = guardarPreferenciasSape({ paleta: idPaleta });
@@ -267,14 +239,8 @@ export default function ConfiguracionIndex({
         if (configServidor) {
             const nuevas = sincronizarPreferenciasDesdeServidor(configServidor);
             setPreferencias(nuevas);
-            if (Array.isArray(configServidor.modelos_personalizados)) {
-                setModelosPersonalizados(configServidor.modelos_personalizados);
-            }
             if (configServidor.metricas_consumo) {
                 setMetricasConsumo(configServidor.metricas_consumo);
-            }
-            if (configServidor.conexion_activa) {
-                setConexionActiva(configServidor.conexion_activa);
             }
         }
         if (configInstServidor) {
@@ -588,15 +554,7 @@ export default function ConfiguracionIndex({
                             <div className="flex items-center justify-between text-xs gap-2">
                                 <span className="text-slate-500 font-medium shrink-0">Modelo IA</span>
                                 <span className="font-extrabold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200 truncate max-w-[155px]">
-                                    <NombreModeloIA
-                                        modelo={
-                                            conexionActiva?.modelo_nombre
-                                                ? conexionActiva
-                                                : modeloActivoObj || PREFERENCIAS_DEFAULT.modeloActivoNombre
-                                        }
-                                        modelId={conexionActiva?.modelo || modeloActivoObj?.model_id}
-                                        mostrarTecnico={false}
-                                    />
+                                    {modeloActivoObj?.nombre || 'Por configurar'}
                                 </span>
                             </div>
                             <button
@@ -820,34 +778,23 @@ export default function ConfiguracionIndex({
                                                 Configuración de IA y Agentes
                                             </h2>
                                             <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                                                Gestiona tus modelos de inteligencia artificial, estilo de respuesta y plantillas.
+                                                Configura la IA del colegio, el estilo de respuesta y las plantillas.
                                             </p>
                                         </div>
 
                                         <span
                                             className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-extrabold border self-start sm:self-auto ${
-                                                conexionActiva?.configurada
+                                                iaInstitucionalActiva
                                                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                                     : 'bg-amber-50 text-amber-800 border-amber-200'
                                             }`}
                                         >
                                             <span
                                                 className={`w-2 h-2 rounded-full ${
-                                                    conexionActiva?.configurada ? 'bg-emerald-500' : 'bg-amber-500'
+                                                    iaInstitucionalActiva ? 'bg-emerald-500' : 'bg-amber-500'
                                                 }`}
                                             />
-                                            {conexionActiva?.configurada ? (
-                                                <span>
-                                                    {conexionActiva.proveedor_nombre} ·{' '}
-                                                    <NombreModeloIA
-                                                        modelo={conexionActiva}
-                                                        modelId={conexionActiva.modelo}
-                                                        variante="claro"
-                                                    />
-                                                </span>
-                                            ) : (
-                                                'Sin API Key activa'
-                                            )}
+                                            {iaInstitucionalActiva ? 'IA conectada' : 'Conexión pendiente'}
                                         </span>
                                     </div>
 
@@ -861,7 +808,7 @@ export default function ConfiguracionIndex({
                                             {
                                                 id: 'modelos',
                                                 titulo: 'Conexión y Plan',
-                                                subtitulo: 'Groq, OpenAI y claves',
+                                                subtitulo: 'Clave y modelo',
                                             },
                                             {
                                                 id: 'consumo_cuota',
@@ -913,15 +860,11 @@ export default function ConfiguracionIndex({
                                 {subTabIA === 'modelos' && (
                                     <HubIAConfiguracion
                                         esAdministrador={rolInfo.esAdministrador}
-                                        conexionActiva={conexionActiva}
                                         configuracionInstitucional={institucional}
-                                        planesColegio={planesColegio}
-                                        modelosPersonalizados={modelosPersonalizados}
                                         onServidorActualizado={(cfgIA, cfgInst) =>
                                             aplicarRespuestaServidorIA(cfgIA, null, cfgInst)
                                         }
                                         onNotificar={mostrarConfirmacion}
-                                        onError={mostrarError}
                                     />
                                 )}
 
@@ -1403,7 +1346,7 @@ export default function ConfiguracionIndex({
                                                   )
                                                 : null;
 
-                                        const modelosConConsumo = todosLosModelos.map((m) => {
+                                        const modelosConConsumo = (modeloActivoObj ? [modeloActivoObj] : []).map((m) => {
                                             const reg =
                                                 porModeloMap[m.id] ||
                                                 porModeloMap[m.model_id] ||
@@ -1432,7 +1375,7 @@ export default function ConfiguracionIndex({
                                                                     Presupuesto Mensual del Colegio
                                                                 </h3>
                                                                 <p className="text-xs text-slate-500 mt-0.5">
-                                                                    {institucional.plan_nombre} · Mes{' '}
+                                                                    Mes{' '}
                                                                     {institucional.metricas_mensuales?.mes || 'actual'}
                                                                 </p>
                                                             </div>
@@ -1693,11 +1636,7 @@ export default function ConfiguracionIndex({
                                                                     </div>
                                                                     <span className="text-[11px] text-slate-600 block">
                                                                         {pctRequests}% disponible en{' '}
-                                                                        <NombreModeloIA
-                                                                            modelo={modeloActivoObj}
-                                                                            modelId={modeloActivoObj?.model_id}
-                                                                            mostrarTecnico={false}
-                                                                        />
+                                                                        {modeloActivoObj?.nombre || 'el modelo activo'}
                                                                     </span>
                                                                 </div>
                                                             ) : (
@@ -1791,21 +1730,13 @@ export default function ConfiguracionIndex({
                                                                     <div className="space-y-1 min-w-0">
                                                                         <div className="flex flex-wrap items-center gap-2">
                                                                             <span className="text-sm font-extrabold text-slate-900">
-                                                                                <NombreModeloIA
-                                                                                    modelo={item}
-                                                                                    modelId={item.model_id}
-                                                                                    variante="claro"
-                                                                                />
+                                                                                {item.nombre}
                                                                             </span>
                                                                             {item.esActivo && (
-                                                                                <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sape-burdeo text-sape-amarillo">
+                                                                                <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-sape-burdeo text-sape-amarillo">
                                                                                     Modelo Activo
                                                                                 </span>
                                                                             )}
-                                                                            <span className="text-[11px] font-medium text-slate-500">
-                                                                                {item.proveedor_nombre || 'Groq Cloud'}
-                                                                                {item.subtitulo ? ` · ${item.subtitulo}` : ''}
-                                                                            </span>
                                                                         </div>
 
                                                                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">

@@ -87,7 +87,7 @@ class ProveedorIAAdapter
         return $proveedor === 'openai' && (bool) preg_match('/^(?:o[1-9]|gpt-5)/i', trim($model));
     }
 
-    public static function prepararPeticion(string $proveedor, array $peticion): array
+    public static function prepararPeticion(string $proveedor, array $peticion, bool $limitarSalida = true): array
     {
         $modelo = (string) ($peticion['model'] ?? '');
         $limite = (int) ($peticion['max_completion_tokens'] ?? $peticion['max_tokens'] ?? 850);
@@ -215,9 +215,9 @@ class ProveedorIAAdapter
             unset($payload['tools'], $payload['tool_choice']);
         }
 
-        if ($proveedor === 'groq' || self::esModeloRazonamientoOpenAI($proveedor, $modelo)) {
+        if ($limitarSalida && ($proveedor === 'groq' || self::esModeloRazonamientoOpenAI($proveedor, $modelo))) {
             $payload['max_completion_tokens'] = max(1, $limite);
-        } else {
+        } elseif ($limitarSalida) {
             $payload['max_tokens'] = max(1, $limite);
         }
 
@@ -633,15 +633,15 @@ class ProveedorIAAdapter
                 || str_contains($mensajeInterno, 'rpd');
 
             if ($esLimiteDiario) {
-                return "Se alcanzó la cuota diaria del plan gratuito en {$proveedorNombre}. Cambia de modelo o activa Groq Developer / OpenAI en Configuración → IA.";
+                return "Se alcanzó la cuota diaria en {$proveedorNombre}. Intenta más tarde o avisa a Dirección.";
             }
 
             $segundos = self::segundosEsperaRateLimit($response);
             if ($segundos !== null) {
-                return "El modelo alcanzó su cuota temporal de tokens por minuto en {$proveedorNombre}. Intenta de nuevo en ~{$segundos} segundos, cambia de modelo o activa Groq Developer / OpenAI.";
+                return "El modelo alcanzó su cuota temporal en {$proveedorNombre}. Intenta de nuevo en ~{$segundos} segundos.";
             }
 
-            return "Se alcanzó el límite temporal de consultas en {$proveedorNombre}. Espera unos segundos, cambia de modelo o activa Groq Developer / OpenAI.";
+            return "Se alcanzó el límite temporal de consultas en {$proveedorNombre}. Intenta más tarde.";
         }
 
         if ($status === 413) {

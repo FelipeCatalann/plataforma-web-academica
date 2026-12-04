@@ -360,8 +360,10 @@ export default function ChatbotPedagogico({
     const selectorAlumnoRef = useRef(null);
     const historialControllerRef = useRef(null);
 
+    const usaModeloDelColegio = conexionActiva?.proveedor === 'openrouter'
+        && conexionActiva?.modelo_id === 'institucional';
     const todosLosModelos = [
-        ...(conexionActiva?.origen === 'institucional_bd'
+        ...(usaModeloDelColegio || conexionActiva?.origen === 'institucional_bd'
             ? [
                   {
                       id: 'institucional',
@@ -374,7 +376,7 @@ export default function ChatbotPedagogico({
                   },
               ]
             : modelosSistema),
-        ...modelosPersonalizados,
+        ...(usaModeloDelColegio ? [] : modelosPersonalizados),
     ];
     const modeloActivoObj =
         todosLosModelos.find((m) => m.id === preferencias.modeloActivoId) || todosLosModelos[0];
@@ -874,7 +876,12 @@ export default function ChatbotPedagogico({
                 <div className="flex items-center gap-2 flex-wrap">
                     {/* Selector de Modelo IA con explicación clara de cuál es cuál */}
                     <div className="relative" ref={selectorModeloRef}>
-                        <button
+                        {usaModeloDelColegio ? (
+                            <div className="rounded-xl border border-sape-amarillo/40 px-3 py-1.5 text-sape-amarillo">
+                                <span className="block text-xs">Modelo del colegio</span>
+                                <strong className="block text-sm">{conexionActiva.modelo_nombre}</strong>
+                            </div>
+                        ) : <button
                             type="button"
                             onClick={() => setMenuModelosAbierto((v) => !v)}
                             aria-expanded={menuModelosAbierto}
@@ -897,10 +904,10 @@ export default function ChatbotPedagogico({
                             <svg className="w-3.5 h-3.5 text-sape-amarillo ml-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" />
                             </svg>
-                        </button>
+                        </button>}
 
                         <AnimatePresence>
-                            {menuModelosAbierto && (
+                            {!usaModeloDelColegio && menuModelosAbierto && (
                                 <motion.div
                                     initial={{ opacity: 0, y: 6, scale: 0.98 }}
                                     animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -962,10 +969,10 @@ export default function ChatbotPedagogico({
 
                                     <div className="px-3 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
                                         <Link
-                                            href="/configuracion?seccion=ia_correo&tab=modelos#agregar-modelo-api-key"
+                                            href="/configuracion?seccion=ia_correo&tab=modelos"
                                             className="text-xs font-extrabold text-sape-burdeo hover:underline"
                                         >
-                                            + Agregar modelo con API Key
+                                            Configuración de IA
                                         </Link>
                                     </div>
                                 </motion.div>

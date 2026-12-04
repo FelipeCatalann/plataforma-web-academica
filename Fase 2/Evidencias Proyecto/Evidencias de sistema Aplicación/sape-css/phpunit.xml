@@ -21,7 +21,7 @@
         </include>
     </source>
     <php>
-        <server name="GROQ_API_KEY" value="clave-ficticia-para-phpunit"/>
+        <server name="OPENROUTER_API_KEY" value="clave-ficticia-para-phpunit"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

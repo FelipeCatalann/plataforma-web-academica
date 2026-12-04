@@ -33,7 +33,7 @@ class ChatbotToolCallingTest extends TestCase
         parent::setUp();
 
         Http::preventStrayRequests();
-        config()->set('services.ia.groq_api_key', 'gsk_prueba_tool_calling_123456');
+        config()->set('services.ia.openrouter_api_key', 'gsk_prueba_tool_calling_123456');
 
         $this->profesorJefe = User::factory()->create();
         $this->profesorJefe->assignRole(Role::findOrCreate('Profesor Jefe', 'web'));
@@ -163,7 +163,7 @@ class ChatbotToolCallingTest extends TestCase
     public function test_consulta_general_no_envia_nomina_ni_herramientas(): void
     {
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::response([
+            'https://openrouter.ai/api/v1/chat/completions' => Http::response([
                 'choices' => [['finish_reason' => 'stop', 'message' => ['content' => 'Puedes aplicar evaluaciones formativas del Decreto 67.']]],
                 'usage' => ['prompt_tokens' => 280, 'completion_tokens' => 45, 'total_tokens' => 325],
             ], 200),
@@ -188,7 +188,7 @@ class ChatbotToolCallingTest extends TestCase
     public function test_consulta_de_notas_bajo_el_umbral_solo_envia_y_ejecuta_la_herramienta_de_riesgo(): void
     {
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push([
                     'choices' => [[
                         'finish_reason' => 'tool_calls',
@@ -236,13 +236,13 @@ class ChatbotToolCallingTest extends TestCase
         $this->assertSame(['listar_estudiantes_riesgo'], $nombresTools);
         $parametros = $peticion['tools'][0]['function']['parameters'];
         $this->assertNotContains('asignatura', $parametros['required'] ?? []);
-        $this->assertEqualsCanonicalizing(['string', 'null'], (array) $parametros['properties']['asignatura']['type']);
+        $this->assertSame('string', $parametros['properties']['asignatura']['type']);
     }
 
     public function test_flujo_completo_tool_calling_ejecuta_herramientas_anonimizadas_y_restaura_identidades(): void
     {
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push([
                     'choices' => [[
                         'finish_reason' => 'tool_calls',
@@ -320,7 +320,7 @@ class ChatbotToolCallingTest extends TestCase
     public function test_profesor_de_asignatura_tiene_herramientas_restringidas_a_sus_ramos_y_sin_asistencia_individual(): void
     {
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push([
                     'choices' => [[
                         'finish_reason' => 'tool_calls',
@@ -395,7 +395,7 @@ class ChatbotToolCallingTest extends TestCase
     public function test_administrador_puede_consultar_resumen_de_todos_los_cursos_del_colegio(): void
     {
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push([
                     'choices' => [[
                         'finish_reason' => 'tool_calls',
@@ -432,61 +432,40 @@ class ChatbotToolCallingTest extends TestCase
         $this->assertStringNotContainsString('Camila', $toolMsg['content']);
     }
 
-    public function test_anthropic_soporta_tool_use_y_tool_result_nativos(): void
+    public function test_openrouter_exige_retencion_cero_en_todas_las_rondas_con_herramientas(): void
     {
-        $this->actingAs($this->admin)->postJson(route('configuracion.guardar-ia'), [
-            'accion' => 'guardar_institucional',
-            'plan_activo' => 'pago_anthropic',
-            'proveedor' => 'anthropic',
-            'api_key' => 'sk-ant-prueba-tools-8888',
-            'modelo_chat' => 'claude-3-5-haiku-latest',
-            'modelo_informes' => 'claude-3-5-haiku-latest',
-        ])->assertOk();
-
         Http::fake([
-            'https://api.anthropic.com/v1/messages' => Http::sequence()
-                ->push([
-                    'stop_reason' => 'tool_use',
-                    'content' => [[
-                        'type' => 'tool_use',
-                        'id' => 'toolu_sem_01',
-                        'name' => 'comparar_semestres_curso',
-                        'input' => ['asignatura' => 'Matemática'],
-                    ]],
-                    'usage' => ['input_tokens' => 300, 'output_tokens' => 40],
-                ], 200)
-                ->push([
-                    'stop_reason' => 'end_turn',
-                    'content' => [[
-                        'type' => 'text',
-                        'text' => 'En Matemática hubo una baja importante en [ALUMNO_1] durante el segundo semestre.',
-                    ]],
-                    'usage' => ['input_tokens' => 450, 'output_tokens' => 55],
-                ], 200),
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
+                ->push(['choices' => [[
+                    'finish_reason' => 'tool_calls',
+                    'message' => ['tool_calls' => [[
+                        'id' => 'call_sem_01',
+                        'type' => 'function',
+                        'function' => ['name' => 'comparar_semestres_curso', 'arguments' => '{"asignatura":"Matemática"}'],
+                    ]]],
+                ]]])
+                ->push(['choices' => [[
+                    'finish_reason' => 'stop',
+                    'message' => ['content' => 'Hubo una baja importante en [ALUMNO_1] durante el segundo semestre.'],
+                ]]]),
         ]);
 
-        $res = $this->actingAs($this->profesorJefe)->postJson(route('chat.pedagogico'), [
+        $this->actingAs($this->profesorJefe)->postJson(route('chat.pedagogico'), [
             'mensaje' => '¿Cómo cambió Matemática entre semestre 1 y 2?',
             'curso_id' => $this->cursoId,
-        ])->assertOk();
+        ])->assertOk()->assertJsonPath('herramientas_usadas', ['Comparativa semestral']);
 
-        $res->assertJsonPath('herramientas_usadas', ['Comparativa semestral']);
-        $this->assertStringContainsString('Valentina Mendoza Silva', (string) $res->json('respuesta'));
-
-        $primera = Http::recorded()[0][0]->data();
-        $this->assertArrayHasKey('input_schema', $primera['tools'][0]);
-
-        $segunda = Http::recorded()[1][0]->data();
-        $ultimoMensaje = end($segunda['messages']);
-        $this->assertSame('user', $ultimoMensaje['role']);
-        $this->assertSame('tool_result', $ultimoMensaje['content'][0]['type']);
-        $this->assertSame('toolu_sem_01', $ultimoMensaje['content'][0]['tool_use_id']);
+        Http::assertSentCount(2);
+        foreach (Http::recorded() as [$request]) {
+            $this->assertTrue($request['provider']['zdr']);
+            $this->assertSame('deny', $request['provider']['data_collection']);
+        }
     }
 
     public function test_degradacion_automatica_cuando_el_modelo_no_soporta_tools(): void
     {
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push(['error' => ['code' => 'tool_use_failed', 'message' => 'Model does not support tools']], 400)
                 ->push([
                     'choices' => [['finish_reason' => 'stop', 'message' => ['content' => 'Respuesta en modo clásico para [ALUMNO_1].']]],
@@ -512,7 +491,7 @@ class ChatbotToolCallingTest extends TestCase
     public function test_no_restaura_tokens_no_expuestos_ni_frases_genericas_en_estudiantes_sin_riesgo(): void
     {
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push([
                     'choices' => [[
                         'finish_reason' => 'tool_calls',
@@ -570,7 +549,7 @@ class ChatbotToolCallingTest extends TestCase
         ];
 
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push($callRespuesta, 200)
                 ->push($callRespuesta, 200)
                 ->push([

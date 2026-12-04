@@ -1,6 +1,6 @@
 import { auditProvider, button, inertia, login, provider, request, reset, signOut } from '../support/ensayo';
 
-const model = 'llama-3.3-70b-versatile';
+const model = 'openai/gpt-oss-120b';
 const configIA = (accion, fields = {}) => request('POST', '/configuracion/ia', { accion, ...fields });
 const connection = () => request('POST', '/configuracion/probar-ia', { verificar_respuesta: true });
 const openIA = () => {
@@ -23,18 +23,18 @@ describe('E2E · Configuración de IA con proveedor controlado', () => {
     it('E2E-015 el docente puede abrir configuración y no puede administrar el plan institucional', () => {
         login('asignatura');
         openIA();
-        button(/Probar conexión/i).should('be.visible');
-        button(/Guardar.*plan institucional/i).should('not.exist');
+        cy.contains(/Modelo del colegio/i).should('be.visible');
+        button(/Guardar clave|Guardar modelo/i).should('not.exist');
         configIA('guardar_institucional').its('status').should('eq', 403);
     });
 
-    it('CYP-CFG-001 guarda preferencias y las aplica al modelo elegido', () => {
+    it('CYP-CFG-001 guarda preferencias y las aplica al modelo del colegio', () => {
         login('asignatura');
         inertia('/configuracion', ({ props }) => {
-            const selected = props.configuracionIA.modelos_sistema.find((entry) => entry.model_id === 'openai/gpt-oss-20b');
+            const selected = props.configuracionIA.modelos_sistema.find((entry) => entry.model_id === model);
             expect(selected).to.exist;
             configIA('actualizar_preferencias', {
-                modelo_activo_id: selected.id, modelo_chat_id: selected.id, tono_ia: 'cercano_familia', extension_ia: 'breve',
+                tono_ia: 'cercano_familia', extension_ia: 'breve',
             }).its('status').should('eq', 200);
             cy.visit('/configuracion');
             cy.reload();
@@ -49,49 +49,35 @@ describe('E2E · Configuración de IA con proveedor controlado', () => {
     });
 
     it('CYP-CFG-002 guarda el plan institucional como director y rechaza la misma acción como docente', () => {
-        const plan = {
-            plan_activo: 'gratuito_groq', proveedor: 'groq', modelo_chat: model, modelo_informes: model,
-            permitir_clave_personal_docentes: false,
-        };
+        const plan = { api_key: 'sk-or-institucional-cypress' };
         login('director');
         configIA('guardar_institucional', plan).then(({ status, body }) => {
             expect(status).to.eq(200);
-            expect(body.configuracionInstitucional).to.include({ plan_activo: 'gratuito_groq' });
+            expect(body.configuracionInstitucional).to.include({ plan_activo: 'pago_openrouter' });
         });
         signOut();
         login('asignatura');
         configIA('guardar_institucional', plan).its('status').should('eq', 403);
     });
 
-    it('CYP-CFG-003 añade, activa y elimina un modelo personal de ensayo', () => {
+    it('CYP-CFG-003 impide activar un modelo con clave personal', () => {
         login('asignatura');
         configIA('agregar_modelo', {
-            proveedor: 'groq', model_id: model, nombre: 'Modelo de ensayo', activar_inmediatamente: true,
             api_key: 'FICTICIA-ENSAYO-SIN-ACCESO',
-        }).then(({ status, body }) => {
-            expect(status).to.eq(200);
-            const added = body.configuracionIA.modelos_personalizados[0];
-            expect(added.nombre).to.eq('Modelo de ensayo');
-            expect(body.configuracionIA.modelo_activo_id).to.eq(added.id);
-            configIA('eliminar_modelo', { modelo_id: added.id }).then(({ status: removed, body: result }) => {
-                expect(removed).to.eq(200);
-                expect(result.configuracionIA.modelos_personalizados).to.be.empty;
-                expect(result.configuracionIA.modelo_activo_id).not.to.eq(added.id);
-            });
+        }).its('status').should('eq', 403);
+        inertia('/configuracion', ({ props }) => {
+            expect(props.configuracionIA.modelos_personalizados).to.be.empty;
+            expect(props.configuracionIA.modelo_activo_id).to.eq('institucional');
         });
     });
 
-    it('CYP-CFG-004 muestra en pantalla una conexión exitosa y una fallida', () => {
-        login('asignatura');
-        openIA();
-        cy.intercept('POST', '/configuracion/probar-ia').as('probar');
-        button(/^Probar conexión$/i).click();
-        cy.wait('@probar').its('response.body.ok').should('eq', true);
+    it('CYP-CFG-004 informa una conexión exitosa y una fallida', () => {
+        login('director');
+        connection().its('body.ok').should('eq', true);
         provider('500');
-        button(/^Probar conexión$/i).should('be.enabled').click();
-        cy.wait('@probar').then(({ response }) => {
-            expect(response.statusCode).to.eq(502);
-            expect(response.body.ok).to.eq(false);
+        connection().then(({ status, body }) => {
+            expect(status).to.eq(502);
+            expect(body.ok).to.eq(false);
         });
     });
 
@@ -111,7 +97,7 @@ describe('E2E · Configuración de IA con proveedor controlado', () => {
         provider('429');
         configIA('consultar_cuota').its('status').should('eq', 502);
         auditProvider().should('have.length', 1);
-        connection().its('body.ok').should('eq', false);
+        connection().its('status').should('eq', 403);
     });
 
     it('CYP-CFG-006 explica cuando la instalación de ensayo no tiene una clave', () => {

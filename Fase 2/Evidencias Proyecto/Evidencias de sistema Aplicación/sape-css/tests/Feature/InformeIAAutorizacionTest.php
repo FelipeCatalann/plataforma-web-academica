@@ -32,7 +32,7 @@ class InformeIAAutorizacionTest extends TestCase
 
         Http::preventStrayRequests();
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::response([
+            'https://openrouter.ai/api/v1/chat/completions' => Http::response([
                 'choices' => [['message' => ['content' => '[ESTUDIANTE] ([RUN]) de [CURSO].']]],
             ]),
         ]);
@@ -41,7 +41,8 @@ class InformeIAAutorizacionTest extends TestCase
             $mock->shouldReceive('resolverCredencialesAgente')->andReturn([
                 'api_key' => 'clave-ficticia',
                 'headers' => ['Authorization' => 'Bearer clave-ficticia'],
-                'base_url' => 'https://api.groq.com/openai/v1',
+                'base_url' => 'https://openrouter.ai/api/v1',
+                'proveedor' => 'openrouter',
                 'model' => 'modelo-ficticio',
                 'temperature' => 0.2,
                 'max_tokens' => 800,
@@ -148,7 +149,7 @@ class InformeIAAutorizacionTest extends TestCase
         Http::swap(new Factory);
         Http::preventStrayRequests();
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::failedConnection(),
+            'https://openrouter.ai/api/v1/chat/completions' => Http::failedConnection(),
         ]);
 
         $this->actingAs($this->jefe)->postJson(route('informes.generar'), $this->solicitud())

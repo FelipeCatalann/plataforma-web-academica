@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ConfiguracionIAInstitucional;
 use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -17,6 +18,29 @@ class ConfiguracionIAService
     private const MODELO_LLAMA_RETIRADO = 'llama-3.3-70b-versatile';
 
     public const MODELO_INSTITUCIONAL_ID = 'institucional';
+
+    private const MODELOS_CATALOGO_INSTITUCIONAL = [
+        self::MODELO_CHAT_DEFAULT => [
+            'nombre' => 'Uso diario', 'descripcion' => 'Consultas y mensajes',
+            'nombre_tecnico' => 'GPT-OSS 120B', 'autor' => 'OpenAI',
+        ],
+        'z-ai/glm-5.3-flash' => [
+            'nombre' => 'Equilibrado', 'descripcion' => 'Chat e informes',
+            'nombre_tecnico' => 'GLM 5.3 Flash', 'autor' => 'Z.ai',
+        ],
+        'deepseek/deepseek-v4.1-flash-1017' => [
+            'nombre' => 'Análisis detallado', 'descripcion' => 'Informes complejos',
+            'nombre_tecnico' => 'DeepSeek V4.1 Flash 1017', 'autor' => 'DeepSeek',
+        ],
+    ];
+
+    private const CONSULTAS_REFERENCIA = 100;
+
+    private const TOKENS_ENTRADA_REFERENCIA = 8000;
+
+    private const TOKENS_SALIDA_REFERENCIA = 2000;
+
+    private const TOPE_CATALOGO_USD = 0.30;
 
     public const PROVEEDORES = [
         'groq' => [
@@ -358,27 +382,13 @@ class ConfiguracionIAService
     public function obtenerConfiguracionInstitucionalPublica(bool $incluirDetallesAdmin = false): array
     {
         $inst = ConfiguracionIAInstitucional::vigente();
-        $envGroqKey = trim((string) config('services.ia.groq_api_key', ''));
-        $claveBd = trim((string) ($inst?->api_key_cifrada ?? ''));
-        $tieneClaveBd = $claveBd !== '';
-        $tieneClaveEnv = $envGroqKey !== '';
-
-        $planId = $inst && array_key_exists($inst->plan_activo, self::PLANES_COLEGIO)
-            ? $inst->plan_activo
-            : 'gratuito_groq';
+        $openRouter = $this->conexionInstitucionalOpenRouter($inst);
+        $tieneClaveEnv = $openRouter['clave_env'] !== '';
+        $tieneClaveBd = $openRouter['clave_bd'] !== '';
+        $planId = 'pago_openrouter';
         $planInfo = self::PLANES_COLEGIO[$planId];
-
-        $proveedorId = $inst && array_key_exists($inst->proveedor, self::PROVEEDORES)
-            ? $inst->proveedor
-            : $planInfo['proveedor'];
-        $proveedorInfo = self::PROVEEDORES[$proveedorId];
-
-        $modeloChat = trim((string) ($inst?->modelo_chat ?? ''))
-            ?: ($tieneClaveBd ? $planInfo['modelo_chat_sugerido'] : self::MODELO_CHAT_DEFAULT);
-        $modeloInformes = trim((string) ($inst?->modelo_informes ?? ''))
-            ?: ($tieneClaveBd ? $planInfo['modelo_informes_sugerido'] : self::MODELO_INFORMES_DEFAULT);
-
-        $baseUrl = trim((string) ($inst?->base_url ?? '')) ?: $proveedorInfo['base_url'];
+        $proveedorInfo = self::PROVEEDORES['openrouter'];
+        $modelo = $openRouter['modelo'];
         $origen = $tieneClaveBd ? 'institucional_bd' : ($tieneClaveEnv ? 'servidor_env' : 'pendiente');
 
         $datos = [
@@ -387,16 +397,19 @@ class ConfiguracionIAService
             'tiene_clave_env' => $tieneClaveEnv,
             'origen' => $origen,
             'plan_activo' => $planId,
-            'plan_nombre' => $planInfo['nombre'],
+            'plan_nombre' => 'IA del colegio',
             'plan_categoria' => $planInfo['categoria'],
-            'proveedor' => $proveedorId,
+            'proveedor' => 'openrouter',
             'proveedor_nombre' => $proveedorInfo['nombre'],
-            'base_url' => $baseUrl,
-            'modelo_chat' => $modeloChat,
-            'modelo_informes' => $modeloInformes,
-            'permitir_clave_personal_docentes' => $inst ? (bool) $inst->permitir_clave_personal_docentes : true,
+            'base_url' => $proveedorInfo['base_url'],
+            'modelo_chat' => $modelo,
+            'modelo_informes' => $modelo,
+            'modelo_nombre' => self::MODELOS_CATALOGO_INSTITUCIONAL[$modelo]['nombre'] ?? 'Modelo institucional',
+            'modelo_nombre_tecnico' => self::MODELOS_CATALOGO_INSTITUCIONAL[$modelo]['nombre_tecnico'] ?? $this->nombreTecnicoModelo($modelo),
+            'modelo_autor' => self::MODELOS_CATALOGO_INSTITUCIONAL[$modelo]['autor'] ?? null,
+            'permitir_clave_personal_docentes' => false,
             'solicitudes_diarias_limite' => $inst?->solicitudes_diarias_limite ?: (int) config('services.ia.solicitudes_diarias', 2000),
-            'verificada_en' => $inst?->verificada_en?->toIso8601String(),
+            'verificada_en' => $tieneClaveBd ? $inst?->verificada_en?->toIso8601String() : null,
         ];
 
         if ($incluirDetallesAdmin) {
@@ -418,7 +431,7 @@ class ConfiguracionIAService
             $alertaPct = $inst ? (int) $inst->alerta_porcentaje : 80;
             $costoMes = (float) ($metricas['costo_estimado_usd'] ?? 0.0);
 
-            $datos['api_key_masked'] = $tieneClaveBd ? $this->enmascararApiKey($claveBd) : '';
+            $datos['api_key_masked'] = $this->enmascararApiKey($openRouter['clave_bd']);
             $datos['presupuesto_mensual_usd'] = $presupuesto;
             $datos['alerta_porcentaje'] = $alertaPct;
             $datos['metricas_mensuales'] = $metricas;
@@ -471,123 +484,180 @@ class ConfiguracionIAService
         ];
     }
 
-    public function guardarConfiguracionInstitucional(User $admin, array $datos): array
+    public function guardarClaveOpenRouter(User $admin, string $clave): array
     {
-        $planId = array_key_exists($datos['plan_activo'] ?? '', self::PLANES_COLEGIO)
-            ? (string) $datos['plan_activo']
-            : 'gratuito_groq';
-        $planInfo = self::PLANES_COLEGIO[$planId];
+        $baseUrl = self::PROVEEDORES['openrouter']['base_url'];
+        $clave = trim($clave);
+        $headers = ProveedorIAAdapter::headersModelos('openrouter', $clave);
 
-        $proveedorId = array_key_exists($datos['proveedor'] ?? '', self::PROVEEDORES)
-            ? (string) $datos['proveedor']
-            : $planInfo['proveedor'];
-        $proveedorInfo = self::PROVEEDORES[$proveedorId];
+        try {
+            $respuesta = ConexionIA::cliente($baseUrl, $headers, 10)->get('key');
+        } catch (ConnectionException) {
+            throw ValidationException::withMessages(['api_key' => 'No pudimos verificar la clave. Intenta nuevamente.']);
+        }
 
-        $baseUrl = ConexionIA::validarBaseUrl((string) (($datos['base_url'] ?? '') ?: $proveedorInfo['base_url']));
-        $modeloChat = trim((string) ($datos['modelo_chat'] ?? '')) ?: $planInfo['modelo_chat_sugerido'];
-        $modeloInformes = trim((string) ($datos['modelo_informes'] ?? '')) ?: $modeloChat;
+        $datosClave = $respuesta->json('data');
+        $esClaveDeGestion = ($datosClave['is_management_key'] ?? null) === true;
+        if (! $respuesta->successful() || ! is_array($datosClave) || $esClaveDeGestion) {
+            $mensaje = in_array($respuesta->status(), [401, 403], true) || $esClaveDeGestion
+                ? 'Ingresa una clave API de OpenRouter que pueda generar respuestas.'
+                : 'No pudimos verificar la clave. Intenta nuevamente.';
+            throw ValidationException::withMessages(['api_key' => $mensaje]);
+        }
 
-        $inst = ConfiguracionIAInstitucional::query()->firstOrNew([
-            'clave' => ConfiguracionIAInstitucional::CLAVE_PRINCIPAL,
-        ]);
+        return $this->guardarConfiguracionOpenRouter($admin, clave: $clave);
+    }
 
-        $nuevaClave = trim((string) ($datos['api_key'] ?? ''));
-        if ($proveedorId === 'openrouter' && $nuevaClave === '' && empty($datos['limpiar_api_key'])
-            && ($inst->proveedor !== 'openrouter' || empty($inst->api_key_cifrada))) {
-            throw ValidationException::withMessages([
-                'api_key' => 'Ingresa una API Key de OpenRouter para activar este plan.',
+    public function obtenerCatalogoInstitucional(): ?array
+    {
+        $conexion = $this->conexionInstitucionalOpenRouter(ConfiguracionIAInstitucional::vigente());
+        $clave = $conexion['clave_bd'] ?: $conexion['clave_env'];
+
+        if ($clave === '') {
+            throw ValidationException::withMessages(['api_key' => 'Configura la clave de IA del colegio para consultar los modelos.']);
+        }
+
+        $baseUrl = self::PROVEEDORES['openrouter']['base_url'];
+        $headers = ProveedorIAAdapter::headersModelos('openrouter', $clave);
+        try {
+            $respuesta = ConexionIA::cliente($baseUrl, $headers, 10)->get('models', [
+                'input_modalities' => 'text',
+                'output_modalities' => 'text',
+                'zdr' => 'true',
             ]);
+        } catch (ConnectionException) {
+            return null;
         }
 
-        if (! empty($datos['limpiar_api_key'])) {
-            $inst->api_key_cifrada = null;
-        } elseif ($nuevaClave !== '') {
-            $inst->api_key_cifrada = $nuevaClave;
+        $datos = $respuesta->json('data');
+        if (! $respuesta->successful() || ! is_array($datos) || ! array_is_list($datos)) {
+            return null;
         }
 
-        $inst->plan_activo = $planId;
-        $inst->proveedor = $proveedorId;
-        $inst->base_url = $baseUrl;
-        $inst->modelo_chat = Str::limit($modeloChat, 120, '');
-        $inst->modelo_informes = Str::limit($modeloInformes, 120, '');
+        $opciones = self::MODELOS_CATALOGO_INSTITUCIONAL;
+        $disponibles = array_fill_keys(array_keys($opciones), null);
+        foreach ($datos as $modelo) {
+            $id = $modelo['id'] ?? null;
+            if (! is_string($id) || ! isset($opciones[$id]) || isset($disponibles[$id])) {
+                continue;
+            }
 
-        if (array_key_exists('presupuesto_mensual_usd', $datos) && $datos['presupuesto_mensual_usd'] !== null) {
-            $inst->presupuesto_mensual_usd = max(0, (float) $datos['presupuesto_mensual_usd']);
-        } elseif (! $inst->exists) {
-            $inst->presupuesto_mensual_usd = (float) $planInfo['presupuesto_sugerido_usd'];
+            if (ProveedorIAAdapter::filtrarModelosChat([$modelo], 'openrouter') === []
+                || ! in_array('tools', (array) ($modelo['supported_parameters'] ?? []), true)) {
+                continue;
+            }
+
+            $costo = $this->costoReferenciaCatalogo((array) ($modelo['pricing'] ?? []));
+            if ($costo === null || $costo > self::TOPE_CATALOGO_USD) {
+                continue;
+            }
+
+            $disponibles[$id] = $opciones[$id] + [
+                'id' => $id,
+                'costo_estimado_usd_100' => $costo,
+                'nivel_gasto' => match (true) {
+                    $costo <= 0.10 => 'bajo',
+                    $costo <= 0.20 => 'medio',
+                    default => 'alto',
+                },
+            ];
         }
 
-        if (array_key_exists('alerta_porcentaje', $datos) && $datos['alerta_porcentaje'] !== null) {
-            $inst->alerta_porcentaje = min(100, max(10, (int) $datos['alerta_porcentaje']));
+        return array_values(array_filter($disponibles));
+    }
+
+    public function guardarModeloInstitucionalOpenRouter(User $admin, string $modelo): ?array
+    {
+        $catalogo = $this->obtenerCatalogoInstitucional();
+        if ($catalogo === null) {
+            return null;
         }
 
-        if (array_key_exists('solicitudes_diarias_limite', $datos) && $datos['solicitudes_diarias_limite'] !== null) {
-            $inst->solicitudes_diarias_limite = max(100, min(50000, (int) $datos['solicitudes_diarias_limite']));
-        } elseif (! $inst->exists) {
-            $inst->solicitudes_diarias_limite = (int) $planInfo['solicitudes_diarias_sugeridas'];
+        if (! in_array($modelo, array_column($catalogo, 'id'), true)) {
+            throw ValidationException::withMessages(['modelo_id' => 'Este modelo ya no está disponible. Elige otra opción del catálogo.']);
         }
 
-        if (array_key_exists('permitir_clave_personal_docentes', $datos) && $datos['permitir_clave_personal_docentes'] !== null) {
-            $inst->permitir_clave_personal_docentes = (bool) $datos['permitir_clave_personal_docentes'];
-        }
+        return $this->guardarConfiguracionOpenRouter($admin, modelo: $modelo);
+    }
 
-        if (! empty($datos['verificada'])) {
-            $inst->verificada_en = now();
-        }
+    private function guardarConfiguracionOpenRouter(User $admin, ?string $clave = null, ?string $modelo = null): array
+    {
+        DB::transaction(function () use ($admin, $clave, $modelo): void {
+            $inst = ConfiguracionIAInstitucional::query()->lockForUpdate()->firstOrCreate([
+                'clave' => ConfiguracionIAInstitucional::CLAVE_PRINCIPAL,
+            ]);
 
-        $inst->actualizado_por = $admin->id;
-        $inst->save();
+            if ($inst->proveedor !== 'openrouter') {
+                $inst->api_key_cifrada = null;
+                $inst->verificada_en = null;
+            }
+            if ($clave !== null) {
+                $inst->api_key_cifrada = $clave;
+                $inst->verificada_en = now();
+            }
+
+            $modelo ??= $this->modeloInstitucionalOpenRouter($inst);
+            $inst->fill([
+                'plan_activo' => 'pago_openrouter',
+                'proveedor' => 'openrouter',
+                'base_url' => self::PROVEEDORES['openrouter']['base_url'],
+                'modelo_chat' => $modelo,
+                'modelo_informes' => $modelo,
+                'permitir_clave_personal_docentes' => false,
+                'actualizado_por' => $admin->id,
+            ])->save();
+        });
 
         return $this->obtenerConfiguracionInstitucionalPublica(true);
+    }
+
+    private function costoReferenciaCatalogo(array $precios): ?float
+    {
+        $entrada = $precios['prompt'] ?? null;
+        $salida = $precios['completion'] ?? null;
+        $cargoSolicitud = $precios['request'] ?? 0;
+
+        foreach ([$entrada, $salida, $cargoSolicitud] as $precio) {
+            if (! is_numeric($precio) || ! is_finite((float) $precio) || (float) $precio < 0) {
+                return null;
+            }
+        }
+
+        return round((self::TOKENS_ENTRADA_REFERENCIA * (float) $entrada
+            + self::TOKENS_SALIDA_REFERENCIA * (float) $salida
+            + (float) $cargoSolicitud) * self::CONSULTAS_REFERENCIA, 9);
+    }
+
+    /** @return array{clave_env: string, clave_bd: string, modelo: string} */
+    private function conexionInstitucionalOpenRouter(?ConfiguracionIAInstitucional $inst): array
+    {
+        $esOpenRouter = $inst?->proveedor === 'openrouter';
+
+        return [
+            'clave_env' => trim((string) config('services.ia.openrouter_api_key')),
+            'clave_bd' => $esOpenRouter ? trim((string) $inst->api_key_cifrada) : '',
+            'modelo' => $this->modeloInstitucionalOpenRouter($inst),
+        ];
+    }
+
+    private function modeloInstitucionalOpenRouter(?ConfiguracionIAInstitucional $inst): string
+    {
+        return ($inst?->proveedor === 'openrouter' ? trim((string) $inst->modelo_chat) : '')
+            ?: self::MODELO_CHAT_DEFAULT;
     }
 
     public function obtenerConfiguracionPublica(?User $user): array
     {
         $cruda = $this->obtenerConfiguracionCruda($user);
-        $personalizados = [];
-
-        foreach ($cruda['modelos_personalizados'] ?? [] as $modelo) {
-            if (! is_array($modelo) || empty($modelo['id']) || empty($modelo['model_id'])) {
-                continue;
-            }
-            $proveedorId = $modelo['proveedor'] ?? 'groq';
-            $proveedorInfo = self::PROVEEDORES[$proveedorId] ?? self::PROVEEDORES['custom'];
-            $rawKey = (string) ($modelo['api_key'] ?? '');
-
-            $personalizados[] = [
-                'id' => (string) $modelo['id'],
-                'model_id' => (string) $modelo['model_id'],
-                'nombre' => (string) ($modelo['nombre'] ?? $this->nombreLegibleModelo((string) $modelo['model_id'])),
-                'nombre_tecnico' => $this->nombreTecnicoModelo((string) $modelo['model_id']),
-                'subtitulo' => (string) ($modelo['subtitulo'] ?? ($proveedorInfo['nombre'].' · Clave propia')),
-                'proveedor' => $proveedorId,
-                'proveedor_nombre' => $proveedorInfo['nombre'],
-                'base_url' => (string) ($modelo['base_url'] ?? $proveedorInfo['base_url']),
-                'origen' => 'usuario',
-                'tiene_api_key' => $rawKey !== '',
-                'api_key_masked' => $this->enmascararApiKey($rawKey),
-            ];
-        }
-
-        $todosLosModelos = array_merge(self::MODELOS_SISTEMA, $personalizados);
-        $idsDisponibles = array_merge([self::MODELO_INSTITUCIONAL_ID], array_column($todosLosModelos, 'id'));
-
-        $modeloActivoId = in_array($cruda['modelo_activo_id'], $idsDisponibles, true)
-            ? $cruda['modelo_activo_id']
-            : self::MODELO_CHAT_DEFAULT;
-
-        $modeloChatId = in_array($cruda['modelo_chat_id'], $idsDisponibles, true)
-            ? $cruda['modelo_chat_id']
-            : self::MODELO_CHAT_DEFAULT;
-
-        $modeloInformesId = in_array($cruda['modelo_informes_id'], $idsDisponibles, true)
-            ? $cruda['modelo_informes_id']
-            : self::MODELO_INFORMES_DEFAULT;
-
         $credencialActiva = $this->resolverCredencialesAgente($user, 'chat');
-        $modeloActivoObj = collect($todosLosModelos)->firstWhere('id', $modeloActivoId);
-        $nombreActivo = $modeloActivoObj['nombre'] ?? $credencialActiva['modelo_nombre'];
-        $proveedorActivo = $modeloActivoObj['proveedor_nombre'] ?? $credencialActiva['proveedor_nombre'];
+        $modelo = [
+            'id' => self::MODELO_INSTITUCIONAL_ID,
+            'model_id' => $credencialActiva['model'],
+            'nombre' => $credencialActiva['modelo_nombre'],
+            'proveedor' => $credencialActiva['proveedor'],
+            'proveedor_nombre' => 'Modelo del colegio',
+            'origen' => 'institucional',
+        ];
 
         $metricasCrudas = is_array($cruda['metricas_consumo'] ?? null)
             ? $cruda['metricas_consumo']
@@ -602,16 +672,13 @@ class ConfiguracionIAService
             'por_modelo' => is_array($metricasCrudas['por_modelo'] ?? null) ? $metricasCrudas['por_modelo'] : [],
         ];
 
-        $planActivoId = (string) ($credencialActiva['plan_activo'] ?? 'gratuito_groq');
-        $planActivoInfo = self::PLANES_COLEGIO[$planActivoId] ?? self::PLANES_COLEGIO['gratuito_groq'];
-
         return [
-            'modelo_activo_id' => $modeloActivoId,
-            'modelo_activo_nombre' => $nombreActivo,
-            'modelo_activo_proveedor' => $proveedorActivo,
-            'usar_mismo_modelo_agentes' => (bool) ($cruda['usar_mismo_modelo_agentes'] ?? true),
-            'modelo_chat_id' => $modeloChatId,
-            'modelo_informes_id' => $modeloInformesId,
+            'modelo_activo_id' => self::MODELO_INSTITUCIONAL_ID,
+            'modelo_activo_nombre' => $modelo['nombre'],
+            'modelo_activo_proveedor' => $modelo['proveedor_nombre'],
+            'usar_mismo_modelo_agentes' => true,
+            'modelo_chat_id' => self::MODELO_INSTITUCIONAL_ID,
+            'modelo_informes_id' => self::MODELO_INSTITUCIONAL_ID,
             'tono_ia' => (string) ($cruda['tono_ia'] ?? 'formal_decreto67'),
             'extension_ia' => (string) ($cruda['extension_ia'] ?? 'equilibrada'),
             'precision_ia' => (string) ($cruda['precision_ia'] ?? 'balanceado'),
@@ -620,9 +687,9 @@ class ConfiguracionIAService
             'efecto_escritura_ia' => (bool) ($cruda['efecto_escritura_ia'] ?? true),
             'tamano_texto_chat' => (string) ($cruda['tamano_texto_chat'] ?? 'normal'),
             'mostrar_sugerencias_chat' => (bool) ($cruda['mostrar_sugerencias_chat'] ?? true),
-            'modelos_sistema' => self::MODELOS_SISTEMA,
-            'modelos_personalizados' => $personalizados,
-            'proveedores' => array_values(self::PROVEEDORES),
+            'modelos_sistema' => [$modelo],
+            'modelos_personalizados' => [],
+            'proveedores' => [self::PROVEEDORES['openrouter']],
             'metricas_consumo' => $metricasPublicas,
             'conexion_activa' => [
                 'configurada' => $credencialActiva['api_key'] !== '',
@@ -634,10 +701,8 @@ class ConfiguracionIAService
                 'proveedor' => $credencialActiva['proveedor'],
                 'proveedor_nombre' => $credencialActiva['proveedor_nombre'],
                 'origen' => $credencialActiva['origen_credencial'],
-                'plan_activo' => $planActivoId,
-                'plan_nombre' => $credencialActiva['origen_credencial'] === 'personal'
-                    ? 'Tu API Key personal'
-                    : $planActivoInfo['nombre'],
+                'plan_activo' => $credencialActiva['plan_activo'],
+                'plan_nombre' => 'IA del colegio',
             ],
         ];
     }
@@ -762,146 +827,15 @@ class ConfiguracionIAService
         return $this->obtenerConfiguracionPublica($user);
     }
 
-    /**
-     * Resuelve el modelo, URL, API Key y parámetros de generación para un agente ('chat' o 'informes').
-     * Prioridad:
-     *   1) Modelo personal activo del usuario (si BYOK está permitido o es Administrador).
-     *   2) Plan institucional cifrado en BD (configuracion_ia_institucional).
-     *   3) Credencial de respaldo GROQ_API_KEY en config/services.php (.env).
-     *   4) Respaldo automático a la clave personal guardada del usuario si no hay clave institucional.
-     */
+    /** Resuelve la conexión del colegio y las preferencias de respuesta del agente. */
     public function resolverCredencialesAgente(?User $user, string $agente = 'chat', array $overrides = []): array
     {
         $cruda = $this->obtenerConfiguracionCruda($user);
-        $inst = ConfiguracionIAInstitucional::vigente();
-        $claveInstitucionalBd = trim((string) ($inst?->api_key_cifrada ?? ''));
-        $tieneInstitucionalBd = $claveInstitucionalBd !== '';
-
-        $usarMismo = (bool) ($cruda['usar_mismo_modelo_agentes'] ?? true);
-        $modeloPredeterminado = $agente === 'informes' ? self::MODELO_INFORMES_DEFAULT : self::MODELO_CHAT_DEFAULT;
-        $idSeleccionado = $overrides['modelo_id'] ?? null;
-
-        if (! $idSeleccionado) {
-            if ($usarMismo) {
-                $tieneConfigUsuario = $user && is_array($user->configuracion_ia) && isset($user->configuracion_ia['modelo_activo_id']);
-                $idSeleccionado = $tieneConfigUsuario
-                    ? $cruda['modelo_activo_id']
-                    : ($tieneInstitucionalBd ? self::MODELO_INSTITUCIONAL_ID : $modeloPredeterminado);
-            } else {
-                $claveAgente = $agente === 'informes' ? 'modelo_informes_id' : 'modelo_chat_id';
-                $tieneConfigAgente = $user && is_array($user->configuracion_ia) && isset($user->configuracion_ia[$claveAgente]);
-                $idSeleccionado = $tieneConfigAgente
-                    ? $cruda[$claveAgente]
-                    : ($tieneInstitucionalBd ? self::MODELO_INSTITUCIONAL_ID : $modeloPredeterminado);
-            }
-        }
-
-        if ($idSeleccionado === self::MODELO_LLAMA_RETIRADO) {
-            $idSeleccionado = $modeloPredeterminado;
-        }
-
-        $esAdmin = $user && method_exists($user, 'hasRole') && $user->hasRole('Administrador');
-        $puedeUsarClavePersonal = $user !== null && ($esAdmin || ($inst ? (bool) $inst->permitir_clave_personal_docentes : true));
-
-        $modeloPersonalizado = null;
-        if ($puedeUsarClavePersonal && $idSeleccionado !== self::MODELO_INSTITUCIONAL_ID) {
-            foreach ($cruda['modelos_personalizados'] ?? [] as $item) {
-                if (
-                    ! empty($item['api_key'])
-                    && (($item['id'] ?? '') === $idSeleccionado || ($item['model_id'] ?? '') === $idSeleccionado)
-                ) {
-                    $modeloPersonalizado = $item;
-                    break;
-                }
-            }
-        }
-
-        $planActivo = $inst?->plan_activo ?: 'gratuito_groq';
-
-        if ($modeloPersonalizado) {
-            $proveedorId = $modeloPersonalizado['proveedor'] ?? 'groq';
-            $proveedorInfo = self::PROVEEDORES[$proveedorId] ?? self::PROVEEDORES['custom'];
-            $baseUrl = ConexionIA::validarBaseUrl(($modeloPersonalizado['base_url'] ?? '') ?: $proveedorInfo['base_url']);
-            $apiKey = trim((string) $modeloPersonalizado['api_key']);
-            $modelId = (string) $modeloPersonalizado['model_id'];
-            $modeloIdInterno = (string) $modeloPersonalizado['id'];
-            $modeloNombre = (string) ($modeloPersonalizado['nombre'] ?? $modelId);
-            $proveedorNombre = $proveedorInfo['nombre'];
-            $origenCredencial = 'personal';
-        } elseif ($tieneInstitucionalBd) {
-            $proveedorId = array_key_exists($inst->proveedor, self::PROVEEDORES) ? $inst->proveedor : 'groq';
-            $proveedorInfo = self::PROVEEDORES[$proveedorId];
-            $baseUrl = ConexionIA::validarBaseUrl((string) ($inst->base_url ?: $proveedorInfo['base_url']));
-            $apiKey = $claveInstitucionalBd;
-            $proveedorNombre = $proveedorInfo['nombre'];
-            $origenCredencial = 'institucional_bd';
-
-            $modeloInstitucional = $agente === 'informes'
-                ? (trim((string) ($inst->modelo_informes ?? '')) ?: trim((string) ($inst->modelo_chat ?? '')))
-                : trim((string) ($inst->modelo_chat ?? ''));
-
-            if ($modeloInstitucional === '') {
-                $planInfo = self::PLANES_COLEGIO[$planActivo] ?? self::PLANES_COLEGIO['gratuito_groq'];
-                $modeloInstitucional = $agente === 'informes'
-                    ? $planInfo['modelo_informes_sugerido']
-                    : $planInfo['modelo_chat_sugerido'];
-            }
-
-            $modelosSistema = collect(self::MODELOS_SISTEMA);
-            $coincideSistemaGroq = $proveedorId === 'groq'
-                && $user !== null
-                && $idSeleccionado !== self::MODELO_INSTITUCIONAL_ID
-                && $modelosSistema->firstWhere('id', $idSeleccionado) !== null;
-
-            if ($coincideSistemaGroq) {
-                $modeloSistema = $modelosSistema->firstWhere('id', $idSeleccionado);
-                $modelId = $modeloSistema['model_id'];
-                $modeloIdInterno = $modeloSistema['id'];
-                $modeloNombre = $modeloSistema['nombre'];
-            } else {
-                $modelId = $modeloInstitucional;
-                $modeloIdInterno = self::MODELO_INSTITUCIONAL_ID;
-                $modeloNombre = $this->nombreLegibleModelo($modeloInstitucional);
-            }
-        } else {
-            $envApiKey = trim((string) config('services.ia.groq_api_key', ''));
-
-            $respaldoPersonal = null;
-            if ($envApiKey === '' && $puedeUsarClavePersonal) {
-                $disponiblesUsuario = array_values(array_filter(
-                    $cruda['modelos_personalizados'] ?? [],
-                    fn ($m) => is_array($m) && ! empty($m['api_key']) && ! empty($m['model_id'])
-                ));
-                if ($disponiblesUsuario !== []) {
-                    $respaldoPersonal = end($disponiblesUsuario);
-                }
-            }
-
-            if ($respaldoPersonal) {
-                $proveedorId = $respaldoPersonal['proveedor'] ?? 'groq';
-                $proveedorInfo = self::PROVEEDORES[$proveedorId] ?? self::PROVEEDORES['custom'];
-                $baseUrl = ConexionIA::validarBaseUrl(($respaldoPersonal['base_url'] ?? '') ?: $proveedorInfo['base_url']);
-                $apiKey = trim((string) $respaldoPersonal['api_key']);
-                $modelId = (string) $respaldoPersonal['model_id'];
-                $modeloIdInterno = (string) $respaldoPersonal['id'];
-                $modeloNombre = (string) ($respaldoPersonal['nombre'] ?? $modelId);
-                $proveedorNombre = $proveedorInfo['nombre'];
-                $origenCredencial = 'personal';
-            } else {
-                $proveedorId = 'groq';
-                $modelosSistema = collect(self::MODELOS_SISTEMA);
-                $modeloSistema = $modelosSistema->firstWhere('id', $idSeleccionado) ?? $modelosSistema->firstWhere('id', $modeloPredeterminado);
-                $modelId = $modeloSistema['model_id'];
-                $modeloIdInterno = $modeloSistema['id'];
-                $modeloNombre = $modeloSistema['nombre'];
-                $baseUrl = 'https://api.groq.com/openai/v1';
-                $apiKey = $envApiKey;
-                $proveedorNombre = 'Groq Cloud';
-                $origenCredencial = $apiKey !== '' ? 'servidor_env' : 'ninguna';
-            }
-        }
-
-        $headers = ProveedorIAAdapter::headers($proveedorId, $apiKey);
+        $openRouter = $this->conexionInstitucionalOpenRouter(ConfiguracionIAInstitucional::vigente());
+        $proveedor = self::PROVEEDORES['openrouter'];
+        $apiKey = $openRouter['clave_bd'] ?: $openRouter['clave_env'];
+        $modelId = $openRouter['modelo'];
+        $modeloNombre = self::MODELOS_CATALOGO_INSTITUCIONAL[$modelId]['nombre'] ?? 'Modelo institucional';
 
         $tono = $overrides['tono_ia'] ?? ($cruda['tono_ia'] ?? 'formal_decreto67');
         $extension = $overrides['extension_ia'] ?? ($cruda['extension_ia'] ?? 'equilibrada');
@@ -938,17 +872,17 @@ class ConfiguracionIAService
 
         return [
             'model' => $modelId,
-            'modelo_id' => $modeloIdInterno,
+            'modelo_id' => self::MODELO_INSTITUCIONAL_ID,
             'modelo_nombre' => $modeloNombre,
             'modelo_tecnico' => $modeloTecnico,
             'modelo_etiqueta' => $modeloEtiqueta,
-            'proveedor' => $proveedorId,
-            'base_url' => $baseUrl,
+            'proveedor' => 'openrouter',
+            'base_url' => $proveedor['base_url'],
             'api_key' => $apiKey,
-            'headers' => $headers,
-            'proveedor_nombre' => $proveedorNombre,
-            'origen_credencial' => $origenCredencial,
-            'plan_activo' => $planActivo,
+            'headers' => ProveedorIAAdapter::headers('openrouter', $apiKey),
+            'proveedor_nombre' => $proveedor['nombre'],
+            'origen_credencial' => $openRouter['clave_bd'] !== '' ? 'institucional_bd' : ($apiKey !== '' ? 'servidor_env' : 'ninguna'),
+            'plan_activo' => 'pago_openrouter',
             'temperature' => $temperature,
             'max_tokens' => $maxTokens,
             'tono' => $tono,
