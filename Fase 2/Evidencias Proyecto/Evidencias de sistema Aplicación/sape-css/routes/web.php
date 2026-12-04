@@ -11,8 +11,6 @@ use App\Http\Controllers\InformeIAController;
 use App\Http\Controllers\ProfesorController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SeguimientoPedagogicoController;
-use App\Services\ConexionIA;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -59,6 +57,8 @@ Route::middleware('auth')->group(function () {
 });
 
 Route::middleware(['auth', 'role:Administrador'])->group(function () {
+    Route::get('/configuracion/ia/catalogo', [ConfiguracionController::class, 'catalogoIAInstitucional'])
+        ->middleware('throttle:ia')->name('configuracion.ia.catalogo');
     Route::post('/admin/asignar-curso', [DashboardController::class, 'asignarCurso'])->name('admin.asignar.curso');
     Route::post('/admin/profesores', [DashboardController::class, 'crearProfesor'])->name('admin.profesores.store');
     Route::get('/admin/asignacion-ia/plantilla-excel', [AsignacionDocenteIAController::class, 'descargarPlantilla'])->name('admin.asignacion-ia.plantilla');
@@ -82,20 +82,6 @@ Route::middleware(['auth', 'role:Administrador'])->group(function () {
     Route::post('/admin/temporadas/{anio}/clonar-asignaciones', [DashboardController::class, 'clonarAsignacionesTemporada'])->whereNumber('anio')->name('admin.temporadas.clonar');
 
     Route::get('/panel-director', [DashboardController::class, 'panelDirector'])->name('admin.director');
-
-    Route::get('/ver-modelos-groq', function () {
-        try {
-            $response = ConexionIA::cliente('https://api.groq.com/openai/v1', [
-                'Authorization' => 'Bearer '.config('services.ia.groq_api_key'),
-            ], 8)->get('models');
-        } catch (ConnectionException) {
-            return response()->json(['message' => 'No fue posible conectar con Groq.'], 503);
-        }
-
-        return $response->successful()
-            ? response()->json($response->json())
-            : response()->json(['message' => 'No fue posible consultar los modelos de Groq.'], 502);
-    })->middleware('throttle:ia');
 });
 
 require __DIR__.'/auth.php';

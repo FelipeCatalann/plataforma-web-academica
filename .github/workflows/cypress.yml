@@ -51,7 +51,7 @@ jobs:
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
       BCRYPT_ROUNDS: '4'
-      GROQ_API_KEY: sape-cypress-synthetic
+      OPENROUTER_API_KEY: sape-cypress-synthetic
       SAPE_WHATSAPP_HABILITADO: 'false'
     steps:
       - uses: actions/checkout@v6

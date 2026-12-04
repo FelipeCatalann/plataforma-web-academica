@@ -8,13 +8,13 @@ export function setupNodeEvents(on, config, profile = 'core') {
         'counts', 'seasons', 'assignments', 'whatsapp-count', 'dense-course',
     ];
     const privateValues = new Set(['MUESTRA_FICTICIA_IA_921']);
-    if (profile === 'protected') tasks.push('verification-link', 'reset-token', 'user-configuration-protected');
+    if (profile === 'protected') tasks.push('verification-link', 'reset-token', 'institutional-key-protected');
     if (profile !== 'core') {
         on('after:run', () => {
             const folder = join(config.projectRoot, config.reporterOptions.mochaFile, '..');
             if (!existsSync(folder)) return;
             if (process.env.E2E_ACCOUNT_PASSWORD) privateValues.add(process.env.E2E_ACCOUNT_PASSWORD);
-            if (process.env.GROQ_API_KEY) privateValues.add(process.env.GROQ_API_KEY);
+            if (process.env.OPENROUTER_API_KEY) privateValues.add(process.env.OPENROUTER_API_KEY);
             for (const file of readdirSync(folder).filter((name) => /^junit-.*\.xml$/.test(name))) {
                 const path = join(folder, file);
                 let sanitized = readFileSync(path, 'utf8');
@@ -29,7 +29,7 @@ export function setupNodeEvents(on, config, profile = 'core') {
     on('task', {
         'sape:live-enabled'() {
             return profile === 'live' && process.env.E2E_PROVIDER_MODE === 'live' &&
-                process.env.E2E_RUN_LIVE === '1' && Boolean(process.env.GROQ_API_KEY);
+                process.env.E2E_RUN_LIVE === '1' && Boolean(process.env.OPENROUTER_API_KEY);
         },
         'sape:live-result'({ proveedor, modelo }) {
             if (profile !== 'live' || !process.env.E2E_CYPRESS_STATE ||

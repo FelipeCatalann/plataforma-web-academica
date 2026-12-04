@@ -31,7 +31,7 @@ class ChatbotAnioEscolarTest extends TestCase
         parent::setUp();
 
         Http::preventStrayRequests();
-        config()->set('services.ia.groq_api_key', 'gsk_prueba_multi_anio_999999');
+        config()->set('services.ia.openrouter_api_key', 'gsk_prueba_multi_anio_999999');
 
         $this->admin = User::factory()->create();
         $this->admin->assignRole(Role::findOrCreate('Administrador', 'web'));
@@ -92,7 +92,7 @@ class ChatbotAnioEscolarTest extends TestCase
     public function test_ia_asume_anio_actual_en_prompt_y_declara_herramientas_interanuales(): void
     {
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::response([
+            'https://openrouter.ai/api/v1/chat/completions' => Http::response([
                 'choices' => [['finish_reason' => 'stop', 'message' => ['content' => 'En 2026 el promedio del curso es 3.6.']]],
             ], 200),
         ]);
@@ -160,7 +160,7 @@ class ChatbotAnioEscolarTest extends TestCase
         }
 
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push([
                     'choices' => [[
                         'finish_reason' => 'tool_calls',
@@ -203,7 +203,7 @@ class ChatbotAnioEscolarTest extends TestCase
     public function test_ia_verifica_otro_anio_existente_y_responde_con_datos_reales_sin_pii(): void
     {
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push([
                     'choices' => [[
                         'finish_reason' => 'tool_calls',
@@ -249,7 +249,7 @@ class ChatbotAnioEscolarTest extends TestCase
     public function test_ia_reporta_ausencia_de_datos_para_anio_inexistente(): void
     {
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push([
                     'choices' => [[
                         'finish_reason' => 'tool_calls',
@@ -292,7 +292,7 @@ class ChatbotAnioEscolarTest extends TestCase
     public function test_ia_consulta_historial_anual_de_estudiante_anonimizado_y_restaura_nombre(): void
     {
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push([
                     'choices' => [[
                         'finish_reason' => 'tool_calls',
@@ -346,7 +346,7 @@ class ChatbotAnioEscolarTest extends TestCase
     public function test_degradacion_sin_tools_verifica_anio_mencionado_en_pregunta(): void
     {
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push(['error' => ['code' => 'tool_use_failed', 'message' => 'Model does not support tools']], 400)
                 ->push([
                     'choices' => [['finish_reason' => 'stop', 'message' => ['content' => 'En 2025 el promedio fue 5.8.']]],

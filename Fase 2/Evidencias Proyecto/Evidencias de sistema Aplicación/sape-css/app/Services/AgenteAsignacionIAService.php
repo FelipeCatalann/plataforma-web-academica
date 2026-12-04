@@ -531,11 +531,11 @@ PROMPT;
 
         if (empty($credenciales['api_key'])) {
             throw ValidationException::withMessages([
-                'ia' => 'Falta configurar una API Key de IA. Activa el plan del colegio o conecta tu clave en Configuración → IA.',
+                'ia' => 'Configura la clave de IA del colegio para continuar.',
             ]);
         }
 
-        $proveedor = (string) ($credenciales['proveedor'] ?? 'groq');
+        $proveedor = $credenciales['proveedor'];
         $endpoint = ProveedorIAAdapter::endpointGeneracion($proveedor);
         $presupuesto = ProveedorIAAdapter::presupuestoTokens($proveedor, (string) $credenciales['model'], self::MAX_TOKENS_RESPUESTA);
 
@@ -554,21 +554,6 @@ PROMPT;
 
         try {
             $response = $cliente->post($endpoint, $peticion);
-
-            if (
-                $proveedor === 'groq'
-                && (ProveedorIAAdapter::esErrorLimiteTemporal($response) || ProveedorIAAdapter::esErrorTamanoPeticion($response))
-            ) {
-                $respaldo = ProveedorIAAdapter::modeloRespaldoGroq((string) $credenciales['model']);
-                if ($respaldo !== null) {
-                    $credenciales['model'] = $respaldo['model'];
-                    $credenciales['modelo_nombre'] = $respaldo['nombre'];
-                    $peticionBase['model'] = $respaldo['model'];
-                    $peticionBase['max_tokens'] = ProveedorIAAdapter::presupuestoTokens($proveedor, $respaldo['model'], 1200);
-                    $peticion = ProveedorIAAdapter::prepararPeticion($proveedor, $peticionBase);
-                    $response = $cliente->post($endpoint, $peticion);
-                }
-            }
         } catch (ConnectionException) {
             throw ValidationException::withMessages([
                 'ia' => 'No se pudo conectar con el proveedor de IA. Revisa tu conexión e intenta nuevamente.',

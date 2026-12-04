@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -29,18 +30,12 @@ class ConfiguracionIATest extends TestCase
     public function test_conexion_rechaza_destino_no_aprobado_antes_de_enviar_credenciales(): void
     {
         Http::fake();
-        $this->actingAs(User::factory()->create());
-        $datos = [
-            'proveedor' => 'custom',
-            'model_id' => 'modelo-prueba',
-            'base_url' => 'https://sin-aprobar.example.test/v1',
-            'api_key' => 'clave-de-prueba',
-        ];
-
-        $this->postJson(route('configuracion.probar-ia'), $datos)
-            ->assertUnprocessable()->assertJsonValidationErrors('base_url');
-        $this->postJson(route('configuracion.guardar-ia'), $datos + ['accion' => 'agregar_modelo'])
-            ->assertUnprocessable()->assertJsonValidationErrors('base_url');
+        try {
+            ConexionIA::cliente('https://sin-aprobar.example.test/v1', [], 8);
+            $this->fail('La conexión aceptó un destino fuera de la lista aprobada.');
+        } catch (ValidationException $error) {
+            $this->assertArrayHasKey('base_url', $error->errors());
+        }
         Http::assertNothingSent();
     }
 
@@ -52,15 +47,12 @@ class ConfiguracionIATest extends TestCase
         $this->assertNotFalse($opciones['verify'] ?? true);
 
         Http::fake(['proveedor.example.test/*' => Http::response([], 302, ['Location' => 'https://otro.example.test/v1/models'])]);
-        $this->actingAs(User::factory()->create())->postJson(route('configuracion.probar-ia'), [
-            'proveedor' => 'custom',
-            'base_url' => 'https://proveedor.example.test/v1',
-            'api_key' => 'clave-de-prueba',
-        ])->assertStatus(502);
+        $respuesta = ConexionIA::cliente('https://proveedor.example.test/v1', [], 8)->get('models');
+        $this->assertSame(302, $respuesta->status());
         Http::assertSentCount(1);
     }
 
-    public function test_catalogo_y_preferencias_usadas_por_los_agentes_reemplazan_llama_retirado(): void
+    public function test_preferencias_anteriores_conservan_el_tono_y_comparten_el_modelo_del_colegio(): void
     {
         $llamaRetirado = 'llama-3.3-70b-versatile';
         $user = User::factory()->make(['configuracion_ia' => [
@@ -73,76 +65,35 @@ class ConfiguracionIATest extends TestCase
         $servicio = app(ConfiguracionIAService::class);
         $publica = $servicio->obtenerConfiguracionPublica($user);
 
-        $this->assertSame(['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'], array_column($publica['modelos_sistema'], 'id'));
-        $this->assertSame(['Análisis - Bajo gasto', 'Informes - Gasto medio', 'Rápido - Mínimo gasto'], array_column($publica['modelos_sistema'], 'nombre'));
-        $this->assertSame(['GPT-OSS 120B', 'Qwen 3.8 27B', 'GPT-OSS 20B'], array_column($publica['modelos_sistema'], 'nombre_tecnico'));
-        $this->assertSame('openai/gpt-oss-120b', $publica['modelo_activo_id']);
-        $this->assertSame('openai/gpt-oss-120b', $publica['modelo_chat_id']);
-        $this->assertSame('qwen/qwen3.8-27b', $publica['modelo_informes_id']);
+        $this->assertSame(['Uso diario'], array_column($publica['modelos_sistema'], 'nombre'));
+        $this->assertSame(ConfiguracionIAService::MODELO_INSTITUCIONAL_ID, $publica['modelo_chat_id']);
+        $this->assertSame($publica['modelo_chat_id'], $publica['modelo_informes_id']);
         $this->assertSame('ejecutivo_breve', $publica['tono_ia']);
         $this->assertSame('openai/gpt-oss-120b', $servicio->resolverCredencialesAgente($user, 'chat', ['modelo_id' => $llamaRetirado])['model']);
-        $this->assertSame('qwen/qwen3.8-27b', $servicio->resolverCredencialesAgente($user, 'informes')['model']);
-        $this->assertSame('openai/gpt-oss-20b', $servicio->resolverCredencialesAgente($user, 'chat', ['modelo_id' => 'openai/gpt-oss-20b'])['model']);
+        $this->assertSame('openai/gpt-oss-120b', $servicio->resolverCredencialesAgente($user, 'informes')['model']);
     }
 
-    public function test_usuario_puede_agregar_modelo_con_api_key_encriptada_y_enmascarada(): void
+    public function test_usuario_no_puede_registrar_una_clave_personal(): void
     {
         $user = User::factory()->create();
-        $this->actingAs($user);
 
-        $rawKey = 'sk-proj-secret1234569988';
-
-        $response = $this->postJson(route('configuracion.guardar-ia'), [
+        $this->actingAs($user)->postJson(route('configuracion.guardar-ia'), [
             'accion' => 'agregar_modelo',
-            'proveedor' => 'openai',
-            'model_id' => 'gpt-4o-mini',
-            'nombre' => 'GPT-4o Mini Personal',
-            'api_key' => $rawKey,
-            'activar_inmediatamente' => true,
-        ]);
+            'api_key' => 'sk-or-clave-personal-de-ensayo',
+        ])->assertForbidden();
 
-        $response->assertOk()
-            ->assertJsonPath('ok', true)
-            ->assertJsonPath('configuracionIA.modelo_activo_nombre', 'GPT-4o Mini Personal');
-
-        // La clave nunca debe viajar en texto plano al frontend
-        $contenidoRespuesta = $response->getContent();
-        $this->assertStringNotContainsString($rawKey, $contenidoRespuesta);
-
-        $personalizados = $response->json('configuracionIA.modelos_personalizados');
-        $this->assertCount(1, $personalizados);
-        $this->assertSame('sk-p••••••9988', $personalizados[0]['api_key_masked']);
-
-        // En la columna cruda de la base de datos debe estar encriptada (no texto plano)
-        $valorCrudoDB = DB::table('users')->where('id', $user->id)->value('configuracion_ia');
-        $this->assertNotEmpty($valorCrudoDB);
-        $this->assertStringNotContainsString($rawKey, $valorCrudoDB);
+        $this->assertEmpty($user->fresh()->configuracion_ia['modelos_personalizados'] ?? []);
+        Http::assertNothingSent();
     }
 
-    public function test_probar_conexion_ia_con_api_key_personalizada_devuelve_modelos(): void
+    public function test_diagnostico_sin_clave_del_colegio_no_usa_claves_del_formulario(): void
     {
-        Http::fake([
-            'api.openai.com/v1/models' => Http::response([
-                'data' => [
-                    ['id' => 'gpt-4o-mini'],
-                    ['id' => 'gpt-4o'],
-                ],
-            ], 200),
-        ]);
+        config(['services.ia.openrouter_api_key' => null]);
 
-        $user = User::factory()->create();
-        $this->actingAs($user);
-
-        $response = $this->postJson(route('configuracion.probar-ia'), [
-            'proveedor' => 'openai',
-            'api_key' => 'sk-test-openai-key-12345',
-            'model_id' => 'gpt-4o-mini',
-        ]);
-
-        $response->assertOk()
-            ->assertJsonPath('ok', true)
-            ->assertJsonPath('modelsCount', 2)
-            ->assertJsonPath('models.0', 'gpt-4o-mini');
+        $this->actingAs($this->crearDirector())->postJson(route('configuracion.probar-ia'), [
+            'api_key' => 'sk-or-clave-personal-de-ensayo',
+        ])->assertUnprocessable();
+        Http::assertNothingSent();
     }
 
     public function test_openrouter_verifica_clave_y_devuelve_modelos_de_texto_mas_alla_de_los_primeros_cuarenta(): void
@@ -162,7 +113,8 @@ class ConfiguracionIATest extends TestCase
                 'choices' => [['message' => ['content' => 'OK']]],
             ]),
         ]);
-        $this->actingAs(User::factory()->create());
+        config(['services.ia.openrouter_api_key' => 'sk-or-clave-ficticia']);
+        $this->actingAs($this->crearDirector());
 
         $this->postJson(route('configuracion.probar-ia'), [
             'proveedor' => 'openrouter',
@@ -181,7 +133,7 @@ class ConfiguracionIATest extends TestCase
         Http::assertSent(static fn ($request): bool => str_starts_with($request->url(), 'https://openrouter.ai/api/v1/models?')
             && str_contains($request->url(), 'zdr=true'));
         Http::assertSent(static fn ($request): bool => $request->url() === 'https://openrouter.ai/api/v1/chat/completions'
-            && $request['model'] === 'autor/modelo-42'
+            && $request['model'] === ConfiguracionIAService::MODELO_CHAT_DEFAULT
             && $request['provider']['data_collection'] === 'deny'
             && $request['provider']['zdr'] === true);
     }
@@ -191,7 +143,8 @@ class ConfiguracionIATest extends TestCase
         Http::fake([
             'https://openrouter.ai/api/v1/key' => Http::response(['error' => ['message' => 'Detalle privado']], 401),
         ]);
-        $this->actingAs(User::factory()->create());
+        config(['services.ia.openrouter_api_key' => 'sk-or-clave-ficticia']);
+        $this->actingAs($this->crearDirector());
 
         $this->postJson(route('configuracion.probar-ia'), [
             'proveedor' => 'openrouter',
@@ -203,38 +156,27 @@ class ConfiguracionIATest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_plan_openrouter_necesita_su_clave_y_conserva_modelos_distintos_por_agente(): void
+    public function test_guardar_clave_no_cambia_los_modelos_con_los_campos_del_formulario_anterior(): void
     {
-        $admin = User::factory()->create();
-        $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
-        $this->actingAs($admin);
-        $plan = [
+        Http::fake([
+            'https://openrouter.ai/api/v1/key' => Http::response(['data' => ['limit_remaining' => 5]]),
+        ]);
+        $this->actingAs($this->crearDirector());
+
+        $this->postJson(route('configuracion.guardar-ia'), [
             'accion' => 'guardar_institucional',
-            'plan_activo' => 'pago_openrouter',
-            'proveedor' => 'openrouter',
-            'modelo_chat' => 'deepseek/modelo-chat',
+            'api_key' => 'sk-or-clave-ficticia',
+            'modelo_chat' => 'autor/modelo-chat',
             'modelo_informes' => 'autor/modelo-informes',
-        ];
+        ])->assertOk()
+            ->assertJsonPath('configuracionInstitucional.modelo_chat', ConfiguracionIAService::MODELO_CHAT_DEFAULT)
+            ->assertJsonPath('configuracionInstitucional.modelo_informes', ConfiguracionIAService::MODELO_CHAT_DEFAULT)
+            ->assertDontSee('sk-or-clave-ficticia');
 
-        $this->postJson(route('configuracion.guardar-ia'), $plan)
-            ->assertUnprocessable()->assertJsonValidationErrors('api_key');
-        $this->postJson(route('configuracion.guardar-ia'), $plan + ['api_key' => 'sk-or-clave-ficticia'])
-            ->assertOk()->assertDontSee('sk-or-clave-ficticia');
-        $this->postJson(route('configuracion.guardar-ia'), $plan)
-            ->assertOk()->assertDontSee('sk-or-clave-ficticia');
-
-        $servicio = app(ConfiguracionIAService::class);
-        $docente = User::factory()->create();
-        $chat = $servicio->resolverCredencialesAgente($docente, 'chat');
-        $informe = $servicio->resolverCredencialesAgente($docente, 'informes');
-        $this->assertSame('openrouter', $chat['proveedor']);
-        $this->assertSame('deepseek/modelo-chat', $chat['model']);
-        $this->assertSame('autor/modelo-informes', $informe['model']);
-        $this->assertSame('sk-or-clave-ficticia', $informe['api_key']);
-        Http::assertNothingSent();
+        Http::assertSentCount(1);
     }
 
-    public function test_chatbot_utiliza_modelo_personalizado_y_preferencias_del_usuario(): void
+    public function test_chatbot_utiliza_modelo_del_colegio_y_preferencias_del_usuario(): void
     {
         $archivo = $this->archivoExcelTemporal();
         $this->artisan('sape:generar-sinteticos', [
@@ -247,15 +189,7 @@ class ConfiguracionIATest extends TestCase
         $user = $this->crearProfesorJefe($curso->id);
         $this->actingAs($user);
 
-        // Guardar modelo personalizado en OpenAI y preferencias de respuesta
-        $this->postJson(route('configuracion.guardar-ia'), [
-            'accion' => 'agregar_modelo',
-            'proveedor' => 'openai',
-            'model_id' => 'gpt-4o-mini',
-            'nombre' => 'GPT-4o Mini',
-            'api_key' => 'sk-custom-user-key-7777',
-            'activar_inmediatamente' => true,
-        ])->assertOk();
+        config(['services.ia.openrouter_api_key' => 'sk-or-ensayo-del-colegio']);
 
         $this->postJson(route('configuracion.guardar-ia'), [
             'accion' => 'actualizar_preferencias',
@@ -267,7 +201,7 @@ class ConfiguracionIATest extends TestCase
         ])->assertOk();
 
         Http::fake([
-            'api.openai.com/v1/chat/completions' => Http::response([
+            'openrouter.ai/api/v1/chat/completions' => Http::response([
                 'choices' => [[
                     'message' => ['content' => ' Estrategia ejecutiva lista.'],
                 ]],
@@ -281,13 +215,13 @@ class ConfiguracionIATest extends TestCase
         ]);
 
         $respuestaChat->assertOk()
-            ->assertJsonPath('modelo', 'gpt-4o-mini')
-            ->assertJsonPath('proveedor', 'OpenAI');
+            ->assertJsonPath('modelo', ConfiguracionIAService::MODELO_CHAT_DEFAULT)
+            ->assertJsonPath('proveedor', 'OpenRouter');
 
         Http::assertSent(function ($request) {
-            return $request->url() === 'https://api.openai.com/v1/chat/completions'
-                && $request->hasHeader('Authorization', 'Bearer sk-custom-user-key-7777')
-                && ($request['model'] ?? '') === 'gpt-4o-mini'
+            return $request->url() === 'https://openrouter.ai/api/v1/chat/completions'
+                && $request->hasHeader('Authorization', 'Bearer sk-or-ensayo-del-colegio')
+                && ($request['model'] ?? '') === ConfiguracionIAService::MODELO_CHAT_DEFAULT
                 && ($request['temperature'] ?? null) === 0.2;
         });
 
@@ -320,7 +254,7 @@ class ConfiguracionIATest extends TestCase
         $this->actingAs($this->crearProfesorJefe($curso->id));
 
         Http::fake([
-            'api.groq.com*' => Http::response([
+            'openrouter.ai/api/v1/chat/completions' => Http::response([
                 'choices' => [[
                     'message' => [
                         'content' => "Criterio | Cómo se determina | Resultado | |----------|-------------------|-----------| | Promedio general < 4,0 | Promedio anual del estudiante | 2 estudiantes |\nEl Estudiante 1 (RUT: [RUT_1]) requiere apoyo.",
@@ -361,7 +295,7 @@ class ConfiguracionIATest extends TestCase
         $this->actingAs($user);
 
         Http::fake([
-            'api.groq.com*' => Http::response([
+            'openrouter.ai/api/v1/chat/completions' => Http::response([
                 'choices' => [[
                     'message' => ['content' => 'Análisis listo.'],
                 ]],
@@ -392,11 +326,11 @@ class ConfiguracionIATest extends TestCase
         $this->assertSame(600, $metricas['total_tokens']);
         $this->assertSame(
             14399,
-            $metricas['por_modelo']['openai/gpt-oss-120b']['cuota']['remaining_requests'] ?? null
+            $metricas['por_modelo']['institucional']['cuota']['remaining_requests'] ?? null
         );
         $this->assertSame(
             5400,
-            $metricas['por_modelo']['openai/gpt-oss-120b']['cuota']['remaining_tokens'] ?? null
+            $metricas['por_modelo']['institucional']['cuota']['remaining_tokens'] ?? null
         );
 
         // Reiniciar métricas desde Configuración
@@ -409,7 +343,7 @@ class ConfiguracionIATest extends TestCase
 
     }
 
-    public function test_admin_puede_guardar_plan_institucional_openai_y_docentes_lo_usan_en_chat(): void
+    public function test_admin_puede_guardar_clave_institucional_y_docentes_la_usan_en_chat(): void
     {
         $archivo = $this->archivoExcelTemporal();
         $this->artisan('sape:generar-sinteticos', [
@@ -422,20 +356,16 @@ class ConfiguracionIATest extends TestCase
         $admin = User::factory()->create();
         $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
 
-        $claveColegio = 'sk-inst-chatgpt-colegio-9988';
+        $claveColegio = 'sk-or-clave-colegio-9988';
+        Http::fake([
+            'https://openrouter.ai/api/v1/key' => Http::response(['data' => ['limit_remaining' => 5]]),
+        ]);
         $this->actingAs($admin)->postJson(route('configuracion.guardar-ia'), [
             'accion' => 'guardar_institucional',
-            'plan_activo' => 'pago_openai',
-            'proveedor' => 'openai',
             'api_key' => $claveColegio,
-            'modelo_chat' => 'gpt-4.1-mini',
-            'modelo_informes' => 'gpt-4.1-mini',
-            'presupuesto_mensual_usd' => 20,
-            'alerta_porcentaje' => 80,
-            'solicitudes_diarias_limite' => 5000,
         ])->assertOk()
-            ->assertJsonPath('configuracionInstitucional.plan_activo', 'pago_openai')
-            ->assertJsonPath('configuracionInstitucional.api_key_masked', 'sk-i••••••9988');
+            ->assertJsonPath('configuracionInstitucional.plan_activo', 'pago_openrouter')
+            ->assertJsonPath('configuracionInstitucional.api_key_masked', 'sk-o••••••9988');
 
         $valorCrudo = DB::table('configuracion_ia_institucional')->where('clave', 'principal')->value('api_key_cifrada');
         $this->assertNotEmpty($valorCrudo);
@@ -443,7 +373,7 @@ class ConfiguracionIATest extends TestCase
 
         $docente = $this->crearProfesorJefe($curso->id);
         Http::fake([
-            'api.openai.com/v1/chat/completions' => Http::response([
+            'openrouter.ai/api/v1/chat/completions' => Http::response([
                 'choices' => [['finish_reason' => 'stop', 'message' => ['content' => 'Plan pedagógico con OpenAI.']]],
                 'usage' => ['prompt_tokens' => 1200, 'completion_tokens' => 300, 'total_tokens' => 1500],
             ], 200),
@@ -453,12 +383,12 @@ class ConfiguracionIATest extends TestCase
             'mensaje' => 'Sugiere apoyo para el curso.',
             'curso_id' => $curso->id,
         ])->assertOk()
-            ->assertJsonPath('modelo', 'gpt-4.1-mini')
-            ->assertJsonPath('proveedor', 'OpenAI');
+            ->assertJsonPath('modelo', ConfiguracionIAService::MODELO_CHAT_DEFAULT)
+            ->assertJsonPath('proveedor', 'OpenRouter');
 
-        Http::assertSent(fn ($request) => $request->url() === 'https://api.openai.com/v1/chat/completions'
+        Http::assertSent(fn ($request) => $request->url() === 'https://openrouter.ai/api/v1/chat/completions'
             && $request->hasHeader('Authorization', 'Bearer '.$claveColegio)
-            && ($request['model'] ?? '') === 'gpt-4.1-mini');
+            && ($request['model'] ?? '') === ConfiguracionIAService::MODELO_CHAT_DEFAULT);
 
         $inst = app(ConfiguracionIAService::class)->obtenerConfiguracionInstitucionalPublica(true);
         $this->assertSame(1, $inst['metricas_mensuales']['total_consultas']);
@@ -480,50 +410,6 @@ class ConfiguracionIATest extends TestCase
         ])->assertForbidden();
     }
 
-    public function test_proveedor_anthropic_usa_endpoint_messages_y_gemini_verifica_respuesta(): void
-    {
-        $user = User::factory()->create();
-        $this->actingAs($user);
-
-        Http::fake([
-            'api.anthropic.com/v1/models' => Http::response([
-                'data' => [['id' => 'claude-haiku-4-5']],
-            ], 200),
-            'api.anthropic.com/v1/messages' => Http::response([
-                'content' => [['type' => 'text', 'text' => 'OK']],
-                'stop_reason' => 'end_turn',
-                'usage' => ['input_tokens' => 10, 'output_tokens' => 2],
-            ], 200),
-            'generativelanguage.googleapis.com/v1beta/openai/models' => Http::response([
-                'data' => [
-                    ['id' => 'models/gemini-2.5-flash'],
-                    ['id' => 'models/text-embedding-004'],
-                ],
-            ], 200),
-            'generativelanguage.googleapis.com/v1beta/openai/chat/completions' => Http::response([
-                'choices' => [['finish_reason' => 'stop', 'message' => ['content' => 'OK']]],
-            ], 200),
-        ]);
-
-        $this->postJson(route('configuracion.probar-ia'), [
-            'proveedor' => 'anthropic',
-            'api_key' => 'sk-ant-prueba-7777',
-            'model_id' => 'claude-haiku-4-5',
-            'verificar_respuesta' => true,
-        ])->assertOk()->assertJsonPath('respuestaVerificada', true);
-
-        Http::assertSent(fn ($request) => $request->url() === 'https://api.anthropic.com/v1/messages'
-            && $request->hasHeader('x-api-key', 'sk-ant-prueba-7777')
-            && ! $request->hasHeader('Authorization'));
-
-        $this->postJson(route('configuracion.probar-ia'), [
-            'proveedor' => 'gemini',
-            'api_key' => 'AIza-prueba-9999',
-            'model_id' => 'gemini-2.5-flash',
-            'verificar_respuesta' => true,
-        ])->assertOk()->assertJsonPath('models', ['gemini-2.5-flash']);
-    }
-
     public function test_evaluacion_alertas_presupuesto_mensual(): void
     {
         $servicio = app(ConfiguracionIAService::class);
@@ -535,131 +421,41 @@ class ConfiguracionIATest extends TestCase
         $this->assertSame('excedido', $servicio->evaluarEstadoPresupuesto('pago', 22.0, 20.0, 80)['nivel']);
     }
 
-    public function test_chat_groq_aplica_respaldo_automatico_ante_429_y_usa_reasoning_effort_low(): void
+    public function test_chat_informa_limites_y_saldo_con_el_modelo_institucional(): void
     {
         $cursoId = (string) Str::uuid();
-        DB::table('cursos')->insert([
-            'id' => $cursoId,
-            'nivel' => '2',
-            'letra' => 'A',
-            'anioEscolar' => 2026,
-        ]);
-
+        DB::table('cursos')->insert(['id' => $cursoId, 'nivel' => '4', 'letra' => 'A', 'anioEscolar' => 2026]);
         $docente = $this->crearProfesorJefe($cursoId);
 
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
-                ->push(['error' => ['code' => 'rate_limit_exceeded', 'message' => 'Limit 8000 TPM']], 429, ['Retry-After' => '18'])
-                ->push([
-                    'choices' => [['finish_reason' => 'stop', 'message' => ['content' => 'Plan pedagógico desde respaldo automático.']]],
-                    'usage' => ['prompt_tokens' => 420, 'completion_tokens' => 95, 'total_tokens' => 515],
-                ], 200),
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
+                ->push(['error' => ['code' => 'rate_limit_exceeded', 'message' => 'Detalle reservado']], 429, ['Retry-After' => '22'])
+                ->push(['error' => ['code' => 'insufficient_quota', 'message' => 'Detalle reservado']], 429),
         ]);
-
         $this->actingAs($docente)->postJson(route('chat.pedagogico'), [
-            'mensaje' => 'Sugiere estrategias de estudio para el curso.',
+            'mensaje' => 'Consulta de prueba.',
             'curso_id' => $cursoId,
-        ])->assertOk()
-            ->assertJsonPath('respuesta', 'Plan pedagógico desde respaldo automático.')
-            ->assertJsonPath('modelo', 'openai/gpt-oss-20b')
-            ->assertJsonPath('modelo_nombre', 'Rápido - Mínimo gasto (GPT-OSS 20B, respaldo)');
-
-        Http::assertSentCount(2);
-        $primera = Http::recorded()[0][0];
-        $segunda = Http::recorded()[1][0];
-        $this->assertSame('openai/gpt-oss-120b', $primera['model']);
-        $this->assertSame('low', $primera['reasoning_effort']);
-        $this->assertSame('openai/gpt-oss-20b', $segunda['model']);
-        $this->assertSame('low', $segunda['reasoning_effort']);
-    }
-
-    public function test_chat_groq_cambia_a_respaldo_en_reintento_length_si_quedan_pocos_tokens_tpm(): void
-    {
-        $cursoId = (string) Str::uuid();
-        DB::table('cursos')->insert([
-            'id' => $cursoId,
-            'nivel' => '3',
-            'letra' => 'B',
-            'anioEscolar' => 2026,
-        ]);
-
-        $docente = $this->crearProfesorJefe($cursoId);
-
-        Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
-                ->push(
-                    ['choices' => [['finish_reason' => 'length', 'message' => ['content' => 'Corte parcial']]], 'usage' => ['total_tokens' => 5400]],
-                    200,
-                    ['x-ratelimit-remaining-tokens' => '568']
-                )
-                ->push(
-                    ['choices' => [['finish_reason' => 'stop', 'message' => ['content' => 'Respuesta íntegra completada en respaldo.']]], 'usage' => ['total_tokens' => 620]],
-                    200
-                ),
-        ]);
+        ])->assertStatus(429)->assertSee('22 segundos')->assertDontSee('Detalle reservado');
 
         $this->actingAs($docente)->postJson(route('chat.pedagogico'), [
-            'mensaje' => 'Arma una pauta de reforzamiento.',
-            'curso_id' => $cursoId,
-        ])->assertOk()
-            ->assertJsonPath('respuesta', 'Respuesta íntegra completada en respaldo.')
-            ->assertJsonPath('modelo', 'openai/gpt-oss-20b');
-
-        Http::assertSentCount(2);
-        $this->assertSame('openai/gpt-oss-120b', Http::recorded()[0][0]['model']);
-        $this->assertSame('openai/gpt-oss-20b', Http::recorded()[1][0]['model']);
-    }
-
-    public function test_chat_devuelve_mensajes_claros_y_seguros_para_429_tpm_y_saldo_insuficiente(): void
-    {
-        $cursoId = (string) Str::uuid();
-        DB::table('cursos')->insert([
-            'id' => $cursoId,
-            'nivel' => '4',
-            'letra' => 'A',
-            'anioEscolar' => 2026,
-        ]);
-
-        $docente = $this->crearProfesorJefe($cursoId);
-
-        // Si ambos modelos Groq devuelven 429 con x-ratelimit-reset-tokens, informar espera estimada sin filtrar texto crudo
-        Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
-                ->push(['error' => ['code' => 'rate_limit_exceeded', 'message' => 'secret-groq-detail']], 429, ['x-ratelimit-reset-tokens' => '22.4s'])
-                ->push(['error' => ['code' => 'rate_limit_exceeded', 'message' => 'secret-groq-detail-2']], 429, ['x-ratelimit-reset-tokens' => '19.1s']),
-        ]);
-
-        $this->actingAs($docente)->postJson(route('chat.pedagogico'), [
-            'mensaje' => 'Consulta con ambos modelos saturados.',
+            'mensaje' => 'Segunda consulta de prueba.',
             'curso_id' => $cursoId,
         ])->assertStatus(429)
-            ->assertDontSee('secret-groq-detail')
-            ->assertJsonPath('respuesta', 'El modelo alcanzó su cuota temporal de tokens por minuto en Groq Cloud. Intenta de nuevo en ~20 segundos, cambia de modelo o activa Groq Developer / OpenAI.');
+            ->assertJsonPath('respuesta', 'La cuenta de OpenRouter no tiene saldo o alcanzó su límite de gasto. Revisa facturación o cambia de plan.')
+            ->assertDontSee('Detalle reservado');
 
-        // Si OpenAI devuelve 429 insufficient_quota, avisar explícitamente falta de saldo
+        Http::assertSentCount(2);
+        foreach (Http::recorded() as [$request]) {
+            $this->assertSame(ConfiguracionIAService::MODELO_CHAT_DEFAULT, $request['model']);
+        }
+    }
+
+    private function crearDirector(): User
+    {
         $admin = User::factory()->create();
         $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
-        $this->actingAs($admin)->postJson(route('configuracion.guardar-ia'), [
-            'accion' => 'guardar_institucional',
-            'plan_activo' => 'pago_openai',
-            'proveedor' => 'openai',
-            'api_key' => 'sk-proj-sin-saldo-9999',
-            'modelo_chat' => 'gpt-4o-mini',
-            'modelo_informes' => 'gpt-4o-mini',
-        ])->assertOk();
 
-        Http::fake([
-            'https://api.openai.com/v1/chat/completions' => Http::response([
-                'error' => ['code' => 'insufficient_quota', 'message' => 'You exceeded your current quota internal-text'],
-            ], 429),
-        ]);
-
-        $this->actingAs($docente)->postJson(route('chat.pedagogico'), [
-            'mensaje' => 'Prueba sin saldo OpenAI.',
-            'curso_id' => $cursoId,
-        ])->assertStatus(429)
-            ->assertDontSee('internal-text')
-            ->assertJsonPath('respuesta', 'La cuenta de OpenAI no tiene saldo o alcanzó su límite de gasto. Revisa facturación o cambia de plan.');
+        return $admin;
     }
 
     private function crearProfesorJefe(string $cursoId): User

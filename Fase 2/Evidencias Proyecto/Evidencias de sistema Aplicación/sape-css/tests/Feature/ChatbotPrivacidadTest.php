@@ -14,7 +14,7 @@ use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
- * INDG-27 / HUNF-02 — 0 nombres de alumnos viajan a Groq.
+ * INDG-27 / HUNF-02 — 0 nombres de alumnos viajan al proveedor.
  * Sin llamadas reales (Http::fake), sin costo, datos sintéticos.
  */
 class ChatbotPrivacidadTest extends TestCase
@@ -73,7 +73,7 @@ class ChatbotPrivacidadTest extends TestCase
 
     public function test_chat_limita_consultas_por_cuenta_antes_de_contactar_al_proveedor(): void
     {
-        Http::fake(['api.groq.com*' => Http::response(['choices' => [['message' => ['content' => 'Resumen']]]])]);
+        Http::fake(['openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'Resumen']]]])]);
         $this->actingAs($this->docente);
         $datos = ['mensaje' => 'Resumen académico', 'curso_id' => $this->cursoId];
         for ($i = 0; $i < 10; $i++) {
@@ -85,7 +85,7 @@ class ChatbotPrivacidadTest extends TestCase
 
     public function test_historial_vencido_no_se_lista_ni_se_puede_continuar(): void
     {
-        Http::fake(['api.groq.com*' => Http::response(['choices' => [['message' => ['content' => 'Resumen']]]])]);
+        Http::fake(['openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'Resumen']]]])]);
         $this->actingAs($this->docente);
         $datos = ['mensaje' => 'Resumen académico', 'curso_id' => $this->cursoId];
         $sesion = $this->postJson(route('chat.pedagogico'), $datos)->assertOk()->json('sesion_id');
@@ -114,7 +114,7 @@ class ChatbotPrivacidadTest extends TestCase
 
     public function test_historial_respeta_cuenta_curso_y_permisos_vigentes(): void
     {
-        Http::fake(['api.groq.com*' => Http::response(['choices' => [['message' => ['content' => 'Resumen de prueba']]]])]);
+        Http::fake(['openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'Resumen de prueba']]]])]);
         $this->actingAs($this->docente);
         $datos = ['mensaje' => 'Resumen académico', 'curso_id' => $this->cursoId];
         $sesion = $this->postJson(route('chat.pedagogico'), $datos)->assertOk()->json('sesion_id');
@@ -154,7 +154,7 @@ class ChatbotPrivacidadTest extends TestCase
 
     public function test_error_del_proveedor_no_devuelve_detalles_ni_persiste_historial(): void
     {
-        Http::fake(['api.groq.com*' => Http::response(['error' => ['message' => 'detalle-interno-de-prueba']], 500)]);
+        Http::fake(['openrouter.ai/api/v1/chat/completions' => Http::response(['error' => ['message' => 'detalle-interno-de-prueba']], 500)]);
 
         $this->actingAs($this->docente)->postJson(route('chat.pedagogico'), [
             'mensaje' => 'Resumen académico',
@@ -168,7 +168,7 @@ class ChatbotPrivacidadTest extends TestCase
         $fragmento = 'Propón tutorías y **segu';
         $respuestaCompleta = 'Propón tutorías y revisa el progreso una vez por semana.';
         Http::fake([
-            'api.groq.com*' => Http::sequence()
+            'openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push(['choices' => [['finish_reason' => 'length', 'message' => ['content' => $fragmento]]], 'usage' => ['total_tokens' => 100]])
                 ->push(['choices' => [['finish_reason' => 'stop', 'message' => ['content' => $respuestaCompleta]]], 'usage' => ['total_tokens' => 150]]),
         ]);
@@ -183,8 +183,10 @@ class ChatbotPrivacidadTest extends TestCase
         $primera = Http::recorded()[0][0];
         $segunda = Http::recorded()[1][0];
         $this->assertSame($primera['model'], $segunda['model']);
-        $this->assertSame(950, $primera['max_completion_tokens']);
-        $this->assertSame(1900, $segunda['max_completion_tokens']);
+        foreach ([$primera, $segunda] as $peticion) {
+            $this->assertArrayNotHasKey('max_tokens', $peticion->data());
+            $this->assertArrayNotHasKey('max_completion_tokens', $peticion->data());
+        }
         $this->assertStringContainsString('máximo 2 párrafos cortos o 4 puntos clave', $segunda['messages'][0]['content']);
         $this->assertStringNotContainsString($fragmento, implode("\n", array_column($segunda['messages'], 'content')));
         $this->assertDatabaseCount('sesion_chats', 1);
@@ -196,16 +198,68 @@ class ChatbotPrivacidadTest extends TestCase
     public function test_chat_avisa_si_el_reintento_tambien_se_corta_y_no_guarda_el_fragmento(): void
     {
         $fragmento = ['choices' => [['finish_reason' => 'length', 'message' => ['content' => 'Respuesta sin terminar']]]];
-        Http::fake(['api.groq.com*' => Http::sequence()->push($fragmento)->push($fragmento)]);
+        Http::fake(['openrouter.ai/api/v1/chat/completions' => Http::sequence()->push($fragmento)->push($fragmento)]);
 
         $this->actingAs($this->docente)->postJson(route('chat.pedagogico'), [
             'mensaje' => 'Sugiere un plan de acompañamiento.',
             'curso_id' => $this->cursoId,
-        ])->assertStatus(502)->assertJsonPath('respuesta', 'El modelo no logró terminar la respuesta. Reintenta la consulta o pide una parte más específica.');
+        ])->assertStatus(502)->assertJsonPath('motivo', 'respuesta_incompleta');
 
         Http::assertSentCount(2);
         $this->assertDatabaseCount('sesion_chats', 0);
         $this->assertDatabaseCount('mensaje_chats', 0);
+    }
+
+    public function test_chat_reintenta_una_respuesta_vacia_y_explicita_el_motivo_si_persiste(): void
+    {
+        $vacia = ['choices' => [['finish_reason' => 'stop', 'message' => ['content' => null]]]];
+        Http::fake(['openrouter.ai/api/v1/chat/completions' => Http::sequence()
+            ->push($vacia)
+            ->push(['choices' => [['message' => ['content' => 'Respuesta recuperada']]]])
+            ->push($vacia)
+            ->push($vacia),
+        ]);
+
+        $this->actingAs($this->docente);
+        $consulta = ['mensaje' => '¿Qué quedó pendiente?', 'curso_id' => $this->cursoId];
+        $sesion = $this->postJson(route('chat.pedagogico'), $consulta)
+            ->assertOk()->assertJsonPath('respuesta', 'Respuesta recuperada')->json('sesion_id');
+
+        $this->postJson(route('chat.pedagogico'), $consulta + ['sesion_id' => $sesion])
+            ->assertStatus(502)->assertJsonPath('motivo', 'respuesta_vacia');
+        $this->assertDatabaseCount('mensaje_chats', 2);
+        Http::assertSentCount(4);
+    }
+
+    public function test_chat_envia_diez_mensajes_recientes_y_resume_el_contexto_anterior(): void
+    {
+        Http::fake(['openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'Respuesta']]]])]);
+        $this->actingAs($this->docente);
+        $datos = ['mensaje' => 'Consulta actual', 'curso_id' => $this->cursoId];
+        $sesionId = $this->postJson(route('chat.pedagogico'), $datos)->assertOk()->json('sesion_id');
+        $sesion = SesionChat::findOrFail($sesionId);
+        $sesion->mensajes()->delete();
+        $nombreEstudiante = $this->nombresReales[0].' '.$this->nombresReales[2];
+        foreach (range(1, 14) as $numero) {
+            $mensaje = $sesion->mensajes()->make([
+                'autor' => $numero % 2 === 1 ? 'DOCENTE' : 'ASISTENTE_IA',
+                'contenido' => "Hito de prueba {$numero}.".($numero === 1 ? ' '.$nombreEstudiante : ''),
+            ]);
+            $mensaje->created_at = now()->subMinutes(15 - $numero);
+            $mensaje->save();
+        }
+
+        $this->postJson(route('chat.pedagogico'), $datos + ['sesion_id' => $sesionId])->assertOk();
+        $mensajes = Http::recorded()[1][0]['messages'];
+        $this->assertSame('Consulta actual', $mensajes[array_key_last($mensajes)]['content']);
+        $this->assertSame(
+            array_map(fn (int $numero) => "Hito de prueba {$numero}.", range(5, 14)),
+            array_column(array_slice($mensajes, -11, 10), 'content')
+        );
+        $resumen = implode("\n", array_column(array_slice($mensajes, 0, -11), 'content'));
+        $this->assertStringContainsString('Hito de prueba 1.', $resumen);
+        $this->assertStringNotContainsString($nombreEstudiante, $resumen);
+        $this->assertStringNotContainsString('Hito de prueba 14.', $mensajes[0]['content']);
     }
 
     public function test_resumen_de_notas_bajo_cuatro_respeta_el_alcance_y_el_formato_elegido(): void
@@ -225,7 +279,7 @@ class ChatbotPrivacidadTest extends TestCase
             ]);
         }
 
-        Http::fake(['api.groq.com*' => Http::response(['choices' => [['message' => ['content' => 'Resumen de prueba']]]])]);
+        Http::fake(['openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'Resumen de prueba']]]])]);
         $consulta = ['mensaje' => 'Sugiere medidas a partir del rendimiento.', 'curso_id' => $this->cursoId];
         $this->actingAs($this->docente)->postJson(route('chat.pedagogico'), $consulta + [
             'formato_visual_ia' => 'texto_plano',
@@ -233,7 +287,7 @@ class ChatbotPrivacidadTest extends TestCase
 
         $peticion = Http::recorded()[0][0];
         $prompt = $peticion['messages'][0]['content'];
-        $this->assertSame('https://api.groq.com/openai/v1/chat/completions', $peticion->url());
+        $this->assertSame('https://openrouter.ai/api/v1/chat/completions', $peticion->url());
         $this->assertSame(0.5, $peticion['temperature']);
         $this->assertStringContainsString('Calificaciones bajo 4.0: 1 de 3 calificaciones numéricas (33%).', $prompt);
         $this->assertStringContainsString('Responde en texto plano', $prompt);
@@ -246,10 +300,10 @@ class ChatbotPrivacidadTest extends TestCase
         $this->assertStringContainsString('Responde en Markdown', $prompt);
     }
 
-    public function test_nombres_no_llegan_a_groq_y_respuesta_restaurada(): void
+    public function test_nombres_no_llegan_al_proveedor_y_respuesta_restaurada(): void
     {
         Http::fake([
-            'api.groq.com*' => Http::response([
+            'openrouter.ai/api/v1/chat/completions' => Http::response([
                 'choices' => [[
                     'message' => [
                         'content' => 'Sugerencia para [ALUMNO_1]: plan lector. Y para [ALUMNO_2]: tutorías.',
@@ -276,7 +330,7 @@ class ChatbotPrivacidadTest extends TestCase
             }
         }
 
-        // CA-1: al payload enviado a Groq no va ningún nombre real.
+        // CA-1: al payload enviado al proveedor no va ningún nombre real.
         Http::assertSentCount(1);
         Http::assertSent(function ($request) {
             $enviado = implode("\n", array_column($request['messages'] ?? [], 'content'));
@@ -295,7 +349,7 @@ class ChatbotPrivacidadTest extends TestCase
     public function test_mensaje_sin_nombres_pasa_intacto(): void
     {
         Http::fake([
-            'api.groq.com*' => Http::response([
+            'openrouter.ai/api/v1/chat/completions' => Http::response([
                 'choices' => [[
                     'message' => ['content' => 'OK'],
                 ]],
@@ -329,7 +383,7 @@ class ChatbotPrivacidadTest extends TestCase
         ]);
 
         Http::fake([
-            'api.groq.com*' => Http::response([
+            'openrouter.ai/api/v1/chat/completions' => Http::response([
                 'choices' => [[
                     'finish_reason' => 'stop',
                     'message' => ['content' => $tablaCruda],

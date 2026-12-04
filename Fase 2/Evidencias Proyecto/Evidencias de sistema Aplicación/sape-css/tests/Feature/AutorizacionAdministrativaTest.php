@@ -30,7 +30,7 @@ class AutorizacionAdministrativaTest extends TestCase
             'revisar Excel' => ['POST', '/admin/importar/revisar'],
             'eliminar curso' => ['DELETE', '/admin/cursos/00000000-0000-4000-8000-000000000001/excel'],
             'panel de dirección' => ['GET', '/panel-director'],
-            'diagnóstico de modelos' => ['GET', '/ver-modelos-groq'],
+            'catálogo de modelos' => ['GET', '/configuracion/ia/catalogo'],
         ];
     }
 

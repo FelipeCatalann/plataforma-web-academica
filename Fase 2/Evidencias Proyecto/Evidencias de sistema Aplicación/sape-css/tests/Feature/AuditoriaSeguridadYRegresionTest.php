@@ -52,23 +52,19 @@ class AuditoriaSeguridadYRegresionTest extends TestCase
             ->assertRedirect(route('dashboard'));
     }
 
-    public function test_ver_modelos_groq_responde_200_502_y_503(): void
+    public function test_catalogo_institucional_maneja_respuesta_vacia_y_fallos_del_proveedor(): void
     {
-        $admin = $this->crearAdmin();
-
         Http::fake([
-            'https://api.groq.com/openai/v1/models' => Http::sequence()
-                ->push(['data' => [['id' => 'openai/gpt-oss-120b']]], 200)
-                ->push(['error' => 'upstream'], 500)
-                ->pushFailedConnection('Timeout'),
+            'https://openrouter.ai/api/v1/models?*' => Http::sequence()
+                ->push(['data' => []])
+                ->pushStatus(503)
+                ->pushFailedConnection('Error de red de ensayo'),
         ]);
+        $this->actingAs($this->crearAdmin());
 
-        $this->actingAs($admin)->getJson('/ver-modelos-groq')
-            ->assertOk()
-            ->assertJsonPath('data.0.id', 'openai/gpt-oss-120b');
-
-        $this->actingAs($admin)->getJson('/ver-modelos-groq')->assertStatus(502);
-        $this->actingAs($admin)->getJson('/ver-modelos-groq')->assertStatus(503);
+        $this->getJson(route('configuracion.ia.catalogo'))->assertOk()->assertJsonPath('modelos', []);
+        $this->getJson(route('configuracion.ia.catalogo'))->assertStatus(502);
+        $this->getJson(route('configuracion.ia.catalogo'))->assertStatus(502);
     }
 
     public function test_reenvio_verificacion_correo_para_no_verificado_y_verificado(): void
@@ -103,24 +99,26 @@ class AuditoriaSeguridadYRegresionTest extends TestCase
     public function test_rev_011_no_admin_no_puede_verificar_institucional_ni_agregar_clave_si_byok_deshabilitado(): void
     {
         $admin = $this->crearAdmin();
-        $this->actingAs($admin)->postJson(route('configuracion.guardar-ia'), [
-            'accion' => 'guardar_institucional',
-            'plan_activo' => 'pago_openai',
-            'proveedor' => 'openai',
-            'api_key' => 'sk-inst-colegio-8888',
-            'modelo_chat' => 'gpt-4.1-mini',
-            'modelo_informes' => 'gpt-4.1-mini',
+        $inst = ConfiguracionIAInstitucional::create([
+            'proveedor' => 'openrouter',
+            'plan_activo' => 'pago_openrouter',
+            'api_key_cifrada' => 'sk-or-colegio-ensayo-8888',
             'permitir_clave_personal_docentes' => false,
-        ])->assertOk();
-
-        $inst = ConfiguracionIAInstitucional::vigente();
+        ]);
         $this->assertNull($inst->verificada_en);
 
         $docente = User::factory()->create();
         $docente->assignRole(Role::findOrCreate('Profesor Jefe', 'web'));
 
         Http::fake([
-            'api.openai.com/v1/models' => Http::response(['data' => [['id' => 'gpt-4o-mini']]], 200),
+            'https://openrouter.ai/api/v1/key' => Http::response(['data' => ['limit_remaining' => 5]]),
+            'https://openrouter.ai/api/v1/models?*' => Http::response(['data' => [[
+                'id' => ConfiguracionIAService::MODELO_CHAT_DEFAULT,
+                'architecture' => ['input_modalities' => ['text'], 'output_modalities' => ['text']],
+            ]]]),
+            'https://openrouter.ai/api/v1/chat/completions' => Http::response([
+                'choices' => [['message' => ['content' => 'OK']]],
+            ]),
         ]);
 
         // Un no-Admin no puede marcar verificada_en enviando clave propia + probar_institucional=true
@@ -141,61 +139,40 @@ class AuditoriaSeguridadYRegresionTest extends TestCase
 
         // El Administrador sí puede verificar la configuración institucional
         $this->actingAs($admin)->postJson(route('configuracion.probar-ia'), [
-            'probar_institucional' => true,
+            'verificar_respuesta' => true,
         ])->assertOk();
         $this->assertNotNull($inst->fresh()->verificada_en);
     }
 
-    public function test_rev_012_plan_institucional_groq_no_es_sobrescrito_y_acciones_configuracion_ia(): void
+    public function test_rev_012_modelo_institucional_se_conserva_al_consultar_cuota(): void
     {
-        $admin = $this->crearAdmin();
-        $this->actingAs($admin)->postJson(route('configuracion.guardar-ia'), [
-            'accion' => 'guardar_institucional',
-            'plan_activo' => 'pago_groq_developer',
-            'proveedor' => 'groq',
-            'api_key' => 'gsk-institucional-9999',
-            'modelo_chat' => 'llama-3.3-70b-versatile',
-            'modelo_informes' => 'qwen/qwen3.8-27b',
-            'presupuesto_mensual_usd' => 100,
-            'alerta_porcentaje' => 25,
-            'permitir_clave_personal_docentes' => true,
-        ])->assertOk();
+        ConfiguracionIAInstitucional::create([
+            'plan_activo' => 'pago_openrouter',
+            'proveedor' => 'openrouter',
+            'api_key_cifrada' => 'sk-or-colegio-ensayo-9999',
+            'modelo_chat' => 'z-ai/glm-5.3-flash',
+            'modelo_informes' => 'z-ai/glm-5.3-flash',
+            'permitir_clave_personal_docentes' => false,
+        ]);
 
         $docente = User::factory()->create();
         $docente->assignRole(Role::findOrCreate('Profesor Jefe', 'web'));
 
         $servicio = app(ConfiguracionIAService::class);
-        // Sin selección manual del docente, debe respetar el modelo_chat institucional Groq (no sobrescribirlo con gpt-oss-120b)
         $credChat = $servicio->resolverCredencialesAgente($docente, 'chat');
-        $this->assertSame('llama-3.3-70b-versatile', $credChat['model']);
+        $this->assertSame('z-ai/glm-5.3-flash', $credChat['model']);
         $this->assertSame('institucional_bd', $credChat['origen_credencial']);
 
         // Alerta de presupuesto entre 10% y 49% debe activarse (REV-017)
         $alerta = $servicio->evaluarEstadoPresupuesto('pago', 30.0, 100.0, 25);
         $this->assertSame('aviso', $alerta['nivel']);
 
-        // Agregar modelo personal, volver al plan institucional, eliminar modelo y consultar cuota
-        $respAdd = $this->actingAs($docente)->postJson(route('configuracion.guardar-ia'), [
-            'accion' => 'agregar_modelo',
-            'proveedor' => 'openai',
-            'model_id' => 'gpt-4o-mini',
-            'nombre' => 'Mi OpenAI',
-            'api_key' => 'sk-mi-clave-7777',
-            'activar_inmediatamente' => true,
-        ])->assertOk();
-        $modeloPersonalId = $respAdd->json('configuracionIA.modelos_personalizados.0.id');
-
         $this->actingAs($docente)->postJson(route('configuracion.guardar-ia'), [
             'accion' => 'usar_plan_institucional',
         ])->assertOk()->assertJsonPath('configuracionIA.modelo_activo_id', ConfiguracionIAService::MODELO_INSTITUCIONAL_ID);
 
-        $this->actingAs($docente)->postJson(route('configuracion.guardar-ia'), [
-            'accion' => 'eliminar_modelo',
-            'modelo_id' => $modeloPersonalId,
-        ])->assertOk()->assertJsonCount(0, 'configuracionIA.modelos_personalizados');
-
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::response([
+            'https://openrouter.ai/api/v1/chat/completions' => Http::response([
                 'choices' => [['finish_reason' => 'stop', 'message' => ['content' => 'OK']]],
                 'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 2, 'total_tokens' => 12],
             ], 200),
@@ -214,15 +191,14 @@ class AuditoriaSeguridadYRegresionTest extends TestCase
                 ->missing('configuracionInstitucional.api_key_masked'));
     }
 
-    public function test_rev_010_informe_ia_unifica_token_estudiante_limpia_reasoning_effort_y_maneja_errores(): void
+    public function test_rev_010_informe_anonimiza_estudiante_reintenta_con_el_mismo_modelo_y_maneja_errores(): void
     {
         [$curso, $estudiante, $profesor] = $this->crearCursoConEstudianteYProfesorJefe('Javiera Ignacia', 'Muñoz Rojas');
 
         // 1. Nombre en minúsculas/sin tildes en palabras_clave se anonimiza a [ESTUDIANTE] (nunca filtra [ALUMNO_1] ni el nombre)
-        // y al hacer fallback desde gpt-oss-20b a llama-3.3-70b-versatile en reintento length, limpia reasoning_effort
         // 2. Luego prueba respuesta vacía (502) y error de red (503) usando Http::sequence
         Http::fake([
-            'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+            'https://openrouter.ai/api/v1/chat/completions' => Http::sequence()
                 ->push(
                     ['choices' => [['finish_reason' => 'length', 'message' => ['content' => 'Corte parcial de [ESTUDIANTE]']]]],
                     200,
@@ -249,7 +225,7 @@ class AuditoriaSeguridadYRegresionTest extends TestCase
 
         $resp->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('modelo', 'llama-3.3-70b-versatile');
+            ->assertJsonPath('modelo', ConfiguracionIAService::MODELO_CHAT_DEFAULT);
 
         $informe = (string) $resp->json('informe');
         $this->assertStringContainsString('Javiera Ignacia Muñoz Rojas', $informe);
@@ -262,8 +238,7 @@ class AuditoriaSeguridadYRegresionTest extends TestCase
         $this->assertStringNotContainsStringIgnoringCase('javiera', $promptEnviado);
         $this->assertStringNotContainsStringIgnoringCase('munoz', $promptEnviado);
         $this->assertStringNotContainsString('[ALUMNO_1]', $promptEnviado);
-        $this->assertArrayHasKey('reasoning_effort', $primera->data());
-        $this->assertArrayNotHasKey('reasoning_effort', $segunda->data());
+        $this->assertSame($primera['model'], $segunda['model']);
 
         // 2. Respuesta vacía del proveedor devuelve 502 en vez de success=true
         $this->actingAs($profesor)->postJson(route('informes.generar'), [
@@ -280,7 +255,7 @@ class AuditoriaSeguridadYRegresionTest extends TestCase
         ])->assertStatus(503);
 
         // 4. Sin API key configurada devuelve 422 requiere_configuracion=true
-        config(['services.ia.groq_api_key' => '']);
+        config(['services.ia.openrouter_api_key' => '']);
         $this->actingAs($profesor)->postJson(route('informes.generar'), [
             'estudiante_id' => $estudiante->id,
             'curso_id' => $curso->id,
@@ -292,15 +267,11 @@ class AuditoriaSeguridadYRegresionTest extends TestCase
     {
         [$curso, , $profesor] = $this->crearCursoConEstudianteYProfesorJefe('Benjamín Andrés', 'Soto Paredes');
 
-        // Agregar modelo personalizado con nombre y model_id largos (etiqueta > 120 caracteres)
-        $this->actingAs($profesor)->postJson(route('configuracion.guardar-ia'), [
-            'accion' => 'agregar_modelo',
+        ConfiguracionIAInstitucional::create([
+            'plan_activo' => 'pago_openrouter',
             'proveedor' => 'openrouter',
-            'model_id' => 'anthropic/claude-3.7-sonnet-extended-thinking-very-long-identifier-2026',
-            'nombre' => 'Modelo Pedagógico Institucional Personalizado Extra Largo',
-            'api_key' => 'sk-or-v1-clave-larga-1234',
-            'activar_inmediatamente' => true,
-        ])->assertOk();
+            'modelo_chat' => 'autor/modelo-institucional-antiguo-con-identificador-de-ensayo-muy-largo',
+        ]);
 
         // Respuesta que comienza con <br> en índice 0 (REV-013 stripos === false) + segundo intento con error de red 503
         Http::fake([
