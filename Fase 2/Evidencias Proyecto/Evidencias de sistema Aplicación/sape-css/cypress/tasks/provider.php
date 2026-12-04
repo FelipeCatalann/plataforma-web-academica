@@ -55,10 +55,39 @@ Http::fake([
         $tool = in_array('tool', array_column($mensajes, 'role'), true);
         $serialized = json_encode($mensajes, JSON_UNESCAPED_UNICODE);
         $privado = preg_match('/Ensayo SAPE|contacto-(lucia|emilia)@|E2E-[0-9]+-(lucia|mateo|sofia|emilia)/iu', $serialized) === 1;
-        file_put_contents($directory.'/provider-audit.ndjson', json_encode([
+        $auditFile = $directory.'/provider-audit.ndjson';
+        $recuperacion = in_array($modo, ['recover-empty', 'recover-truncated'], true);
+        $esReintento = $recuperacion && is_file($auditFile) && filesize($auditFile) > 0;
+        $modoRespuesta = $recuperacion ? ($esReintento ? 'ok' : substr($modo, strlen('recover-'))) : $modo;
+        $consultaMemoria = $modo === 'chat-memory'
+            && ($mensajes[array_key_last($mensajes)]['content'] ?? null) === 'Recupera el primer acuerdo.';
+        $auditoria = [
             'mode' => $modo, 'private_identity' => $privado, 'tool_response' => $tool,
             'tool_denied' => $tool && str_contains($serialized, 'no disponible en el cat'),
-        ]).PHP_EOL, FILE_APPEND | LOCK_EX);
+        ];
+        if ($recuperacion) {
+            $auditoria['finish'] = match ($modoRespuesta) {
+                'truncated' => 'length',
+                'empty' => 'empty',
+                default => 'stop',
+            };
+            $auditoria['output_cap'] = array_key_exists('max_tokens', $data) || array_key_exists('max_completion_tokens', $data);
+        }
+        if ($consultaMemoria) {
+            $recientes = array_slice($mensajes, 2, -1);
+            $marcadores = [];
+            foreach ($recientes as $mensaje) {
+                if ($mensaje['role'] === 'user' && preg_match('/^Acuerdo de memoria ([1-6])$/', $mensaje['content'], $coincidencias)) {
+                    $marcadores[] = (int) $coincidencias[1];
+                }
+            }
+            $auditoria['memory'] = [
+                'recent_count' => count($recientes),
+                'recent_markers' => $marcadores,
+                'first_in_summary' => str_contains($mensajes[1]['content'] ?? '', 'Usuario: Acuerdo de memoria 1'),
+            ];
+        }
+        file_put_contents($auditFile, json_encode($auditoria).PHP_EOL, FILE_APPEND | LOCK_EX);
         if ($modo === 'disconnect') {
             return Http::failedConnection('Conexión simulada de ensayo.');
         }
@@ -73,8 +102,13 @@ Http::fake([
         }
         $identidad = str_contains($serialized, 'Redacta un informe pedagógico') ? '[ESTUDIANTE]' : '[ALUMNO_1]';
         $content = $identidad.' requiere apoyo focalizado. Revisa Matemática y registra el seguimiento con evidencia de aprendizaje.';
-        $finish = $modo === 'truncated' ? 'length' : 'stop';
-        $message = ['role' => 'assistant', 'content' => $modo === 'empty' ? '' : $content];
+        if ($consultaMemoria) {
+            $content = $auditoria['memory']['first_in_summary'] ? 'El primer acuerdo sigue disponible en el resumen.' : 'No encontré el primer acuerdo.';
+        } elseif ($esReintento) {
+            $content = 'Respuesta recuperada tras el reintento.';
+        }
+        $finish = $modoRespuesta === 'truncated' ? 'length' : 'stop';
+        $message = ['role' => 'assistant', 'content' => $modoRespuesta === 'empty' ? '' : $content];
         if ($modo === 'assignment') {
             $profesor = DB::table('users')->where('email', "sin-carga.$worker@sape-e2e.test")->value('id');
             $message['content'] = json_encode([
