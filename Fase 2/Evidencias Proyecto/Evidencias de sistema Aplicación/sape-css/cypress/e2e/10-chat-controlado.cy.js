@@ -134,4 +134,88 @@ describe('E2E · Copiloto pedagógico con proveedor controlado', () => {
         button(/Detener/i).should('not.exist');
         input().should('be.enabled');
     });
+
+    it('CYP-CHA-009 conserva diez mensajes y resume el inicio al continuar un chat largo', () => {
+        login('asignatura');
+        provider('chat-memory');
+        cy.intercept('POST', '/chat-pedagogico').as('consulta');
+        openChat();
+
+        for (let turno = 1; turno <= 6; turno++) {
+            input().type('Acuerdo de memoria ' + turno);
+            send().click();
+            cy.wait('@consulta').its('response.statusCode').should('eq', 200);
+        }
+
+        cy.intercept('GET', '/chat-pedagogico/sesiones*').as('historial');
+        cy.reload();
+        button(/Asistente Inteligente/i).click();
+        cy.wait('@historial').its('response.statusCode').should('eq', 200);
+        cy.contains('Acuerdo de memoria 1').should('exist');
+        input().type('Recupera el primer acuerdo.');
+        send().click();
+        cy.wait('@consulta').its('response.statusCode').should('eq', 200);
+        cy.contains('El primer acuerdo sigue disponible en el resumen.').should('be.visible');
+        auditProvider().then((rows) => {
+            expect(rows[rows.length - 1].memory).to.deep.equal({
+                recent_count: 10,
+                recent_markers: [2, 3, 4, 5, 6],
+                first_in_summary: true,
+            });
+        });
+        history(academic.courses['1MA']).its('body.sesiones.0.mensajes').should('have.length', 14);
+    });
+
+    const outputFailures = [
+        { mode: 'empty', reason: 'respuesta_vacia', message: /devolvió una respuesta sin texto/i },
+        { mode: 'truncated', reason: 'respuesta_incompleta', message: /interrumpió la respuesta antes de terminarla/i },
+    ];
+
+    for (const { mode, reason, message } of outputFailures) {
+        it('CYP-CHA-010 el chat recupera automáticamente una respuesta ' + mode, () => {
+            login('asignatura');
+            provider('recover-' + mode);
+            cy.intercept('POST', '/chat-pedagogico').as('consulta');
+            openChat();
+            input().type('Sugiere una actividad para el curso.');
+            send().click();
+            cy.wait('@consulta').its('response.statusCode').should('eq', 200);
+            cy.contains('Respuesta recuperada tras el reintento.').should('be.visible');
+            cy.contains('[role="alert"]', /No fue posible procesar la consulta/).should('not.exist');
+            auditProvider().then((rows) => {
+                expect(rows.map((entry) => entry.finish)).to.deep.equal([mode === 'empty' ? 'empty' : 'length', 'stop']);
+                expect(rows.every((entry) => !entry.output_cap)).to.eq(true);
+            });
+            state('counts').its('mensaje_chats').should('eq', 2);
+        });
+
+        it('CYP-CHA-011 informa el motivo y permite reintentar en la misma sesión tras una respuesta ' + mode, () => {
+            login('asignatura');
+            cy.intercept('POST', '/chat-pedagogico').as('consulta');
+            openChat();
+            input().type('Sugiere una actividad para el curso.');
+            send().click();
+            cy.wait('@consulta').its('response.body.sesion_id').as('sesion');
+
+            provider(mode);
+            input().type('Amplía la actividad.');
+            send().click();
+            cy.wait('@consulta').then(({ response }) => {
+                expect(response.statusCode).to.eq(502);
+                expect(response.body.motivo).to.eq(reason);
+            });
+            cy.contains('[role="alert"]', message).should('be.visible');
+            auditProvider().should('have.length', 2);
+            state('counts').its('mensaje_chats').should('eq', 2);
+
+            provider();
+            button(/Reintentar consulta/i).click();
+            cy.wait('@consulta').then(({ response }) => {
+                expect(response.statusCode).to.eq(200);
+                cy.get('@sesion').should('eq', response.body.sesion_id);
+            });
+            cy.contains('[role="alert"]', message).should('not.exist');
+            history(academic.courses['1MA']).its('body.sesiones.0.mensajes').should('have.length', 4);
+        });
+    }
 });

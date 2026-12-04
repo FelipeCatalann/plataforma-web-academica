@@ -41,7 +41,8 @@ export function setupNodeEvents(on, config, profile = 'core') {
             return null;
         },
         'sape:provider'(mode) {
-            if (!['ok', 'tools', 'foreign-tool', '429', '500', 'empty', 'truncated', 'disconnect', 'without-tools', 'slow', 'assignment', 'no-key', 'whatsapp-on'].includes(mode)
+            if (!['ok', 'tools', 'foreign-tool', '429', '500', 'empty', 'truncated', 'disconnect', 'without-tools', 'slow', 'assignment', 'no-key', 'whatsapp-on',
+                'chat-memory', 'recover-empty', 'recover-truncated'].includes(mode)
                 || !process.env.E2E_CYPRESS_STATE || process.env.E2E_PROVIDER_MODE !== 'controlled') {
                 throw new Error('Escenario de proveedor no autorizado en esta ejecución.');
             }
