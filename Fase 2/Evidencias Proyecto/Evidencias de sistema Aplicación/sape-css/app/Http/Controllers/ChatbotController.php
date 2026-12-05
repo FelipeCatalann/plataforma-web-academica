@@ -41,7 +41,7 @@ class ChatbotController extends Controller
         $sesionesFormateadas = [];
 
         try {
-            $sesiones = SesionChat::with('mensajes')
+            $sesiones = SesionChat::with(['mensajes' => fn ($mensajes) => $mensajes->orderBy('id')])
                 ->vigente()
                 ->where('user_id', $user->id)
                 ->where('curso_id', $curso->id)

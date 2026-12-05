@@ -1,0 +1,391 @@
+// Diagrama Entidad-Relación (DER) — S.A.P.E CSS (PostgreSQL 16)
+// Excluye tablas de infraestructura Laravel (migrations, cache, cache_locks, sessions,
+// password_reset_tokens, jobs, job_batches, failed_jobs) y respaldos manuales locales.
+// Compatible con https://dbdiagram.io
+
+Project SAPE_CSS {
+  database_type: 'PostgreSQL'
+  Note: 'Sistema de Alerta Pedagógica Escolar — Colegio San Sebastián de Melipilla (Modelo 3FN)'
+}
+
+// =========================================================
+// 1. SEGURIDAD, USUARIOS Y RBAC (SPATIE)
+// =========================================================
+
+Table users {
+  id bigint [pk, increment]
+  name varchar [not null]
+  email varchar [unique, not null]
+  email_verified_at timestamp
+  password varchar [not null]
+  remember_token varchar
+  configuracion_ia text [note: 'Preferencias y clave IA cifrada']
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table roles {
+  id bigint [pk, increment]
+  name varchar [not null]
+  guard_name varchar [not null]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (name, guard_name) [unique]
+  }
+}
+
+Table permissions {
+  id bigint [pk, increment]
+  name varchar [not null]
+  guard_name varchar [not null]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (name, guard_name) [unique]
+  }
+}
+
+Table role_has_permissions {
+  permission_id bigint [pk, ref: > permissions.id]
+  role_id bigint [pk, ref: > roles.id]
+}
+
+Table model_has_roles {
+  role_id bigint [pk, ref: > roles.id]
+  model_id bigint [pk, note: 'Relación polimórfica hacia users.id']
+  model_type varchar [pk]
+}
+
+TableGroup seguridad_rbac [color: #3730a3] {
+  users
+  roles
+  permissions
+  role_has_permissions
+  model_has_roles
+}
+
+// =========================================================
+// 2. NÚCLEO ACADÉMICO (3FN)
+// =========================================================
+
+Table anios_escolares {
+  anio smallint [pk]
+  estado varchar(20) [default: 'activo']
+  es_actual boolean [default: false]
+  cerrado_en timestamp
+  cerrado_por bigint [ref: > users.id, note: 'nullOnDelete']
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table cursos {
+  id uuid [pk]
+  nivel varchar [not null]
+  letra varchar [not null]
+  anioEscolar integer [not null, note: 'Relación lógica hacia anios_escolares.anio']
+  profesor_jefe_id bigint [ref: > users.id, note: 'nullOnDelete']
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (anioEscolar, nivel, letra) [unique, name: 'cursos_identidad_anual_unique']
+  }
+}
+
+Table asignaturas {
+  id uuid [pk]
+  codigo varchar [unique, not null]
+  nombre varchar [not null]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table asignatura_curso {
+  id uuid [pk]
+  asignatura_id uuid [not null, ref: > asignaturas.id]
+  curso_id uuid [not null, ref: > cursos.id]
+  profesor_id bigint [ref: > users.id, note: 'nullOnDelete']
+  ponderacion decimal(5,2) [default: 1.00]
+  activa boolean [default: true]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table estudiantes {
+  id uuid [pk]
+  nombres varchar [not null]
+  apellidos varchar [not null]
+  identificadorInterno varchar [unique, not null, note: 'RUN / identificador escolar']
+  activo boolean [default: true]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table apoderados {
+  id uuid [pk]
+  nombre varchar [not null]
+  correo varchar(255)
+  telefono varchar
+  telefonoVigente boolean [default: true]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table matriculas {
+  id uuid [pk]
+  estudiante_id uuid [not null, ref: > estudiantes.id]
+  curso_id uuid [not null, ref: > cursos.id]
+  apoderado_id uuid [ref: > apoderados.id, note: 'nullOnDelete']
+  fechaIngreso date [not null]
+  estado varchar [not null]
+  vigente boolean [default: true]
+  asistencia_pct decimal(5,2) [note: 'Desnormalización controlada para consolidado Syscol']
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (curso_id, estudiante_id) [unique, name: 'matriculas_identidad_unique']
+  }
+}
+
+Table calificaciones {
+  id uuid [pk]
+  matricula_id uuid [not null, ref: > matriculas.id]
+  asignatura_curso_id uuid [not null, ref: > asignatura_curso.id]
+  valor decimal(3,1) [not null]
+  ponderacion decimal(5,2) [not null]
+  evaluacion varchar [not null]
+  semestre tinyint [default: 1]
+  fecha date [not null]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table registro_asistencias {
+  id uuid [pk]
+  matricula_id uuid [not null, ref: > matriculas.id]
+  fecha date [not null]
+  estado varchar [not null]
+  observacion varchar
+  created_at timestamp
+  updated_at timestamp
+}
+
+TableGroup nucleo_academico [color: #6E1710] {
+  anios_escolares
+  cursos
+  asignaturas
+  asignatura_curso
+  estudiantes
+  apoderados
+  matriculas
+  calificaciones
+  registro_asistencias
+}
+
+// =========================================================
+// 3. INGESTA ETL SYSCOL / SIGE
+// =========================================================
+
+Table importacion_excels {
+  id uuid [pk]
+  archivoOriginal varchar [not null]
+  checksum varchar [unique, note: 'SHA-256 idempotente']
+  iniciadaEn timestamp
+  finalizadaEn timestamp
+  estadoImportacion varchar [default: 'PENDIENTE']
+  filasProcesadas integer [default: 0]
+  filasRechazadas integer [default: 0]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table importacion_excel_curso {
+  importacion_excel_id uuid [pk, ref: > importacion_excels.id]
+  curso_id uuid [pk, ref: > cursos.id]
+}
+
+Table fila_importacions {
+  id uuid [pk]
+  importacion_id uuid [not null, ref: > importacion_excels.id]
+  numeroFila integer [not null]
+  hoja varchar
+  estado varchar [not null]
+  motivoRechazo text
+  datosNormalizados json
+  created_at timestamp
+  updated_at timestamp
+}
+
+TableGroup ingesta_etl [color: #0e7490] {
+  importacion_excels
+  importacion_excel_curso
+  fila_importacions
+}
+
+// =========================================================
+// 4. ALERTA TEMPRANA Y RIESGO (DECRETO 67)
+// =========================================================
+
+Table criterio_riesgos {
+  id uuid [pk]
+  nombre varchar [not null]
+  descripcion varchar [not null]
+  regla varchar [not null]
+  umbral decimal(5,2) [not null]
+  activo boolean [default: true]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table indicador_riesgos {
+  id uuid [pk]
+  matricula_id uuid [not null, ref: > matriculas.id]
+  criterio_id uuid [not null, ref: > criterio_riesgos.id]
+  nivel varchar [not null]
+  puntaje decimal(5,2)
+  explicacion text
+  calculadoEn timestamp
+  estadoRevision varchar [default: 'PENDIENTE']
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table cuartil_detalle_curriculars {
+  id uuid [pk]
+  curso_id uuid [not null, ref: > cursos.id]
+  promedioCurso decimal(3,1) [not null]
+  desviacionEstandar decimal(5,2)
+  explicacion text
+  detectadoEn timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+TableGroup riesgo_decreto_67 [color: #b45309] {
+  criterio_riesgos
+  indicador_riesgos
+  cuartil_detalle_curriculars
+}
+
+// =========================================================
+// 5. COPILOTO IA, COMUNICACIONES Y AUDITORÍA
+// =========================================================
+
+Table configuracion_ia_institucional {
+  id bigint [pk, increment]
+  clave varchar(40) [unique, default: 'principal']
+  plan_activo varchar(40) [default: 'gratuito_groq']
+  proveedor varchar(32) [default: 'groq']
+  base_url varchar(255)
+  api_key_cifrada text
+  modelo_chat varchar(120)
+  modelo_informes varchar(120)
+  presupuesto_mensual_usd decimal(10,2)
+  alerta_porcentaje tinyint
+  solicitudes_diarias_limite integer
+  permitir_clave_personal_docentes boolean
+  metricas_mensuales json
+  verificada_en timestamp
+  actualizado_por bigint [ref: > users.id, note: 'nullOnDelete']
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table sesion_chats {
+  id uuid [pk]
+  user_id bigint [not null, ref: > users.id]
+  titulo varchar(140)
+  curso_id varchar(64) [note: 'Relación lógica hacia cursos.id (pendiente FK)']
+  modelo_id varchar(120)
+  alcance_academico varchar(64)
+  iniciadaEn timestamp
+  expiraEn timestamp
+  estado varchar [default: 'ACTIVA']
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table mensaje_chats {
+  id uuid [pk]
+  sesion_id uuid [not null, ref: > sesion_chats.id]
+  autor varchar [not null]
+  modelo_nombre varchar(80)
+  contenido text [not null]
+  creadoEn timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table informe_derivacions {
+  id uuid [pk]
+  user_id bigint [not null, ref: > users.id]
+  estudiante_id uuid [not null, ref: > estudiantes.id]
+  apuntesMinimos text [not null]
+  borrador text
+  contenidoRevisado text
+  estado varchar [default: 'BORRADOR']
+  generadoEn timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table enlace_whats_apps {
+  id uuid [pk]
+  user_id bigint [not null, ref: > users.id]
+  matricula_id uuid [not null, ref: > matriculas.id]
+  url varchar(500) [not null]
+  mensajePrellenado text [not null]
+  telefonoDestinoSnapshot varchar [not null]
+  estado varchar [default: 'GENERADO']
+  generadoEn timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table comunicaciones_correo {
+  id uuid [pk]
+  user_id bigint [not null, ref: > users.id]
+  matricula_id uuid [ref: > matriculas.id, note: 'nullOnDelete']
+  tipo_destinatario varchar(30)
+  nombre_destino varchar(150)
+  correo_destino varchar(255) [not null]
+  asunto varchar(200) [not null]
+  cuerpo_preview text [not null]
+  origen varchar(30)
+  criterio varchar(80)
+  generado_en timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table registro_bitacoras {
+  id uuid [pk]
+  user_id bigint [ref: > users.id, note: 'nullOnDelete']
+  accion varchar [not null]
+  recursoTipo varchar [not null]
+  recursoId uuid
+  metadatos json
+  hashIntegridad varchar [note: 'Sello SHA-256']
+  creadoEn timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+TableGroup ia_comunicaciones_auditoria [color: #15803d] {
+  configuracion_ia_institucional
+  sesion_chats
+  mensaje_chats
+  informe_derivacions
+  enlace_whats_apps
+  comunicaciones_correo
+  registro_bitacoras
+}
+
+// Relaciones lógicas / polimórficas (no tienen constraint FK nativo hoy)
+Ref: cursos.anioEscolar > anios_escolares.anio
+Ref: sesion_chats.curso_id > cursos.id
+Ref: model_has_roles.model_id > users.id

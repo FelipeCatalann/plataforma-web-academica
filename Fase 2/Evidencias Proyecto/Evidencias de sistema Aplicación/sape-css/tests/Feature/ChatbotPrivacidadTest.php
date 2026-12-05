@@ -262,6 +262,29 @@ class ChatbotPrivacidadTest extends TestCase
         $this->assertStringNotContainsString('Hito de prueba 14.', $mensajes[0]['content']);
     }
 
+    public function test_el_historial_desempata_mensajes_del_mismo_segundo_en_orden_cronologico(): void
+    {
+        Http::fake(['openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'Respuesta']]]])]);
+        $this->actingAs($this->docente);
+        $consulta = ['mensaje' => 'Pregunta de prueba', 'curso_id' => $this->cursoId];
+        $sesionId = $this->postJson(route('chat.pedagogico'), $consulta)->assertOk()->json('sesion_id');
+        $sesion = SesionChat::findOrFail($sesionId);
+        $sesion->mensajes()->delete();
+
+        $fecha = now()->startOfSecond();
+        $primero = '018f0000-0000-7000-8000-000000000001';
+        $segundo = '018f0000-0000-7000-8000-000000000002';
+        foreach ([$segundo => 'ASISTENTE_IA', $primero => 'DOCENTE'] as $id => $autor) {
+            $mensaje = $sesion->mensajes()->make(['autor' => $autor, 'contenido' => $autor]);
+            $mensaje->forceFill(['id' => $id, 'created_at' => $fecha])->save();
+        }
+
+        $this->getJson(route('chat.sesiones', ['curso_id' => $this->cursoId]))
+            ->assertOk()
+            ->assertJsonPath('sesiones.0.mensajes.0.id', $primero)
+            ->assertJsonPath('sesiones.0.mensajes.1.id', $segundo);
+    }
+
     public function test_resumen_de_notas_bajo_cuatro_respeta_el_alcance_y_el_formato_elegido(): void
     {
         $asignaturaId = DB::table('asignatura_curso')->where('curso_id', $this->cursoId)->value('id');

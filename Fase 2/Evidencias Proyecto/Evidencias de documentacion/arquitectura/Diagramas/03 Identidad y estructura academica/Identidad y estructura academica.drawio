@@ -1,0 +1,98 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="sape-das" name="Identidad y estructura academica">
+    <mxGraphModel dx="1200" dy="850" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1156" pageHeight="833">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="f1-0" parent="1" vertex="1" value="SAPE CSS · Identidad y estructura académica" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=25;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="240.69" y="37.97" width="674.62" height="32.89" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-1" parent="1" vertex="1" value="" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#f8faff;strokeColor=#40516c;fontFamily=Arial;fontSize=22;dashed=0;">
+          <mxGeometry x="53.3" y="87.81" width="382.8" height="301.39" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-2" parent="1" vertex="1" value="Identidad y acceso" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=21;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="124.46" y="94.42" width="240.48" height="27.17" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-3" parent="1" vertex="1" value="" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#f8faff;strokeColor=#40516c;fontFamily=Arial;fontSize=22;dashed=0;">
+          <mxGeometry x="465.8" y="87.81" width="642.4" height="655.59" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-4" parent="1" vertex="1" value="Estructura académica" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=21;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="654.01" y="94.42" width="265.98" height="27.17" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-5" parent="1" vertex="1" value="&lt;b&gt;Rol&lt;/b&gt;&lt;hr&gt;Spatie Permission&lt;br&gt;name : string" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="77.5" y="146.85" width="139.7" height="89.33" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-6" parent="1" vertex="1" value="&lt;b&gt;User&lt;/b&gt;&lt;hr&gt;id : bigint&lt;br&gt;name · email&lt;br&gt;email_verified_at&lt;br&gt;password&lt;br&gt;jefaturas()" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="249.1" y="136.75" width="165.0" height="184.09" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-7" parent="1" vertex="1" value="&lt;b&gt;Apoderado&lt;/b&gt;&lt;hr&gt;id : uuid&lt;br&gt;nombre · telefono&lt;br&gt;telefonoVigente" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="493.3" y="370.55" width="163.9" height="146.81" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-8" parent="1" vertex="1" value="&lt;b&gt;Estudiante&lt;/b&gt;&lt;hr&gt;id : uuid&lt;br&gt;nombres · apellidos&lt;br&gt;identificadorInterno&lt;br&gt;activo&lt;br&gt;calificaciones()" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="689.1" y="358.9" width="167.2" height="167.01" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-9" parent="1" vertex="1" value="&lt;b&gt;Curso&lt;/b&gt;&lt;hr&gt;id : uuid&lt;br&gt;nivel · letra · anioEscolar&lt;br&gt;estudiantes() · profesorJefe()&lt;br&gt;asignaturas()" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="905.8" y="355.02" width="173.8" height="183.32" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-10" parent="1" vertex="1" value="&lt;b&gt;Asignatura&lt;/b&gt;&lt;hr&gt;id : uuid&lt;br&gt;codigo · nombre&lt;br&gt;cursos()" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="908.0" y="143.74" width="171.6" height="110.3" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-11" parent="1" vertex="1" value="&lt;b&gt;AsignaturaCurso&lt;/b&gt;&lt;hr&gt;id : uuid&lt;br&gt;ponderacion · activa" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="658.3" y="145.29" width="206.8" height="114.18" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-12" parent="1" vertex="1" value="&lt;b&gt;Matricula&lt;/b&gt;&lt;hr&gt;id : uuid&lt;br&gt;fechaIngreso&lt;br&gt;estado · vigente" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="688.0" y="602.03" width="168.3" height="118.85" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-14" parent="1" vertex="1" value="Roles: Administrador, Profesor Jefe&#10;y Profesor de Asignatura" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=18;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="51.32" y="333.69" width="386.76" height="45.76" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-13" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=none;strokeColor=#40516c;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" source="f1-5" target="f1-6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-15" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=none;strokeColor=#40516c;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" source="f1-6" target="f1-11">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-15" parent="1" vertex="1" value="dicta" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="505.54" y="183.89" width="61.33" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-16" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=none;strokeColor=#40516c;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" source="f1-6" target="f1-9">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-16" parent="1" vertex="1" value="jefatura" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="614.19" y="306.04" width="91.52" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-17" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=none;strokeColor=#40516c;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" source="f1-11" target="f1-10">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-17" parent="1" vertex="1" value="1" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="876.02" y="168.94" width="21.07" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-18" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=none;strokeColor=#40516c;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" source="f1-11" target="f1-9">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-18" parent="1" vertex="1" value="curso" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="846.54" y="275.55" width="61.33" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-19" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=none;strokeColor=#40516c;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" source="f1-7" target="f1-12">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-19" parent="1" vertex="1" value="representa" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="575.8" y="557.71" width="111.65" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-20" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=none;strokeColor=#40516c;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" source="f1-8" target="f1-12">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-20" parent="1" vertex="1" value="se matricula" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="706.53" y="532.27" width="131.78" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-21" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=none;strokeColor=#40516c;exitX=0.5;exitY=1;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;" source="f1-9" target="f1-12">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-21" parent="1" vertex="1" value="recibe" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="888.8" y="568.2" width="71.39" height="21.45" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

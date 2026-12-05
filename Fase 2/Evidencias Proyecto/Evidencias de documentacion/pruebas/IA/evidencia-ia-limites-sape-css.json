@@ -1,0 +1,2250 @@
+{
+  "fecha": "2026-12-02",
+  "rama": "dev local",
+  "commit_base": "18ec66a4a50902589ac04039f188971299c84d25",
+  "fuente_groq": "https://console.groq.com/docs/rate-limits",
+  "consumo": "ia-tokens-dev-comparacion-verificada-2026-12-02.json",
+  "metodo": {
+    "local": "PostgreSQL desechable, reloj virtual y respuestas simuladas. En el caso multiusuario se intercalaron seis identidades dentro de la misma ventana. Cuota simulada de 8000 tokens por modelo y 1500 tokens por respuesta aceptada.",
+    "real": "Una cuenta sintética, un curso sintético y una sesión. Seis turnos programados con 36 segundos entre inicios. HTTP y cuota medidos en las respuestas reales de Groq."
+  },
+  "simulaciones": {
+    "instalacion_cuota_app_config_en_ensayo": 2000,
+    "rafaga": [
+      {
+        "seconds": 0,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 6,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 9,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 12,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 15,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 18,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 21,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 24,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 27,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 30,
+        "status": 429,
+        "provider": [],
+        "retry_after": "30",
+        "model": null,
+        "respuesta_429": "Too Many Attempts."
+      },
+      {
+        "seconds": 61,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      }
+    ],
+    "un_usuario_ritmo": [
+      {
+        "seconds": 0,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 30,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 60,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 90,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 120,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 150,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 180,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 210,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 240,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 270,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 300,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 330,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 360,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 390,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 420,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 450,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 480,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 510,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 540,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 570,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 600,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 630,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 660,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 690,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 720,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 750,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 780,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 810,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 840,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 870,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 900,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 930,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 960,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 990,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1020,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1050,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1080,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1110,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1140,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1170,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1200,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1230,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1260,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1290,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1320,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1350,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1380,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1410,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1440,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1470,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1500,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1530,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1560,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1590,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1620,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1650,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1680,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1710,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1740,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1770,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1800,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1830,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1860,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1890,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1920,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1950,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 1980,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2010,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2040,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2070,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2100,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2130,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2160,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2190,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2220,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2250,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2280,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2310,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2340,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2370,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2400,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2430,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2460,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2490,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2520,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2550,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2580,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2610,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2640,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2670,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2700,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2730,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2760,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2790,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2820,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2850,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2880,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2910,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2940,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 2970,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3000,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3030,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3060,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3090,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3120,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3150,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3180,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3210,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3240,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3270,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3300,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3330,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3360,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3390,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3420,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3450,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3480,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3510,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3540,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3570,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "seconds": 3600,
+        "status": 429,
+        "provider": [],
+        "retry_after": "82800",
+        "model": null,
+        "respuesta_429": "Too Many Attempts."
+      },
+      {
+        "seconds": 86401,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      }
+    ],
+    "multiusuario_compartido": [
+      {
+        "account": 1,
+        "seconds": 0,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "account": 2,
+        "seconds": 5,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "account": 3,
+        "seconds": 10,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "account": 4,
+        "seconds": 15,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "account": 5,
+        "seconds": 20,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-120b",
+        "respuesta_429": null
+      },
+      {
+        "account": 6,
+        "seconds": 25,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 429
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-20b",
+        "respuesta_429": null
+      },
+      {
+        "account": 1,
+        "seconds": 30,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 429
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-20b",
+        "respuesta_429": null
+      },
+      {
+        "account": 2,
+        "seconds": 35,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 429
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-20b",
+        "respuesta_429": null
+      },
+      {
+        "account": 3,
+        "seconds": 40,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 429
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-20b",
+        "respuesta_429": null
+      },
+      {
+        "account": 4,
+        "seconds": 45,
+        "status": 200,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 429
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "status": 200
+          }
+        ],
+        "retry_after": null,
+        "model": "openai/gpt-oss-20b",
+        "respuesta_429": null
+      },
+      {
+        "account": 5,
+        "seconds": 50,
+        "status": 429,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 429
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "status": 429
+          }
+        ],
+        "retry_after": null,
+        "model": null,
+        "respuesta_429": "El modelo alcanzó su cuota temporal de tokens por minuto en Groq Cloud. Intenta de nuevo en ~30 segundos, cambia de modelo o activa Groq Developer / OpenAI."
+      },
+      {
+        "account": 6,
+        "seconds": 55,
+        "status": 429,
+        "provider": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "status": 429
+          },
+          {
+            "model": "openai/gpt-oss-20b",
+            "status": 429
+          }
+        ],
+        "retry_after": null,
+        "model": null,
+        "respuesta_429": "El modelo alcanzó su cuota temporal de tokens por minuto en Groq Cloud. Intenta de nuevo en ~30 segundos, cambia de modelo o activa Groq Developer / OpenAI."
+      }
+    ]
+  },
+  "sesion_real": {
+    "version": "dev",
+    "requested_model": "openai/gpt-oss-120b",
+    "scenarios": {
+      "turno_1": {
+        "status": 200,
+        "elapsed_start_seconds": 0,
+        "elapsed_end_seconds": 1.76,
+        "latency_seconds": 1.76,
+        "model": "openai/gpt-oss-120b",
+        "same_session": true,
+        "has_answer": true,
+        "tools_used": [],
+        "requests": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [],
+            "output_limit": 1350
+          }
+        ],
+        "responses": [
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 684,
+            "output": 382,
+            "total": 1066,
+            "cached_input": null,
+            "reasoning": 5,
+            "finish_reason": "stop",
+            "provider_error": null,
+            "limite_tpm": "8000",
+            "restante_tpm": "7032",
+            "limite_rpd": "1000",
+            "restante_rpd": "990"
+          }
+        ]
+      },
+      "turno_2": {
+        "status": 200,
+        "elapsed_start_seconds": 36,
+        "elapsed_end_seconds": 37.53,
+        "latency_seconds": 1.53,
+        "model": "openai/gpt-oss-120b",
+        "same_session": true,
+        "has_answer": true,
+        "tools_used": [],
+        "requests": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [],
+            "output_limit": 1350
+          }
+        ],
+        "responses": [
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 871,
+            "output": 422,
+            "total": 1293,
+            "cached_input": null,
+            "reasoning": 24,
+            "finish_reason": "stop",
+            "provider_error": null,
+            "limite_tpm": "8000",
+            "restante_tpm": "6841",
+            "limite_rpd": "1000",
+            "restante_rpd": "989"
+          }
+        ]
+      },
+      "turno_3": {
+        "status": 200,
+        "elapsed_start_seconds": 72.01,
+        "elapsed_end_seconds": 74.18,
+        "latency_seconds": 2.16,
+        "model": "openai/gpt-oss-120b",
+        "same_session": true,
+        "has_answer": true,
+        "tools_used": [
+          "Estudiantes en riesgo"
+        ],
+        "requests": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [
+              "listar_estudiantes_riesgo"
+            ],
+            "output_limit": 1350
+          },
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [
+              "listar_estudiantes_riesgo"
+            ],
+            "output_limit": 1350
+          }
+        ],
+        "responses": [
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 1415,
+            "output": 67,
+            "total": 1482,
+            "cached_input": 768,
+            "reasoning": 16,
+            "finish_reason": "tool_calls",
+            "provider_error": null,
+            "limite_tpm": "8000",
+            "restante_tpm": "6203",
+            "limite_rpd": "1000",
+            "restante_rpd": "988"
+          },
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 1561,
+            "output": 357,
+            "total": 1918,
+            "cached_input": null,
+            "reasoning": null,
+            "finish_reason": "stop",
+            "provider_error": null,
+            "limite_tpm": "8000",
+            "restante_tpm": "5536",
+            "limite_rpd": "1000",
+            "restante_rpd": "987"
+          }
+        ]
+      },
+      "turno_4": {
+        "status": 200,
+        "elapsed_start_seconds": 108.01,
+        "elapsed_end_seconds": 110,
+        "latency_seconds": 1.99,
+        "model": "openai/gpt-oss-120b",
+        "same_session": true,
+        "has_answer": true,
+        "tools_used": [],
+        "requests": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [],
+            "output_limit": 1350
+          }
+        ],
+        "responses": [
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 1113,
+            "output": 763,
+            "total": 1876,
+            "cached_input": 256,
+            "reasoning": 20,
+            "finish_reason": "stop",
+            "provider_error": null,
+            "limite_tpm": "8000",
+            "restante_tpm": "6505",
+            "limite_rpd": "1000",
+            "restante_rpd": "986"
+          }
+        ]
+      },
+      "turno_5": {
+        "status": 200,
+        "elapsed_start_seconds": 144.01,
+        "elapsed_end_seconds": 145.67,
+        "latency_seconds": 1.66,
+        "model": "openai/gpt-oss-120b",
+        "same_session": true,
+        "has_answer": true,
+        "tools_used": [
+          "Panorama de cursos"
+        ],
+        "requests": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [
+              "listar_estudiantes_riesgo",
+              "obtener_detalle_estudiante",
+              "obtener_asistencia_curso",
+              "comparar_semestres_curso",
+              "buscar_nomina_curso",
+              "resumen_colegio_cursos",
+              "consultar_anio_escolar",
+              "historial_estudiante_anios"
+            ],
+            "output_limit": 1350
+          },
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [
+              "listar_estudiantes_riesgo",
+              "obtener_detalle_estudiante",
+              "obtener_asistencia_curso",
+              "comparar_semestres_curso",
+              "buscar_nomina_curso",
+              "resumen_colegio_cursos",
+              "consultar_anio_escolar",
+              "historial_estudiante_anios"
+            ],
+            "output_limit": 1350
+          }
+        ],
+        "responses": [
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 2194,
+            "output": 44,
+            "total": 2238,
+            "cached_input": null,
+            "reasoning": 15,
+            "finish_reason": "tool_calls",
+            "provider_error": null,
+            "limite_tpm": "8000",
+            "restante_tpm": "5043",
+            "limite_rpd": "1000",
+            "restante_rpd": "985"
+          },
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 2311,
+            "output": 75,
+            "total": 2386,
+            "cached_input": null,
+            "reasoning": null,
+            "finish_reason": "stop",
+            "provider_error": null,
+            "limite_tpm": "8000",
+            "restante_tpm": "3134",
+            "limite_rpd": "1000",
+            "restante_rpd": "984"
+          }
+        ]
+      },
+      "turno_6": {
+        "status": 200,
+        "elapsed_start_seconds": 180,
+        "elapsed_end_seconds": 181.66,
+        "latency_seconds": 1.66,
+        "model": "openai/gpt-oss-120b",
+        "same_session": true,
+        "has_answer": true,
+        "tools_used": [
+          "Consulta por año escolar"
+        ],
+        "requests": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [
+              "consultar_anio_escolar"
+            ],
+            "output_limit": 1350
+          },
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [
+              "consultar_anio_escolar"
+            ],
+            "output_limit": 1350
+          }
+        ],
+        "responses": [
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 1343,
+            "output": 56,
+            "total": 1399,
+            "cached_input": null,
+            "reasoning": 9,
+            "finish_reason": "tool_calls",
+            "provider_error": null,
+            "limite_tpm": "8000",
+            "restante_tpm": "6235",
+            "limite_rpd": "1000",
+            "restante_rpd": "983"
+          },
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 1531,
+            "output": 76,
+            "total": 1607,
+            "cached_input": null,
+            "reasoning": null,
+            "finish_reason": "stop",
+            "provider_error": null,
+            "limite_tpm": "8000",
+            "restante_tpm": "4758",
+            "limite_rpd": "1000",
+            "restante_rpd": "982"
+          }
+        ]
+      }
+    }
+  }
+}

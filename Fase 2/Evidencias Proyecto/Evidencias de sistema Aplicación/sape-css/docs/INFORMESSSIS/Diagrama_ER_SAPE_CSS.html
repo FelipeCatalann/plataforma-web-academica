@@ -1,0 +1,1317 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Diagrama Entidad-Relación (DER) — S.A.P.E CSS</title>
+<style>
+  :root {
+    --bg-app: #f1f5f9;
+    --bg-surface: #ffffff;
+    --bg-elevated: #f8fafc;
+    --bg-control: #e2e8f0;
+    --border-ui: #cbd5e1;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --brand-primary: #6E1710;
+    --brand-hover: #58120C;
+    --brand-accent: #E5E632;
+
+    --canvas-bg: #f8fafc;
+    --canvas-grid: #e2e8f0;
+    --card-bg: #ffffff;
+    --card-border: #cbd5e1;
+    --card-row-alt: #f8fafc;
+    --card-shadow: rgba(15, 23, 42, 0.08);
+    --col-name: #0f172a;
+    --col-type: #64748b;
+
+    /* Domain accents */
+    --z-auth-bg: #eef2ff;
+    --z-auth-border: #c7d2fe;
+    --z-auth-head: #3730a3;
+    --z-auth-text: #312e81;
+
+    --z-core-bg: #fef2f2;
+    --z-core-border: #fecaca;
+    --z-core-head: #6E1710;
+    --z-core-text: #6E1710;
+
+    --z-etl-bg: #ecfeff;
+    --z-etl-border: #a5f3fc;
+    --z-etl-head: #0e7490;
+    --z-etl-text: #155e75;
+
+    --z-risk-bg: #fffbeb;
+    --z-risk-border: #fde68a;
+    --z-risk-head: #b45309;
+    --z-risk-text: #92400e;
+
+    --z-ai-bg: #f0fdf4;
+    --z-ai-border: #bbf7d0;
+    --z-ai-head: #15803d;
+    --z-ai-text: #166534;
+
+    /* Edge colors */
+    --edge-core: #6E1710;
+    --edge-etl: #0e7490;
+    --edge-risk: #b45309;
+    --edge-ai: #15803d;
+    --edge-auth: #4338ca;
+    --edge-user: #64748b;
+    --edge-logical: #dc2626;
+
+    /* Badges */
+    --b-pk-bg: #fef3c7;
+    --b-pk-fg: #92400e;
+    --b-fk-bg: #dbeafe;
+    --b-fk-fg: #1d4ed8;
+    --b-uq-bg: #f3e8ff;
+    --b-uq-fg: #7e22ce;
+    --b-lg-bg: #fee2e2;
+    --b-lg-fg: #b91c1c;
+  }
+
+  html[data-theme="dark"] {
+    --bg-app: #0b1120;
+    --bg-surface: #151f32;
+    --bg-elevated: #1e293b;
+    --bg-control: #263449;
+    --border-ui: #334155;
+    --text-primary: #f8fafc;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --brand-primary: #8b1e15;
+    --brand-hover: #a52419;
+
+    --canvas-bg: #0f172a;
+    --canvas-grid: #1e293b;
+    --card-bg: #151f32;
+    --card-border: #334155;
+    --card-row-alt: #1b273d;
+    --card-shadow: rgba(0, 0, 0, 0.35);
+    --col-name: #f1f5f9;
+    --col-type: #94a3b8;
+
+    --z-auth-bg: #171d36;
+    --z-auth-border: #3730a3;
+    --z-auth-head: #4338ca;
+    --z-auth-text: #c7d2fe;
+
+    --z-core-bg: #221317;
+    --z-core-border: #7f1d1d;
+    --z-core-head: #8b1e15;
+    --z-core-text: #fecaca;
+
+    --z-etl-bg: #0e242e;
+    --z-etl-border: #155e75;
+    --z-etl-head: #0e7490;
+    --z-etl-text: #a5f3fc;
+
+    --z-risk-bg: #261d0d;
+    --z-risk-border: #92400e;
+    --z-risk-head: #b45309;
+    --z-risk-text: #fde68a;
+
+    --z-ai-bg: #0f2419;
+    --z-ai-border: #166534;
+    --z-ai-head: #15803d;
+    --z-ai-text: #bbf7d0;
+
+    --edge-core: #f87171;
+    --edge-etl: #38bdf8;
+    --edge-risk: #fbbf24;
+    --edge-ai: #4ade80;
+    --edge-auth: #818cf8;
+    --edge-user: #94a3b8;
+    --edge-logical: #fb7185;
+
+    --b-pk-bg: #451a03;
+    --b-pk-fg: #fcd34d;
+    --b-fk-bg: #172554;
+    --b-fk-fg: #93c5fd;
+    --b-uq-bg: #3b0764;
+    --b-uq-fg: #d8b4fe;
+    --b-lg-bg: #4c0519;
+    --b-lg-fg: #fda4af;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", Arial, sans-serif;
+    background: var(--bg-app); color: var(--text-primary);
+  }
+
+  .app-shell {
+    display: flex; flex-direction: column; width: 100%; height: 100%;
+  }
+
+  /* Header Toolbar */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 8px 14px;
+    background: var(--bg-surface); border-bottom: 1px solid var(--border-ui);
+    flex-shrink: 0; flex-wrap: wrap;
+  }
+  .brand-wrap {
+    display: flex; align-items: center; gap: 9px;
+  }
+  .brand-pill {
+    background: var(--brand-primary); color: #ffffff;
+    font-weight: 700; font-size: 11.5px; letter-spacing: 0.04em;
+    padding: 4px 9px; border-radius: 6px; border: 1px solid #4a0e09;
+    white-space: nowrap;
+  }
+  .brand-pill span { color: var(--brand-accent); }
+  .title-block h1 {
+    font-size: 14px; font-weight: 700; line-height: 1.2; color: var(--text-primary);
+  }
+  .title-block p {
+    font-size: 11px; color: var(--text-muted); margin-top: 1px;
+  }
+
+  .view-tabs {
+    display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  }
+  .tab-btn {
+    appearance: none; border: 1px solid var(--border-ui);
+    background: var(--bg-elevated); color: var(--text-secondary);
+    font-size: 11.5px; font-weight: 600; padding: 5px 9px; border-radius: 7px;
+    cursor: pointer; white-space: nowrap;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .tab-btn:hover { background: var(--bg-control); color: var(--text-primary); }
+  .tab-btn.active {
+    background: var(--brand-primary); color: #ffffff; border-color: var(--brand-primary);
+  }
+
+  .actions {
+    display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  }
+  .ctrl-btn {
+    appearance: none; border: 1px solid var(--border-ui);
+    background: var(--bg-elevated); color: var(--text-primary);
+    font-size: 11.5px; font-weight: 600; padding: 5px 9px; border-radius: 7px;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    white-space: nowrap;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .ctrl-btn:hover { background: var(--bg-control); }
+  .ctrl-btn.on {
+    border-color: var(--brand-primary); background: var(--bg-control);
+  }
+
+  /* Viewport */
+  .viewport-wrap {
+    position: relative; flex: 1; overflow: hidden; background: var(--canvas-bg);
+    cursor: grab; user-select: none;
+  }
+  .viewport-wrap.panning { cursor: grabbing; }
+
+  #erd-svg {
+    width: 100%; height: 100%; display: block;
+  }
+
+  /* SVG styles */
+  .zone-rect { rx: 14; ry: 14; stroke-width: 1.8; }
+  .zone-title { font-size: 14px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+  .zone-sub { font-size: 11.5px; font-weight: 500; opacity: 0.85; }
+
+  .table-group { cursor: pointer; transition: opacity 0.18s ease; }
+  .table-group.dimmed { opacity: 0.2; }
+  .table-group.selected .table-outline { stroke: var(--brand-primary); stroke-width: 3; }
+  html[data-theme="dark"] .table-group.selected .table-outline { stroke: #facc15; stroke-width: 3; }
+
+  .edge-group { transition: opacity 0.18s ease; }
+  .edge-group.dimmed { opacity: 0.08; }
+  .edge-group.highlighted .edge-path { stroke-width: 3.1 !important; opacity: 1 !important; }
+  .edge-path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+
+  /* Floating Legend & Inspector */
+  .legend-bar {
+    position: absolute; bottom: 12px; left: 14px; right: 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap; pointer-events: none;
+  }
+  .legend-card {
+    pointer-events: auto;
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    background: var(--bg-surface); border: 1px solid var(--border-ui);
+    border-radius: 9px; padding: 7px 12px; font-size: 11.5px; color: var(--text-secondary);
+    box-shadow: 0 4px 14px var(--card-shadow);
+  }
+  .leg-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .leg-line { width: 22px; height: 0; border-top: 2.5px solid var(--text-muted); display: inline-block; }
+  .leg-line.dashed { border-top-style: dashed; border-top-color: var(--edge-logical); }
+  .leg-line.core { border-top-color: var(--edge-core); }
+  .leg-line.user { border-top-color: var(--edge-user); }
+  .badge-mini {
+    font-size: 9.5px; font-weight: 800; padding: 1px 5px; border-radius: 4px;
+  }
+  .b-pk { background: var(--b-pk-bg); color: var(--b-pk-fg); }
+  .b-fk { background: var(--b-fk-bg); color: var(--b-fk-fg); }
+  .b-uq { background: var(--b-uq-bg); color: var(--b-uq-fg); }
+
+  .zoom-controls {
+    pointer-events: auto;
+    display: flex; align-items: center; gap: 4px;
+    background: var(--bg-surface); border: 1px solid var(--border-ui);
+    border-radius: 9px; padding: 4px;
+    box-shadow: 0 4px 14px var(--card-shadow);
+  }
+  .zoom-btn {
+    appearance: none; border: none; background: transparent; color: var(--text-primary);
+    font-size: 13px; font-weight: 700; width: 28px; height: 26px; border-radius: 6px;
+    cursor: pointer;
+  }
+  .zoom-btn:hover { background: var(--bg-control); }
+  .zoom-label {
+    font-size: 11.5px; font-weight: 700; color: var(--text-secondary);
+    min-width: 44px; text-align: center;
+  }
+
+  /* Inspector Drawer */
+  .inspector {
+    position: absolute; top: 14px; right: 14px; width: 320px; max-height: calc(100% - 76px);
+    overflow-y: auto; background: var(--bg-surface); border: 1px solid var(--border-ui);
+    border-radius: 10px; padding: 14px; box-shadow: 0 10px 28px var(--card-shadow);
+    display: none; z-index: 20;
+  }
+  .inspector.open { display: block; }
+  .insp-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--border-ui); margin-bottom: 10px;
+  }
+  .insp-title { font-size: 14px; font-weight: 800; color: var(--text-primary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .insp-zone { font-size: 11px; font-weight: 700; color: var(--text-muted); margin-top: 2px; }
+  .insp-close {
+    appearance: none; border: 1px solid var(--border-ui); background: var(--bg-elevated);
+    color: var(--text-secondary); border-radius: 6px; width: 26px; height: 26px;
+    font-size: 14px; cursor: pointer; font-weight: 700;
+  }
+  .insp-desc { font-size: 12px; line-height: 1.45; color: var(--text-secondary); margin-bottom: 10px; }
+  .insp-section { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin: 10px 0 6px; }
+  .rel-list { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+  .rel-item {
+    font-size: 11.5px; background: var(--bg-elevated); border: 1px solid var(--border-ui);
+    border-radius: 6px; padding: 6px 8px; color: var(--text-primary); line-height: 1.35;
+  }
+  .rel-item code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 700; }
+  .rel-tag {
+    display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 5px;
+    border-radius: 4px; margin-left: 4px; background: var(--bg-control); color: var(--text-secondary);
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand-wrap">
+      <div class="brand-pill">S.A.P.E <span>CSS</span></div>
+      <div class="title-block">
+        <h1>Diagrama Entidad-Relación (PostgreSQL 16)</h1>
+        <p>27 tablas de dominio · 3FN · Sin tablas de infraestructura Laravel ni respaldos manuales</p>
+      </div>
+    </div>
+
+    <div class="view-tabs" role="tablist" aria-label="Vistas del diagrama">
+      <button class="tab-btn active" data-view="all">Todo el modelo (27)</button>
+      <button class="tab-btn" data-view="core">Núcleo Académico (3FN)</button>
+      <button class="tab-btn" data-view="etl">Ingesta ETL</button>
+      <button class="tab-btn" data-view="risk">Riesgo Decreto 67</button>
+      <button class="tab-btn" data-view="ai">IA y Comunicaciones</button>
+    </div>
+
+    <div class="actions">
+      <button class="ctrl-btn on" id="btn-users-edges" title="Mostrar u ocultar líneas desde la tabla users">Líneas users: Sí</button>
+      <button class="ctrl-btn" id="btn-theme" title="Cambiar modo claro/oscuro">Modo Oscuro</button>
+      <button class="ctrl-btn" id="btn-export-png" title="Descargar imagen PNG en alta resolución">Exportar PNG</button>
+      <button class="ctrl-btn" id="btn-export-svg" title="Descargar archivo vectorial SVG">Exportar SVG</button>
+    </div>
+  </header>
+
+  <main class="viewport-wrap" id="viewport">
+    <svg id="erd-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2640 1755" preserveAspectRatio="xMidYMid meet"></svg>
+
+    <aside class="inspector" id="inspector" aria-live="polite">
+      <div class="insp-head">
+        <div>
+          <div class="insp-title" id="insp-title">tabla</div>
+          <div class="insp-zone" id="insp-zone">zona</div>
+        </div>
+        <button class="insp-close" id="insp-close" title="Cerrar detalle">&times;</button>
+      </div>
+      <p class="insp-desc" id="insp-desc"></p>
+      <div class="insp-section">Relaciones conectadas</div>
+      <ul class="rel-list" id="insp-rels"></ul>
+    </aside>
+
+    <div class="legend-bar">
+      <div class="legend-card">
+        <span class="leg-item"><span class="badge-mini b-pk">PK</span> Llave primaria</span>
+        <span class="leg-item"><span class="badge-mini b-fk">FK</span> Llave foránea</span>
+        <span class="leg-item"><span class="badge-mini b-uq">UQ</span> Único</span>
+        <span class="leg-item"><span class="leg-line core"></span> FK real (1 : N)</span>
+        <span class="leg-item"><span class="leg-line dashed"></span> Relación lógica / polimórfica</span>
+        <span class="leg-item"><span class="leg-line user"></span> Bus de <code>users.id</code></span>
+        <span style="color:var(--text-muted)">· Haz clic en una tabla para inspeccionar sus relaciones</span>
+      </div>
+
+      <div class="zoom-controls">
+        <button class="zoom-btn" id="btn-zoom-out" title="Alejar">−</button>
+        <span class="zoom-label" id="zoom-label">100%</span>
+        <button class="zoom-btn" id="btn-zoom-in" title="Acercar">+</button>
+        <button class="zoom-btn" id="btn-fit" title="Ajustar a pantalla" style="width:auto;padding:0 8px;font-size:11.5px;">Ajustar</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+(() => {
+  const VIEWBOX = { w: 2640, h: 1755 };
+
+  const ZONES = [
+    { id: 'auth', title: '1. Seguridad, Usuarios y RBAC (Spatie)', sub: 'Autenticación + roles y permisos', x: 40, y: 24, w: 1535, h: 282, tables: ['permissions','role_has_permissions','roles','model_has_roles','users'] },
+    { id: 'ai_top', title: '5A. Gobernanza IA y Bitácora', sub: 'Configuración IA y auditoría SHA-256', x: 1680, y: 24, w: 860, h: 282, styleZone: 'ai', tables: ['configuracion_ia_institucional','registro_bitacoras'] },
+    { id: 'etl', title: '3. Ingesta ETL Syscol / SIGE', sub: 'Idempotencia SHA-256 por archivo y fila', x: 40, y: 406, w: 340, h: 1054, tables: ['importacion_excel_curso','importacion_excels','fila_importacions'] },
+    { id: 'core', title: '2. Núcleo Académico (3FN)', sub: 'Cursos, ramos, matrículas y notas', x: 455, y: 406, w: 1120, h: 1054, tables: ['cursos','anios_escolares','asignaturas','matriculas','apoderados','asignatura_curso','estudiantes','registro_asistencias','calificaciones'] },
+    { id: 'risk', title: '4. Alerta Temprana (Decreto 67)', sub: 'Cuartiles y riesgo por matrícula', x: 1680, y: 406, w: 860, h: 500, tables: ['cuartil_detalle_curriculars','indicador_riesgos','criterio_riesgos'] },
+    { id: 'ai', title: '5B. Copiloto IA y Comunicaciones', sub: 'Chat, informes, WhatsApp y Gmail', x: 1680, y: 944, w: 860, h: 742, tables: ['enlace_whats_apps','comunicaciones_correo','sesion_chats','mensaje_chats','informe_derivacions'] },
+  ];
+
+  const TABLES = [
+    // ZONE 1: AUTH & RBAC
+    {
+      id: 'permissions', zone: 'auth', x: 62, y: 92, w: 230,
+      desc: 'Catálogo de permisos atómicos gestionado por spatie/laravel-permission.',
+      cols: [
+        { name: 'id', type: 'bigint', badges: ['PK'] },
+        { name: 'name', type: 'varchar', badges: ['UQ'] },
+        { name: 'guard_name', type: 'varchar', badges: ['UQ'] },
+      ]
+    },
+    {
+      id: 'role_has_permissions', zone: 'auth', x: 342, y: 103, w: 238,
+      desc: 'Tabla pivote N:M que asigna permisos a cada rol institucional.',
+      cols: [
+        { name: 'permission_id', type: 'bigint', badges: ['PK','FK'] },
+        { name: 'role_id', type: 'bigint', badges: ['PK','FK'] },
+      ]
+    },
+    {
+      id: 'roles', zone: 'auth', x: 630, y: 92, w: 225,
+      desc: 'Roles del colegio: Administrador, Profesor Jefe y Profesor de Asignatura.',
+      cols: [
+        { name: 'id', type: 'bigint', badges: ['PK'] },
+        { name: 'name', type: 'varchar', badges: ['UQ'] },
+        { name: 'guard_name', type: 'varchar', badges: ['UQ'] },
+      ]
+    },
+    {
+      id: 'model_has_roles', zone: 'auth', x: 908, y: 92, w: 252,
+      desc: 'Tabla pivote polimórfica que vincula cada usuario con su rol activo.',
+      cols: [
+        { name: 'role_id', type: 'bigint', badges: ['PK','FK'] },
+        { name: 'model_id', type: 'bigint', badges: ['PK'] },
+        { name: 'model_type', type: 'varchar', badges: ['PK'] },
+      ]
+    },
+    {
+      id: 'users', zone: 'auth', x: 1235, y: 74, w: 315, hub: true,
+      desc: 'Usuarios autenticados (Directivos y Docentes). Actúa como actor central para jefaturas, ramos, IA, comunicaciones y auditoría.',
+      cols: [
+        { name: 'id', type: 'bigint', badges: ['PK'] },
+        { name: 'name', type: 'varchar', badges: [] },
+        { name: 'email', type: 'varchar', badges: ['UQ'] },
+        { name: 'email_verified_at', type: 'timestamp', badges: [] },
+        { name: 'password', type: 'varchar', badges: [] },
+        { name: 'configuracion_ia', type: 'text (cifrado)', badges: [] },
+      ]
+    },
+
+    // ZONE 5A: IA CONFIG & BITACORA
+    {
+      id: 'configuracion_ia_institucional', zone: 'ai', x: 1705, y: 84, w: 375,
+      desc: 'Configuración institucional de proveedores IA (Groq/OpenAI/Gemini), límites diarios, presupuesto y métricas mensuales.',
+      cols: [
+        { name: 'id', type: 'bigint', badges: ['PK'] },
+        { name: 'clave', type: 'varchar(40)', badges: ['UQ'] },
+        { name: 'plan_activo / proveedor', type: 'varchar', badges: [] },
+        { name: 'api_key_cifrada', type: 'text', badges: [] },
+        { name: 'presupuesto_mensual_usd', type: 'decimal(10,2)', badges: [] },
+        { name: 'metricas_mensuales', type: 'json', badges: [] },
+        { name: 'actualizado_por', type: 'bigint', badges: ['FK'] },
+      ]
+    },
+    {
+      id: 'registro_bitacoras', zone: 'ai', x: 2145, y: 84, w: 370,
+      desc: 'Auditoría inmutable con sello SHA-256 (hashIntegridad) de importaciones, derivaciones y contactos a apoderados.',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'user_id', type: 'bigint', badges: ['FK'] },
+        { name: 'accion', type: 'varchar', badges: [] },
+        { name: 'recursoTipo', type: 'varchar', badges: [] },
+        { name: 'recursoId', type: 'uuid', badges: [] },
+        { name: 'hashIntegridad', type: 'varchar (SHA-256)', badges: [] },
+        { name: 'metadatos', type: 'json', badges: [] },
+      ]
+    },
+
+    // ZONE 3: ETL
+    {
+      id: 'importacion_excel_curso', zone: 'etl', x: 62, y: 480, w: 296,
+      desc: 'Tabla pivote N:M con PK compuesta que registra qué cursos afectó cada archivo Excel importado.',
+      cols: [
+        { name: 'importacion_excel_id', type: 'uuid', badges: ['PK','FK'] },
+        { name: 'curso_id', type: 'uuid', badges: ['PK','FK'] },
+      ]
+    },
+    {
+      id: 'importacion_excels', zone: 'etl', x: 62, y: 695, w: 296,
+      desc: 'Cabecera de cargas Syscol/SIGE. El checksum SHA-256 único garantiza idempotencia (impide cargas duplicadas).',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'archivoOriginal', type: 'varchar', badges: [] },
+        { name: 'checksum', type: 'varchar (SHA-256)', badges: ['UQ'] },
+        { name: 'estadoImportacion', type: 'varchar', badges: [] },
+        { name: 'filasProcesadas', type: 'integer', badges: [] },
+        { name: 'filasRechazadas', type: 'integer', badges: [] },
+        { name: 'iniciadaEn / finalizadaEn', type: 'timestamp', badges: [] },
+      ]
+    },
+    {
+      id: 'fila_importacions', zone: 'etl', x: 62, y: 1035, w: 296,
+      desc: 'Detalle fila por fila de cada importación Excel, incluyendo motivo de rechazo y respaldo crudo en JSON.',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'importacion_id', type: 'uuid', badges: ['FK'] },
+        { name: 'numeroFila', type: 'integer', badges: [] },
+        { name: 'hoja', type: 'varchar', badges: [] },
+        { name: 'estado', type: 'varchar', badges: [] },
+        { name: 'datosNormalizados', type: 'json', badges: [] },
+      ]
+    },
+
+    // ZONE 2: CORE ACADEMIC (3FN)
+    {
+      id: 'cursos', zone: 'core', x: 480, y: 470, w: 300,
+      desc: 'Cursos de enseñanza media (1° a 4° Medio, letras A/B/C) por temporada. Tiene identidad única anual (anioEscolar, nivel, letra).',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'anioEscolar', type: 'integer', badges: ['UQ','LG'] },
+        { name: 'nivel', type: 'varchar', badges: ['UQ'] },
+        { name: 'letra', type: 'varchar', badges: ['UQ'] },
+        { name: 'profesor_jefe_id', type: 'bigint', badges: ['FK'] },
+      ]
+    },
+    {
+      id: 'anios_escolares', zone: 'core', x: 865, y: 470, w: 295,
+      desc: 'Control de temporadas escolares anuales (activo/cerrado), año vigente y trazabilidad de cierre.',
+      cols: [
+        { name: 'anio', type: 'smallint', badges: ['PK'] },
+        { name: 'estado', type: 'varchar(20)', badges: [] },
+        { name: 'es_actual', type: 'boolean', badges: [] },
+        { name: 'cerrado_en', type: 'timestamp', badges: [] },
+        { name: 'cerrado_por', type: 'bigint', badges: ['FK'] },
+      ]
+    },
+    {
+      id: 'asignaturas', zone: 'core', x: 1245, y: 474, w: 305,
+      desc: 'Catálogo maestro de subsectores y asignaturas (plan común, electivos y diferenciados).',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'codigo', type: 'varchar', badges: ['UQ'] },
+        { name: 'nombre', type: 'varchar', badges: [] },
+      ]
+    },
+    {
+      id: 'matriculas', zone: 'core', x: 480, y: 780, w: 315,
+      desc: 'Inscripción de un estudiante en un curso anual y su apoderado asociado. Identidad única (curso_id, estudiante_id).',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'estudiante_id', type: 'uuid', badges: ['FK','UQ'] },
+        { name: 'curso_id', type: 'uuid', badges: ['FK','UQ'] },
+        { name: 'apoderado_id', type: 'uuid', badges: ['FK'] },
+        { name: 'fechaIngreso', type: 'date', badges: [] },
+        { name: 'estado', type: 'varchar', badges: [] },
+        { name: 'vigente', type: 'boolean', badges: [] },
+        { name: 'asistencia_pct', type: 'decimal(5,2)', badges: [] },
+      ]
+    },
+    {
+      id: 'apoderados', zone: 'core', x: 870, y: 805, w: 290,
+      desc: 'Datos de contacto vigentes de apoderados, reutilizables entre hermanos o múltiples matrículas.',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'nombre', type: 'varchar', badges: [] },
+        { name: 'correo', type: 'varchar(255)', badges: [] },
+        { name: 'telefono', type: 'varchar', badges: [] },
+        { name: 'telefonoVigente', type: 'boolean', badges: [] },
+      ]
+    },
+    {
+      id: 'asignatura_curso', zone: 'core', x: 1240, y: 785, w: 310,
+      desc: 'Tabla pivote N:M: representa una asignatura concreta dictada en un curso por un docente (profesor_id usa nullOnDelete).',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'asignatura_id', type: 'uuid', badges: ['FK'] },
+        { name: 'curso_id', type: 'uuid', badges: ['FK'] },
+        { name: 'profesor_id', type: 'bigint', badges: ['FK'] },
+        { name: 'ponderacion', type: 'decimal(5,2)', badges: [] },
+        { name: 'activa', type: 'boolean', badges: [] },
+      ]
+    },
+    {
+      id: 'estudiantes', zone: 'core', x: 480, y: 1190, w: 310,
+      desc: 'Ficha maestra del estudiante separada de su curso anual para conservar historial interanual.',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'identificadorInterno', type: 'varchar (RUN)', badges: ['UQ'] },
+        { name: 'nombres', type: 'varchar', badges: [] },
+        { name: 'apellidos', type: 'varchar', badges: [] },
+        { name: 'activo', type: 'boolean', badges: [] },
+      ]
+    },
+    {
+      id: 'registro_asistencias', zone: 'core', x: 865, y: 1190, w: 295,
+      desc: 'Registro diario de asistencia (PRESENTE, AUSENTE, ATRASO, JUSTIFICADA) por matrícula.',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'matricula_id', type: 'uuid', badges: ['FK'] },
+        { name: 'fecha', type: 'date', badges: [] },
+        { name: 'estado', type: 'varchar', badges: [] },
+        { name: 'observacion', type: 'varchar', badges: [] },
+      ]
+    },
+    {
+      id: 'calificaciones', zone: 'core', x: 1240, y: 1180, w: 310,
+      desc: 'Calificaciones individuales en escala chilena 1.0 a 7.0 por matrícula y ramo-en-curso.',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'matricula_id', type: 'uuid', badges: ['FK'] },
+        { name: 'asignatura_curso_id', type: 'uuid', badges: ['FK'] },
+        { name: 'valor', type: 'decimal(3,1)', badges: [] },
+        { name: 'ponderacion', type: 'decimal(5,2)', badges: [] },
+        { name: 'evaluacion', type: 'varchar', badges: [] },
+        { name: 'semestre', type: 'tinyint', badges: [] },
+        { name: 'fecha', type: 'date', badges: [] },
+      ]
+    },
+
+    // ZONE 4: RISK
+    {
+      id: 'cuartil_detalle_curriculars', zone: 'risk', x: 1705, y: 470, w: 355,
+      desc: 'Métricas estadísticas precalculadas por curso (promedio y desviación estándar) para seguimiento curricular.',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'curso_id', type: 'uuid', badges: ['FK'] },
+        { name: 'promedioCurso', type: 'decimal(3,1)', badges: [] },
+        { name: 'desviacionEstandar', type: 'decimal(5,2)', badges: [] },
+        { name: 'detectadoEn', type: 'timestamp', badges: [] },
+      ]
+    },
+    {
+      id: 'indicador_riesgos', zone: 'risk', x: 1705, y: 698, w: 355,
+      desc: 'Alertas de riesgo pedagógico (BAJO, MEDIO, ALTO) evaluadas por matrícula según cada criterio.',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'matricula_id', type: 'uuid', badges: ['FK'] },
+        { name: 'criterio_id', type: 'uuid', badges: ['FK'] },
+        { name: 'nivel', type: 'varchar', badges: [] },
+        { name: 'puntaje', type: 'decimal(5,2)', badges: [] },
+        { name: 'estadoRevision', type: 'varchar', badges: [] },
+      ]
+    },
+    {
+      id: 'criterio_riesgos', zone: 'risk', x: 2145, y: 708, w: 370,
+      desc: 'Reglas configurables de detección temprana (ej. promedio < 4.0 o baja asistencia Decreto 67).',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'nombre', type: 'varchar', badges: [] },
+        { name: 'regla', type: 'varchar', badges: [] },
+        { name: 'umbral', type: 'decimal(5,2)', badges: [] },
+        { name: 'activo', type: 'boolean', badges: [] },
+      ]
+    },
+
+    // ZONE 5B: IA & COMMS
+    {
+      id: 'enlace_whats_apps', zone: 'ai', x: 1705, y: 1004, w: 355,
+      desc: 'Registro auditable de mensajes Click-to-Chat (wa.me). Guarda telefonoDestinoSnapshot inmutable.',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'user_id', type: 'bigint', badges: ['FK'] },
+        { name: 'matricula_id', type: 'uuid', badges: ['FK'] },
+        { name: 'telefonoDestinoSnapshot', type: 'varchar', badges: [] },
+        { name: 'url', type: 'varchar(500)', badges: [] },
+        { name: 'estado', type: 'varchar', badges: [] },
+      ]
+    },
+    {
+      id: 'comunicaciones_correo', zone: 'ai', x: 2145, y: 1004, w: 370,
+      desc: 'Trazabilidad de correos redactados vía Gmail hacia apoderados o docentes, con snapshot del destino.',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'user_id', type: 'bigint', badges: ['FK'] },
+        { name: 'matricula_id', type: 'uuid', badges: ['FK'] },
+        { name: 'correo_destino', type: 'varchar(255)', badges: [] },
+        { name: 'asunto', type: 'varchar(200)', badges: [] },
+        { name: 'origen', type: 'varchar(30)', badges: [] },
+      ]
+    },
+    {
+      id: 'sesion_chats', zone: 'ai', x: 1705, y: 1252, w: 355,
+      desc: 'Sesiones del Copiloto Pedagógico IA acotadas por docente, rol y alcance académico.',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'user_id', type: 'bigint', badges: ['FK'] },
+        { name: 'curso_id', type: 'varchar(64)', badges: ['LG'] },
+        { name: 'titulo', type: 'varchar(140)', badges: [] },
+        { name: 'modelo_id', type: 'varchar(120)', badges: [] },
+        { name: 'alcance_academico', type: 'varchar(64)', badges: [] },
+        { name: 'estado', type: 'varchar', badges: [] },
+      ]
+    },
+    {
+      id: 'mensaje_chats', zone: 'ai', x: 2145, y: 1262, w: 370,
+      desc: 'Mensajes individuales (DOCENTE / ASISTENTE_IA) pertenecientes a una sesión del copiloto.',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'sesion_id', type: 'uuid', badges: ['FK'] },
+        { name: 'autor', type: 'varchar', badges: [] },
+        { name: 'modelo_nombre', type: 'varchar(80)', badges: [] },
+        { name: 'contenido', type: 'text', badges: [] },
+      ]
+    },
+    {
+      id: 'informe_derivacions', zone: 'ai', x: 1705, y: 1502, w: 385,
+      desc: 'Informes pedagógicos y de derivación asistidos por IA con revisión humana obligatoria antes de exportar.',
+      cols: [
+        { name: 'id', type: 'uuid', badges: ['PK'] },
+        { name: 'user_id', type: 'bigint', badges: ['FK'] },
+        { name: 'estudiante_id', type: 'uuid', badges: ['FK'] },
+        { name: 'estado', type: 'varchar', badges: [] },
+        { name: 'borrador / contenidoRevisado', type: 'text', badges: [] },
+      ]
+    },
+  ];
+
+  // Edges: from (1-side) -> to (N-side), routed cleanly through dedicated corridors
+  const EDGES = [
+    // A. Auth / RBAC
+    { id: 'e1', from: 'permissions', to: 'role_has_permissions', fk: 'permission_id', onDelete: 'CASCADE', group: 'auth', pts: [[292,149],[342,149]] },
+    { id: 'e2', from: 'roles', to: 'role_has_permissions', fk: 'role_id', onDelete: 'CASCADE', group: 'auth', pts: [[630,149],[580,149]] },
+    { id: 'e3', from: 'roles', to: 'model_has_roles', fk: 'role_id', onDelete: 'CASCADE', group: 'auth', pts: [[855,149],[908,149]] },
+    { id: 'e4', from: 'users', to: 'model_has_roles', fk: 'model_id', onDelete: 'POLIMÓRFICA', group: 'auth', dashed: true, isUserEdge: false, pts: [[1235,149],[1160,149]] },
+
+    // B. Core Academic
+    { id: 'e5', from: 'anios_escolares', to: 'cursos', fk: 'anioEscolar', onDelete: 'LÓGICA (sin FK)', group: 'logical', dashed: true, pts: [[865,537],[780,537]] },
+    { id: 'e6', from: 'cursos', to: 'matriculas', fk: 'curso_id', onDelete: 'CASCADE', group: 'core', pts: [[625,628],[625,780]] },
+    { id: 'e7', from: 'estudiantes', to: 'matriculas', fk: 'estudiante_id', onDelete: 'CASCADE', group: 'core', pts: [[625,1190],[625,1004]] },
+    { id: 'e8', from: 'apoderados', to: 'matriculas', fk: 'apoderado_id', onDelete: 'SET NULL', group: 'core', pts: [[870,884],[795,884]] },
+    { id: 'e9', from: 'asignaturas', to: 'asignatura_curso', fk: 'asignatura_id', onDelete: 'CASCADE', group: 'core', pts: [[1395,588],[1395,785]] },
+    { id: 'e10', from: 'cursos', to: 'asignatura_curso', fk: 'curso_id', onDelete: 'CASCADE', group: 'core', pts: [[725,628],[725,705],[1320,705],[1320,785]] },
+    { id: 'e11', from: 'asignatura_curso', to: 'calificaciones', fk: 'asignatura_curso_id', onDelete: 'CASCADE', group: 'core', pts: [[1395,965],[1395,1180]] },
+    { id: 'e12', from: 'matriculas', to: 'calificaciones', fk: 'matricula_id', onDelete: 'CASCADE', group: 'core', pts: [[760,1004],[760,1072],[1205,1072],[1205,1260],[1240,1260]] },
+    { id: 'e13', from: 'matriculas', to: 'registro_asistencias', fk: 'matricula_id', onDelete: 'CASCADE', group: 'core', pts: [[710,1004],[710,1118],[1012,1118],[1012,1190]] },
+
+    // C. ETL
+    { id: 'e14', from: 'cursos', to: 'importacion_excel_curso', fk: 'curso_id', onDelete: 'CASCADE', group: 'etl', pts: [[480,526],[358,526]] },
+    { id: 'e15', from: 'importacion_excels', to: 'importacion_excel_curso', fk: 'importacion_excel_id', onDelete: 'CASCADE', group: 'etl', pts: [[210,695],[210,572]] },
+    { id: 'e16', from: 'importacion_excels', to: 'fila_importacions', fk: 'importacion_id', onDelete: 'CASCADE', group: 'etl', pts: [[210,897],[210,1035]] },
+
+    // D. Risk
+    { id: 'e17', from: 'cursos', to: 'cuartil_detalle_curriculars', fk: 'curso_id', onDelete: 'CASCADE', group: 'risk', pts: [[755,470],[755,382],[2015,382],[2015,470]] },
+    { id: 'e18', from: 'criterio_riesgos', to: 'indicador_riesgos', fk: 'criterio_id', onDelete: 'CASCADE', group: 'risk', pts: [[2145,787],[2060,787]] },
+    { id: 'e19', from: 'matriculas', to: 'indicador_riesgos', fk: 'matricula_id', onDelete: 'CASCADE', group: 'risk', pts: [[795,976],[835,976],[835,1036],[1612,1036],[1612,788],[1705,788]] },
+
+    // E. IA & Comms academic links
+    { id: 'e20', from: 'matriculas', to: 'enlace_whats_apps', fk: 'matricula_id', onDelete: 'CASCADE', group: 'ai', pts: [[795,976],[835,976],[835,1036],[1612,1036],[1612,1092],[1705,1092]] },
+    { id: 'e21', from: 'matriculas', to: 'comunicaciones_correo', fk: 'matricula_id', onDelete: 'SET NULL', group: 'ai', pts: [[795,976],[835,976],[835,1036],[1612,1036],[1612,1212],[2280,1212],[2280,1184]] },
+    { id: 'e22', from: 'cursos', to: 'sesion_chats', fk: 'curso_id', onDelete: 'LÓGICA (string)', group: 'logical', dashed: true, pts: [[755,470],[755,382],[1642,382],[1642,1338],[1705,1338]] },
+    { id: 'e23', from: 'sesion_chats', to: 'mensaje_chats', fk: 'sesion_id', onDelete: 'CASCADE', group: 'ai', pts: [[2060,1340],[2145,1340]] },
+    { id: 'e24', from: 'estudiantes', to: 'informe_derivacions', fk: 'estudiante_id', onDelete: 'CASCADE', group: 'ai', pts: [[635,1348],[635,1572],[1705,1572]] },
+
+    // F. Users Hub Bus
+    { id: 'e25', from: 'users', to: 'configuracion_ia_institucional', fk: 'actualizado_por', onDelete: 'SET NULL', group: 'user', isUserEdge: true, pts: [[1550,165],[1705,165]] },
+    { id: 'e26', from: 'users', to: 'registro_bitacoras', fk: 'user_id', onDelete: 'SET NULL', group: 'user', isUserEdge: true, pts: [[1490,254],[1490,326],[2330,326],[2330,286]] },
+    { id: 'e27', from: 'users', to: 'cursos', fk: 'profesor_jefe_id', onDelete: 'SET NULL', group: 'user', isUserEdge: true, pts: [[1340,254],[1340,354],[722,354],[722,470]] },
+    { id: 'e28', from: 'users', to: 'anios_escolares', fk: 'cerrado_por', onDelete: 'SET NULL', group: 'user', isUserEdge: true, pts: [[1340,254],[1340,354],[1012,354],[1012,470]] },
+    { id: 'e29', from: 'users', to: 'asignatura_curso', fk: 'profesor_id', onDelete: 'SET NULL', group: 'user', isUserEdge: true, pts: [[1410,254],[1410,354],[1584,354],[1584,860],[1550,860]] },
+    { id: 'e30', from: 'users', to: 'comunicaciones_correo', fk: 'user_id', onDelete: 'CASCADE', group: 'user', isUserEdge: true, pts: [[1455,254],[1455,354],[2576,354],[2576,1084],[2515,1084]] },
+    { id: 'e31', from: 'users', to: 'enlace_whats_apps', fk: 'user_id', onDelete: 'CASCADE', group: 'user', isUserEdge: true, pts: [[1455,254],[1455,354],[2576,354],[2576,924],[2018,924],[2018,1004]] },
+    { id: 'e32', from: 'users', to: 'sesion_chats', fk: 'user_id', onDelete: 'CASCADE', group: 'user', isUserEdge: true, pts: [[1455,254],[1455,354],[2576,354],[2576,1228],[1882,1228],[1882,1252]] },
+    { id: 'e33', from: 'users', to: 'informe_derivacions', fk: 'user_id', onDelete: 'CASCADE', group: 'user', isUserEdge: true, pts: [[1455,254],[1455,354],[2576,354],[2576,1580],[2090,1580]] },
+  ];
+
+  const VIEWS = {
+    all: {
+      tables: null,
+      box: { x: 0, y: 0, w: 2640, h: 1755 }
+    },
+    core: {
+      tables: new Set(['users','anios_escolares','cursos','asignaturas','asignatura_curso','matriculas','apoderados','estudiantes','registro_asistencias','calificaciones']),
+      box: { x: 430, y: 12, w: 1185, h: 1475 }
+    },
+    etl: {
+      tables: new Set(['importacion_excels','importacion_excel_curso','fila_importacions','cursos','matriculas','estudiantes','calificaciones','asignatura_curso']),
+      box: { x: 20, y: 390, w: 1580, h: 1095 }
+    },
+    risk: {
+      tables: new Set(['cursos','matriculas','estudiantes','calificaciones','criterio_riesgos','indicador_riesgos','cuartil_detalle_curriculars']),
+      box: { x: 435, y: 360, w: 2135, h: 1120 }
+    },
+    ai: {
+      tables: new Set(['users','cursos','matriculas','estudiantes','configuracion_ia_institucional','registro_bitacoras','sesion_chats','mensaje_chats','informe_derivacions','enlace_whats_apps','comunicaciones_correo']),
+      box: { x: 435, y: 12, w: 2185, h: 1700 }
+    }
+  };
+
+  const ZONE_LABELS = {
+    auth: 'Seguridad y Roles RBAC',
+    core: 'Núcleo Académico (3FN)',
+    etl: 'Ingesta ETL Syscol / SIGE',
+    risk: 'Alerta Temprana y Riesgo (Decreto 67)',
+    ai: 'Asistente IA, Comunicaciones y Auditoría'
+  };
+
+  const state = {
+    view: 'all',
+    showUserEdges: true,
+    selectedTable: null,
+    scale: 1,
+    tx: 0,
+    ty: 0,
+    panning: false,
+    panStart: { x: 0, y: 0 }
+  };
+
+  const svg = document.getElementById('erd-svg');
+  const viewport = document.getElementById('viewport');
+  const NS = 'http://www.w3.org/2000/svg';
+
+  function el(tag, attrs = {}, parent = null) {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+
+  function tableHeight(t) {
+    return 38 + t.cols.length * 22 + 10;
+  }
+
+  function getZoneVars(z) {
+    const key = z === 'ai_top' ? 'ai' : z;
+    return {
+      bg: `var(--z-${key}-bg)`,
+      border: `var(--z-${key}-border)`,
+      head: `var(--z-${key}-head)`,
+      text: `var(--z-${key}-text)`,
+    };
+  }
+
+  function getEdgeColor(group) {
+    return `var(--edge-${group})`;
+  }
+
+  function drawCrowsFoot(parent, pPrev, pEnd, color, type) {
+    // Unit vector pointing FROM pEnd back toward pPrev
+    const dx = pPrev[0] - pEnd[0];
+    const dy = pPrev[1] - pEnd[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const px = -uy;
+    const py = ux;
+
+    if (type === 'one') {
+      // Single perpendicular tick at 8px from box edge
+      const bx = pEnd[0] + ux * 8;
+      const by = pEnd[1] + uy * 8;
+      el('line', {
+        x1: bx - px * 6, y1: by - py * 6,
+        x2: bx + px * 6, y2: by + py * 6,
+        stroke: color, 'stroke-width': 2
+      }, parent);
+    } else if (type === 'many') {
+      // Crow's foot fan (3 prongs) from 11px back to edge
+      const bx = pEnd[0] + ux * 11;
+      const by = pEnd[1] + uy * 11;
+      el('line', { x1: bx, y1: by, x2: pEnd[0] + px * 6.5, y2: pEnd[1] + py * 6.5, stroke: color, 'stroke-width': 1.9 }, parent);
+      el('line', { x1: bx, y1: by, x2: pEnd[0] - px * 6.5, y2: pEnd[1] - py * 6.5, stroke: color, 'stroke-width': 1.9 }, parent);
+      el('line', { x1: bx, y1: by, x2: pEnd[0], y2: pEnd[1], stroke: color, 'stroke-width': 1.9 }, parent);
+    }
+  }
+
+  function pointsToRoundedPath(pts, radius = 8) {
+    if (pts.length < 2) return '';
+    if (pts.length === 2) return `M ${pts[0][0]} ${pts[0][1]} L ${pts[1][0]} ${pts[1][1]}`;
+    let d = `M ${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1];
+      const v1x = p0[0] - p1[0], v1y = p0[1] - p1[1];
+      const v2x = p2[0] - p1[0], v2y = p2[1] - p1[1];
+      const l1 = Math.hypot(v1x, v1y) || 1;
+      const l2 = Math.hypot(v2x, v2y) || 1;
+      const r = Math.min(radius, l1 / 2, l2 / 2);
+      const ax = p1[0] + (v1x / l1) * r;
+      const ay = p1[1] + (v1y / l1) * r;
+      const bx = p1[0] + (v2x / l2) * r;
+      const by = p1[1] + (v2y / l2) * r;
+      d += ` L ${ax.toFixed(1)} ${ay.toFixed(1)} Q ${p1[0]} ${p1[1]} ${bx.toFixed(1)} ${by.toFixed(1)}`;
+    }
+    const last = pts[pts.length - 1];
+    d += ` L ${last[0]} ${last[1]}`;
+    return d;
+  }
+
+  function renderDiagram() {
+    svg.innerHTML = '';
+
+    // Defs: subtle dot grid & drop shadow
+    const defs = el('defs', {}, svg);
+    const pat = el('pattern', { id: 'dot-grid', width: 28, height: 28, patternUnits: 'userSpaceOnUse' }, defs);
+    el('circle', { cx: 14, cy: 14, r: 1.15, fill: 'var(--canvas-grid)' }, pat);
+
+    const filt = el('filter', { id: 'card-shadow', x: '-6%', y: '-6%', width: '112%', height: '116%' }, defs);
+    el('feDropShadow', { dx: 0, dy: 3, stdDeviation: 4, 'flood-color': '#0f172a', 'flood-opacity': '0.10' }, filt);
+
+    const rootG = el('g', { id: 'scene-root' }, svg);
+
+    // Background rect with grid
+    el('rect', { x: -400, y: -400, width: VIEWBOX.w + 800, height: VIEWBOX.h + 800, fill: 'var(--canvas-bg)' }, rootG);
+    el('rect', { x: -400, y: -400, width: VIEWBOX.w + 800, height: VIEWBOX.h + 800, fill: 'url(#dot-grid)' }, rootG);
+
+    // 1. Zones Layer
+    const zonesLayer = el('g', { id: 'layer-zones' }, rootG);
+    ZONES.forEach(z => {
+      const zv = getZoneVars(z.styleZone || z.id);
+      const zg = el('g', { class: 'zone-group', 'data-zone': z.id }, zonesLayer);
+      el('rect', {
+        class: 'zone-rect', x: z.x, y: z.y, width: z.w, height: z.h,
+        fill: zv.bg, stroke: zv.border
+      }, zg);
+      const title = el('text', {
+        class: 'zone-title', x: z.x + 18, y: z.y + 24, fill: zv.text
+      }, zg);
+      title.textContent = z.title;
+      const sub = el('text', {
+        class: 'zone-sub', x: z.x + 18, y: z.y + 40, fill: zv.text
+      }, zg);
+      sub.textContent = z.sub;
+    });
+
+    // 2. Edges Layer (rendered below table cards so nothing ever covers card text)
+    const edgesLayer = el('g', { id: 'layer-edges' }, rootG);
+    EDGES.forEach(edge => {
+      const eg = el('g', {
+        class: 'edge-group',
+        'data-edge-id': edge.id,
+        'data-from': edge.from,
+        'data-to': edge.to,
+        'data-user-edge': edge.isUserEdge ? '1' : '0'
+      }, edgesLayer);
+
+      const color = getEdgeColor(edge.group);
+      const attrs = {
+        class: 'edge-path',
+        d: pointsToRoundedPath(edge.pts, 10),
+        stroke: color,
+        'stroke-width': edge.isUserEdge ? 1.65 : 2.1,
+        opacity: edge.isUserEdge ? 0.72 : 0.92
+      };
+      if (edge.dashed) attrs['stroke-dasharray'] = '7 5';
+      el('path', attrs, eg);
+
+      // Crow's foot markers at both ends
+      drawCrowsFoot(eg, edge.pts[1], edge.pts[0], color, 'one');
+      drawCrowsFoot(eg, edge.pts[edge.pts.length - 2], edge.pts[edge.pts.length - 1], color, 'many');
+
+      const tip = el('title', {}, eg);
+      tip.textContent = `${edge.from} (1) → ${edge.to} (N) · FK: ${edge.fk} · ${edge.onDelete}`;
+    });
+
+    // 3. Tables Layer
+    const tablesLayer = el('g', { id: 'layer-tables' }, rootG);
+    TABLES.forEach(t => {
+      const h = tableHeight(t);
+      const zv = getZoneVars(t.zone);
+      const tg = el('g', {
+        class: 'table-group',
+        'data-table': t.id,
+        'data-zone': t.zone
+      }, tablesLayer);
+
+      // Card container
+      el('rect', {
+        class: 'table-outline',
+        x: t.x, y: t.y, width: t.w, height: h,
+        rx: 9, ry: 9,
+        fill: 'var(--card-bg)',
+        stroke: t.hub ? zv.head : 'var(--card-border)',
+        'stroke-width': t.hub ? 2.4 : 1.4,
+        filter: 'url(#card-shadow)'
+      }, tg);
+
+      // Header bar (clipped rounded top)
+      const headerPath = `M ${t.x + 9} ${t.y} H ${t.x + t.w - 9} Q ${t.x + t.w} ${t.y} ${t.x + t.w} ${t.y + 9} V ${t.y + 36} H ${t.x} V ${t.y + 9} Q ${t.x} ${t.y} ${t.x + 9} ${t.y} Z`;
+      el('path', { d: headerPath, fill: zv.head }, tg);
+
+      const headerTitle = el('text', {
+        x: t.x + 12, y: t.y + 23,
+        fill: '#ffffff',
+        'font-size': '13.5',
+        'font-weight': '700',
+        'font-family': 'ui-monospace, SFMono-Regular, Consolas, monospace'
+      }, tg);
+      headerTitle.textContent = t.id;
+
+      if (t.hub) {
+        el('rect', { x: t.x + t.w - 76, y: t.y + 9, width: 64, height: 18, rx: 4, fill: '#E5E632' }, tg);
+        const hubTxt = el('text', { x: t.x + t.w - 44, y: t.y + 21.5, fill: '#240604', 'font-size': '9.5', 'font-weight': '800', 'text-anchor': 'middle' }, tg);
+        hubTxt.textContent = 'ACTOR HUB';
+      }
+
+      // Columns
+      t.cols.forEach((col, idx) => {
+        const ry = t.y + 38 + idx * 22;
+        if (idx % 2 === 1) {
+          el('rect', { x: t.x + 1, y: ry, width: t.w - 2, height: 22, fill: 'var(--card-row-alt)' }, tg);
+        }
+
+        // Badges on the left
+        let bx = t.x + 10;
+        col.badges.forEach(b => {
+          const bw = 24;
+          const bClass = b === 'PK' ? ['var(--b-pk-bg)', 'var(--b-pk-fg)']
+            : b === 'FK' ? ['var(--b-fk-bg)', 'var(--b-fk-fg)']
+            : b === 'UQ' ? ['var(--b-uq-bg)', 'var(--b-uq-fg)']
+            : ['var(--b-lg-bg)', 'var(--b-lg-fg)'];
+          el('rect', { x: bx, y: ry + 4, width: bw, height: 14, rx: 3, fill: bClass[0] }, tg);
+          const bt = el('text', {
+            x: bx + bw / 2, y: ry + 14,
+            fill: bClass[1], 'font-size': '9', 'font-weight': '800', 'text-anchor': 'middle'
+          }, tg);
+          bt.textContent = b;
+          bx += bw + 4;
+        });
+
+        // Column name
+        const nameX = col.badges.length > 0 ? bx + 2 : t.x + 12;
+        const cname = el('text', {
+          x: nameX, y: ry + 15,
+          fill: 'var(--col-name)',
+          'font-size': '11.5',
+          'font-weight': col.badges.includes('PK') ? '700' : '500',
+          'font-family': 'ui-monospace, SFMono-Regular, Consolas, monospace'
+        }, tg);
+        cname.textContent = col.name;
+
+        // Column type (right aligned)
+        const ctype = el('text', {
+          x: t.x + t.w - 10, y: ry + 15,
+          fill: 'var(--col-type)',
+          'font-size': '10.5',
+          'text-anchor': 'end',
+          'font-family': 'ui-monospace, SFMono-Regular, Consolas, monospace'
+        }, tg);
+        ctype.textContent = col.type;
+      });
+
+      tg.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        selectTable(state.selectedTable === t.id ? null : t.id);
+      });
+    });
+
+    // Footer note inside SVG (visible in exports, clears floating legend bar)
+    const note = el('text', {
+      x: 42, y: 1716,
+      fill: 'var(--text-muted)',
+      'font-size': '11.5',
+      'font-weight': '500'
+    }, rootG);
+    note.textContent = 'Nota técnica: Excluye tablas internas de infraestructura Laravel (migrations, cache, cache_locks, sessions, password_reset_tokens, jobs, job_batches, failed_jobs) y respaldos locales manuales. Las líneas punteadas indican relaciones lógicas/polimórficas sin FK formal.';
+
+    applyVisualState();
+  }
+
+  function applyVisualState() {
+    const viewCfg = VIEWS[state.view];
+    const allowed = viewCfg.tables;
+
+    const selected = state.selectedTable;
+    const connectedTables = new Set();
+    const connectedEdges = new Set();
+
+    if (selected) {
+      connectedTables.add(selected);
+      EDGES.forEach(e => {
+        if (e.from === selected || e.to === selected) {
+          if (!state.showUserEdges && e.isUserEdge && selected !== 'users') return;
+          connectedTables.add(e.from);
+          connectedTables.add(e.to);
+          connectedEdges.add(e.id);
+        }
+      });
+    }
+
+    document.querySelectorAll('.table-group').forEach(node => {
+      const id = node.getAttribute('data-table');
+      const inView = !allowed || allowed.has(id);
+      node.style.display = inView ? '' : 'none';
+      node.classList.toggle('selected', selected === id);
+      node.classList.toggle('dimmed', Boolean(selected && !connectedTables.has(id)));
+    });
+
+    document.querySelectorAll('.zone-group').forEach(node => {
+      const zid = node.getAttribute('data-zone');
+      const zObj = ZONES.find(z => z.id === zid);
+      const hasVisible = !allowed || (zObj && zObj.tables.some(tid => allowed.has(tid)));
+      node.style.display = hasVisible ? '' : 'none';
+      node.style.opacity = state.view === 'all' ? '1' : '0.78';
+    });
+
+    document.querySelectorAll('.edge-group').forEach(node => {
+      const id = node.getAttribute('data-edge-id');
+      const from = node.getAttribute('data-from');
+      const to = node.getAttribute('data-to');
+      const isUser = node.getAttribute('data-user-edge') === '1';
+
+      const inView = (!allowed || (allowed.has(from) && allowed.has(to)));
+      const showByToggle = state.showUserEdges || !isUser || selected === 'users';
+
+      node.style.display = (inView && showByToggle) ? '' : 'none';
+      node.classList.toggle('highlighted', Boolean(selected && connectedEdges.has(id)));
+      node.classList.toggle('dimmed', Boolean(selected && !connectedEdges.has(id)));
+    });
+  }
+
+  function selectTable(tableId) {
+    state.selectedTable = tableId;
+    applyVisualState();
+
+    const drawer = document.getElementById('inspector');
+    if (!tableId) {
+      drawer.classList.remove('open');
+      return;
+    }
+
+    const tbl = TABLES.find(t => t.id === tableId);
+    if (!tbl) return;
+
+    document.getElementById('insp-title').textContent = tbl.id;
+    document.getElementById('insp-zone').textContent = ZONE_LABELS[tbl.zone] || tbl.zone;
+    document.getElementById('insp-desc').textContent = tbl.desc;
+
+    const relList = document.getElementById('insp-rels');
+    relList.innerHTML = '';
+
+    const rels = EDGES.filter(e => e.from === tableId || e.to === tableId);
+    rels.forEach(r => {
+      const li = document.createElement('li');
+      li.className = 'rel-item';
+      if (r.from === tableId) {
+        li.innerHTML = `<strong>1 → N</strong> hacia <code>${r.to}</code><br>Columna: <code>${r.fk}</code> <span class="rel-tag">${r.onDelete}</span>`;
+      } else {
+        li.innerHTML = `<strong>N ← 1</strong> desde <code>${r.from}</code><br>Columna: <code>${r.fk}</code> <span class="rel-tag">${r.onDelete}</span>`;
+      }
+      relList.appendChild(li);
+    });
+
+    drawer.classList.add('open');
+  }
+
+  function applyTransform() {
+    const root = document.getElementById('scene-root');
+    if (root) {
+      root.setAttribute('transform', `translate(${state.tx.toFixed(1)}, ${state.ty.toFixed(1)}) scale(${state.scale.toFixed(3)})`);
+    }
+    document.getElementById('zoom-label').textContent = `${Math.round(state.scale * 100)}%`;
+  }
+
+  function fitBox(box) {
+    const padX = 28;
+    const padTop = 22;
+    const padBottom = 105;
+    const availW = VIEWBOX.w - padX * 2;
+    const availH = VIEWBOX.h - padTop - padBottom;
+    const scaleX = availW / box.w;
+    const scaleY = availH / box.h;
+    const s = Math.min(scaleX, scaleY, 1.85);
+    const tx = padX + (availW - box.w * s) / 2 - box.x * s;
+    const ty = padTop + (availH - box.h * s) / 2 - box.y * s;
+    state.scale = s;
+    state.tx = tx;
+    state.ty = ty;
+    applyTransform();
+  }
+
+  function switchView(viewKey) {
+    state.view = viewKey;
+    state.selectedTable = null;
+    document.getElementById('inspector').classList.remove('open');
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.view === viewKey));
+    applyVisualState();
+    fitBox(VIEWS[viewKey].box);
+  }
+
+  // Pan & Zoom
+  function clientToSvg(clientX, clientY) {
+    const pt = svg.createSVGPoint();
+    pt.x = clientX; pt.y = clientY;
+    const ctm = svg.getScreenCTM();
+    return ctm ? pt.matrixTransform(ctm.inverse()) : { x: 0, y: 0 };
+  }
+
+  viewport.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    const nextScale = Math.min(3.5, Math.max(0.45, state.scale * factor));
+    const p = clientToSvg(e.clientX, e.clientY);
+    state.tx = p.x - (p.x - state.tx) * (nextScale / state.scale);
+    state.ty = p.y - (p.y - state.ty) * (nextScale / state.scale);
+    state.scale = nextScale;
+    applyTransform();
+  }, { passive: false });
+
+  viewport.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.inspector') || e.target.closest('.legend-bar')) return;
+    state.panning = true;
+    viewport.classList.add('panning');
+    state.panStart = clientToSvg(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!state.panning) return;
+    const cur = clientToSvg(e.clientX, e.clientY);
+    state.tx += cur.x - state.panStart.x;
+    state.ty += cur.y - state.panStart.y;
+    state.panStart = cur;
+    applyTransform();
+  });
+
+  window.addEventListener('mouseup', () => {
+    state.panning = false;
+    viewport.classList.remove('panning');
+  });
+
+  svg.addEventListener('click', () => selectTable(null));
+  document.getElementById('insp-close').addEventListener('click', () => selectTable(null));
+
+  // Controls
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+
+  document.getElementById('btn-users-edges').addEventListener('click', (e) => {
+    state.showUserEdges = !state.showUserEdges;
+    e.currentTarget.textContent = `Líneas users: ${state.showUserEdges ? 'Sí' : 'No'}`;
+    e.currentTarget.classList.toggle('on', state.showUserEdges);
+    applyVisualState();
+  });
+
+  document.getElementById('btn-theme').addEventListener('click', (e) => {
+    const html = document.documentElement;
+    const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    html.setAttribute('data-theme', next);
+    e.currentTarget.textContent = next === 'dark' ? 'Modo Claro' : 'Modo Oscuro';
+  });
+
+  document.getElementById('btn-zoom-in').addEventListener('click', () => {
+    const nextScale = Math.min(3.5, state.scale * 1.18);
+    state.tx = VIEWBOX.w / 2 - (VIEWBOX.w / 2 - state.tx) * (nextScale / state.scale);
+    state.ty = VIEWBOX.h / 2 - (VIEWBOX.h / 2 - state.ty) * (nextScale / state.scale);
+    state.scale = nextScale;
+    applyTransform();
+  });
+
+  document.getElementById('btn-zoom-out').addEventListener('click', () => {
+    const nextScale = Math.max(0.45, state.scale * 0.85);
+    state.tx = VIEWBOX.w / 2 - (VIEWBOX.w / 2 - state.tx) * (nextScale / state.scale);
+    state.ty = VIEWBOX.h / 2 - (VIEWBOX.h / 2 - state.ty) * (nextScale / state.scale);
+    state.scale = nextScale;
+    applyTransform();
+  });
+
+  document.getElementById('btn-fit').addEventListener('click', () => fitBox(VIEWS[state.view].box));
+
+  // Export Helpers (inlines computed CSS variables so standalone SVG/PNG preserves active theme!)
+  function buildStandaloneSvgString() {
+    const clone = svg.cloneNode(true);
+    const box = VIEWS[state.view].box;
+    clone.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`);
+    clone.setAttribute('width', box.w);
+    clone.setAttribute('height', box.h);
+
+    const root = clone.querySelector('#scene-root');
+    if (root) root.removeAttribute('transform');
+
+    const cs = getComputedStyle(document.documentElement);
+    const vars = [
+      '--canvas-bg','--canvas-grid','--card-bg','--card-border','--card-row-alt','--col-name','--col-type','--text-muted','--brand-primary',
+      '--z-auth-bg','--z-auth-border','--z-auth-head','--z-auth-text',
+      '--z-core-bg','--z-core-border','--z-core-head','--z-core-text',
+      '--z-etl-bg','--z-etl-border','--z-etl-head','--z-etl-text',
+      '--z-risk-bg','--z-risk-border','--z-risk-head','--z-risk-text',
+      '--z-ai-bg','--z-ai-border','--z-ai-head','--z-ai-text',
+      '--edge-core','--edge-etl','--edge-risk','--edge-ai','--edge-auth','--edge-user','--edge-logical',
+      '--b-pk-bg','--b-pk-fg','--b-fk-bg','--b-fk-fg','--b-uq-bg','--b-uq-fg','--b-lg-bg','--b-lg-fg'
+    ];
+    const cssVarBlock = vars.map(v => `${v}:${cs.getPropertyValue(v).trim()};`).join('');
+    const styleNode = document.createElementNS(NS, 'style');
+    styleNode.textContent = `:root{${cssVarBlock}} svg{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;} .zone-rect{rx:14;ry:14;stroke-width:1.8;} .zone-title{font-size:14px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;} .zone-sub{font-size:11.5px;font-weight:500;opacity:.85;} .edge-path{fill:none;stroke-linejoin:round;stroke-linecap:round;}`;
+    clone.insertBefore(styleNode, clone.firstChild);
+
+    return new XMLSerializer().serializeToString(clone);
+  }
+
+  document.getElementById('btn-export-svg').addEventListener('click', () => {
+    const str = buildStandaloneSvgString();
+    const blob = new Blob([str], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Diagrama_ER_SAPE_CSS_${state.view}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById('btn-export-png').addEventListener('click', () => {
+    const str = buildStandaloneSvgString();
+    const box = VIEWS[state.view].box;
+    const scale = 2;
+    const img = new Image();
+    const blob = new Blob([str], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = box.w * scale;
+      canvas.height = box.h * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0, box.w, box.h);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(pngBlob => {
+        const pngUrl = URL.createObjectURL(pngBlob);
+        const a = document.createElement('a');
+        a.href = pngUrl;
+        a.download = `Diagrama_ER_SAPE_CSS_${state.view}.png`;
+        a.click();
+        URL.revokeObjectURL(pngUrl);
+      }, 'image/png');
+    };
+    img.src = url;
+  });
+
+  // Init
+  renderDiagram();
+  fitBox(VIEWS.all.box);
+})();
+</script>
+</body>
+</html>

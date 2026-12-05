@@ -1,0 +1,56 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="sape-das" name="Comunicacion asistida">
+    <mxGraphModel dx="1200" dy="850" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1156" pageHeight="494">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="f1-0" parent="1" vertex="1" value="SAPE CSS · Envío de correo desde el panel docente" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=26;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="177.95" y="38.85" width="800.1" height="34.32" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-1" parent="1" vertex="1" value="" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=22;dashed=0;">
+          <mxGeometry x="55.5" y="115.96" width="293.7" height="231.95" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-2" parent="1" vertex="1" value="" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#fff2be;strokeColor=#40516c;fontFamily=Arial;fontSize=22;dashed=0;">
+          <mxGeometry x="405.3" y="115.96" width="345.4" height="231.95" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-3" parent="1" vertex="1" value="" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eaf5e1;strokeColor=#40516c;fontFamily=Arial;fontSize=22;dashed=0;">
+          <mxGeometry x="806.8" y="115.96" width="293.7" height="231.95" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-4" parent="1" vertex="1" value="1. Panel del docente" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=22;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="62.1" y="138.43" width="279.4" height="28.6" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-5" parent="1" vertex="1" value="Pulsa «Correo Gmail»&#10;o «Gmail» en la fila&#10;de un estudiante." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=21;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="68.81" y="189.43" width="265.98" height="81.51" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-6" parent="1" vertex="1" value="2. Formulario de SAPE" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=22;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="431.59" y="138.43" width="292.82" height="28.6" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-7" parent="1" vertex="1" value="Revisa destinatario,&#10;asunto y mensaje." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=21;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="445.01" y="198.64" width="265.98" height="54.34" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-8" parent="1" vertex="1" value="Pulsa «Abrir en Gmail»." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=22;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="418.17" y="292.47" width="319.66" height="28.6" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-9" parent="1" vertex="1" value="3. Gmail en otra pestaña" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=22;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="787.66" y="138.43" width="333.08" height="28.6" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-10" parent="1" vertex="1" value="Revisa el borrador&#10;y pulsa «Enviar»." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=21;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="833.96" y="203.02" width="240.48" height="54.34" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-13" parent="1" vertex="1" value="Al abrir Gmail, SAPE prepara el enlace y registra la operación." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=19;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="213.18" y="379.52" width="729.64" height="24.31" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-14" parent="1" vertex="1" value="WhatsApp es un canal aparte y aparece si la institución lo habilita." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=19;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="184.66" y="426.35" width="786.68" height="24.31" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-11" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=block;strokeColor=#40516c;exitX=1;exitY=0.49056603773584906;exitPerimeter=0;entryX=0;entryY=0.49056603773584906;entryPerimeter=0;" source="f1-1" target="f1-2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-12" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=block;strokeColor=#40516c;exitX=1;exitY=0.49056603773584906;exitPerimeter=0;entryX=0;entryY=0.49056603773584906;entryPerimeter=0;" source="f1-2" target="f1-3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
