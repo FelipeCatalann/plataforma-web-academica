@@ -1,0 +1,230 @@
+{
+  "fecha": "2026-12-02",
+  "proveedor": "Groq",
+  "modelo": "openai/gpt-oss-120b",
+  "versiones": {
+    "main": {
+      "commit": "4d00426de7018f3dfdff362bc6d439ae28cbaeab"
+    },
+    "dev": {
+      "commit_base": "18ec66a4a50902589ac04039f188971299c84d25",
+      "incluye_cambios_locales_sin_commit": true
+    }
+  },
+  "metodo": "Solicitudes a los endpoints reales de Laravel en cada versión, con bases PostgreSQL desechables y el mismo curso sintético. Los conteos proceden del campo usage de Groq. Se midió una secuencia por versión.",
+  "casos": {
+    "chat_inicial": "Para este curso ficticio, sugiere una actividad breve de refuerzo en Matemática y una forma de verificar el aprendizaje.",
+    "chat_seguimiento": "Resume la actividad anterior en dos pasos y agrega un criterio de éxito observable.",
+    "informe": "Informe dirigido a Apoderado. Caso ficticio. Describe el desempeño en Matemática y propone dos acciones concretas de apoyo."
+  },
+  "resumen": [
+    {
+      "version": "main",
+      "scenarios": {
+        "chat_inicial": {
+          "input": 375,
+          "output": 850,
+          "total": 1225
+        },
+        "chat_seguimiento": {
+          "input": 551,
+          "output": 285,
+          "total": 836
+        },
+        "informe": {
+          "input": 325,
+          "output": 640,
+          "total": 965
+        }
+      },
+      "sum": {
+        "input": 1251,
+        "output": 1775,
+        "total": 3026
+      }
+    },
+    {
+      "version": "dev",
+      "scenarios": {
+        "chat_inicial": {
+          "input": 1745,
+          "output": 584,
+          "total": 2329
+        },
+        "chat_seguimiento": {
+          "input": 1941,
+          "output": 186,
+          "total": 2127
+        },
+        "informe": {
+          "input": 326,
+          "output": 337,
+          "total": 663
+        }
+      },
+      "sum": {
+        "input": 4012,
+        "output": 1107,
+        "total": 5119
+      }
+    }
+  ],
+  "mediciones": [
+    {
+      "version": "main",
+      "requested_model": "openai/gpt-oss-120b",
+      "scenarios": {
+        "chat_inicial": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": 0,
+              "output_limit": 850
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 375,
+              "output": 850,
+              "total": 1225,
+              "cached_input": null,
+              "reasoning": 209,
+              "finish_reason": "length",
+              "provider_error": null
+            }
+          ]
+        },
+        "chat_seguimiento": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": 0,
+              "output_limit": 850
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 551,
+              "output": 285,
+              "total": 836,
+              "cached_input": null,
+              "reasoning": 69,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        },
+        "informe": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": 0,
+              "output_limit": 850
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 325,
+              "output": 640,
+              "total": 965,
+              "cached_input": null,
+              "reasoning": 224,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "version": "dev",
+      "requested_model": "openai/gpt-oss-120b",
+      "scenarios": {
+        "chat_inicial": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": 8,
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1745,
+              "output": 584,
+              "total": 2329,
+              "cached_input": null,
+              "reasoning": 32,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        },
+        "chat_seguimiento": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": 8,
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1941,
+              "output": 186,
+              "total": 2127,
+              "cached_input": null,
+              "reasoning": 20,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        },
+        "informe": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": 0,
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 326,
+              "output": 337,
+              "total": 663,
+              "cached_input": null,
+              "reasoning": 12,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

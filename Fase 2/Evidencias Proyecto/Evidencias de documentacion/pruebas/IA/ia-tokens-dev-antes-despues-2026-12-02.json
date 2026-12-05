@@ -1,0 +1,394 @@
+{
+  "fecha": "2026-12-02",
+  "modelo": "openai/gpt-oss-120b",
+  "incluye_cambios_locales_sin_commit": true,
+  "referencia_antes": "ia-tokens-dev-antes-10-llamadas-2026-12-02.json",
+  "fuentes_despues": [
+    {
+      "name": "ChatbotController.php",
+      "sha256": "1d3f9a69839137cdd8871f5c2d49a7387e2f74195c832651560d4be105e4f6a8"
+    },
+    {
+      "name": "HerramientasPedagogicasService.php",
+      "sha256": "d2443c95e0c89e26637aab04187183b9baef4d948418d2940e086f671b62872a"
+    },
+    {
+      "name": "ProveedorIAAdapter.php",
+      "sha256": "cf673d6ff3938070ed87063b45155211858aaf59822610e7697287cd369bbad9"
+    }
+  ],
+  "metodo": "Dos repeticiones por versión con el mismo curso sintético, preguntas e historial fijo. Se incluyen todas las llamadas en los conteos. Cuando falta el campo usage, se excluye la llamada únicamente de los totales de tokens reportados.",
+  "resumen": {
+    "antes": {
+      "general": {
+        "solicitudes": 2,
+        "solicitudes_http_200": 2,
+        "llamadas": 2,
+        "llamadas_http_200": 2,
+        "llamadas_sin_datos_de_consumo": 0,
+        "entrada": 3466,
+        "salida": 1475,
+        "total_reportado": 4941,
+        "resultados_datos_correctos": null
+      },
+      "notas": {
+        "solicitudes": 2,
+        "solicitudes_http_200": 2,
+        "llamadas": 4,
+        "llamadas_http_200": 4,
+        "llamadas_sin_datos_de_consumo": 0,
+        "entrada": 7218,
+        "salida": 453,
+        "total_reportado": 7671,
+        "resultados_datos_correctos": 2
+      },
+      "seguimiento_anual": {
+        "solicitudes": 2,
+        "solicitudes_http_200": 2,
+        "llamadas": 4,
+        "llamadas_http_200": 4,
+        "llamadas_sin_datos_de_consumo": 0,
+        "entrada": 7418,
+        "salida": 313,
+        "total_reportado": 7731,
+        "resultados_datos_correctos": 2
+      }
+    },
+    "despues": {
+      "general": {
+        "solicitudes": 2,
+        "solicitudes_http_200": 2,
+        "llamadas": 2,
+        "llamadas_http_200": 2,
+        "llamadas_sin_datos_de_consumo": 0,
+        "entrada": 1356,
+        "salida": 1722,
+        "total_reportado": 3078,
+        "resultados_datos_correctos": null
+      },
+      "notas": {
+        "solicitudes": 2,
+        "solicitudes_http_200": 2,
+        "llamadas": 4,
+        "llamadas_http_200": 2,
+        "llamadas_sin_datos_de_consumo": 2,
+        "entrada": 1472,
+        "salida": 201,
+        "total_reportado": 1673,
+        "resultados_datos_correctos": 2
+      },
+      "seguimiento_anual": {
+        "solicitudes": 2,
+        "solicitudes_http_200": 2,
+        "llamadas": 4,
+        "llamadas_http_200": 4,
+        "llamadas_sin_datos_de_consumo": 0,
+        "entrada": 4592,
+        "salida": 216,
+        "total_reportado": 4808,
+        "resultados_datos_correctos": 2
+      }
+    }
+  },
+  "totales_reportados": {
+    "antes": {
+      "llamadas": 10,
+      "llamadas_http_200": 10,
+      "llamadas_sin_datos_de_consumo": 0,
+      "entrada": 18102,
+      "salida": 2241,
+      "total_reportado": 20343
+    },
+    "despues": {
+      "llamadas": 10,
+      "llamadas_http_200": 8,
+      "llamadas_sin_datos_de_consumo": 2,
+      "entrada": 7420,
+      "salida": 2139,
+      "total_reportado": 9559
+    }
+  },
+  "casos_comparables_sin_errores": {
+    "casos": [
+      "general",
+      "seguimiento_anual"
+    ],
+    "antes": {
+      "llamadas": 6,
+      "llamadas_http_200": 6,
+      "llamadas_sin_datos_de_consumo": 0,
+      "entrada": 10884,
+      "salida": 1788,
+      "total_reportado": 12672
+    },
+    "despues": {
+      "llamadas": 6,
+      "llamadas_http_200": 6,
+      "llamadas_sin_datos_de_consumo": 0,
+      "entrada": 5948,
+      "salida": 1938,
+      "total_reportado": 7886
+    }
+  },
+  "corridas_despues": [
+    {
+      "version": "dev",
+      "requested_model": "openai/gpt-oss-120b",
+      "scenarios": {
+        "general": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "tools_used": [],
+          "has_answer": true,
+          "matches_expected_data": null,
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [],
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 678,
+              "output": 851,
+              "total": 1529,
+              "cached_input": null,
+              "reasoning": 20,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        },
+        "notas": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "tools_used": [],
+          "has_answer": true,
+          "matches_expected_data": true,
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "listar_estudiantes_riesgo"
+              ],
+              "output_limit": 1350
+            },
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [],
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 400,
+              "model": null,
+              "input": null,
+              "output": null,
+              "total": null,
+              "cached_input": null,
+              "reasoning": null,
+              "finish_reason": null,
+              "provider_error": "tool_use_failed"
+            },
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 736,
+              "output": 100,
+              "total": 836,
+              "cached_input": null,
+              "reasoning": 12,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        },
+        "seguimiento_anual": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "tools_used": [
+            "Consulta por año escolar"
+          ],
+          "has_answer": true,
+          "matches_expected_data": true,
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "consultar_anio_escolar"
+              ],
+              "output_limit": 1350
+            },
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "consultar_anio_escolar"
+              ],
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1054,
+              "output": 45,
+              "total": 1099,
+              "cached_input": null,
+              "reasoning": 8,
+              "finish_reason": "tool_calls",
+              "provider_error": null
+            },
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1242,
+              "output": 56,
+              "total": 1298,
+              "cached_input": 768,
+              "reasoning": null,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "version": "dev",
+      "requested_model": "openai/gpt-oss-120b",
+      "scenarios": {
+        "general": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "tools_used": [],
+          "has_answer": true,
+          "matches_expected_data": null,
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [],
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 678,
+              "output": 871,
+              "total": 1549,
+              "cached_input": null,
+              "reasoning": 4,
+              "finish_reason": "stop",
+              "provider_error": null,
+              "error_detail": null
+            }
+          ]
+        },
+        "notas": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "tools_used": [],
+          "has_answer": true,
+          "matches_expected_data": true,
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "listar_estudiantes_riesgo"
+              ],
+              "output_limit": 1350
+            },
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [],
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 400,
+              "model": null,
+              "input": null,
+              "output": null,
+              "total": null,
+              "cached_input": null,
+              "reasoning": null,
+              "finish_reason": null,
+              "provider_error": "tool_use_failed",
+              "error_detail": "Tool call validation failed: tool call validation failed: parameters for tool listar_estudiantes_riesgo did not match schema: errors: [`/asignatura`: expected string, but got null]"
+            },
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 736,
+              "output": 101,
+              "total": 837,
+              "cached_input": null,
+              "reasoning": 12,
+              "finish_reason": "stop",
+              "provider_error": null,
+              "error_detail": null
+            }
+          ]
+        },
+        "seguimiento_anual": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "tools_used": [
+            "Consulta por año escolar"
+          ],
+          "has_answer": true,
+          "matches_expected_data": true,
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "consultar_anio_escolar"
+              ],
+              "output_limit": 1350
+            },
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "consultar_anio_escolar"
+              ],
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1054,
+              "output": 55,
+              "total": 1109,
+              "cached_input": 768,
+              "reasoning": 8,
+              "finish_reason": "tool_calls",
+              "provider_error": null,
+              "error_detail": null
+            },
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1242,
+              "output": 60,
+              "total": 1302,
+              "cached_input": null,
+              "reasoning": null,
+              "finish_reason": "stop",
+              "provider_error": null,
+              "error_detail": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

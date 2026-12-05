@@ -1,0 +1,65 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="sape-das" name="Paquetes y dependencias">
+    <mxGraphModel dx="1200" dy="850" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1156" pageHeight="1007">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="f1-0" parent="1" vertex="1" value="SAPE CSS · Diagrama de paquetes y dependencias" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=21;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="279.27" y="33.44" width="597.45" height="27.17" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-1" parent="1" vertex="1" value="Presentación&#10;React · Inertia · Tailwind · Vite" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=23;dashed=0;">
+          <mxGeometry x="245.8" y="126.93" width="660.0" height="109.39" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-2" parent="1" vertex="1" value="Aplicación Laravel&#10;Rutas · controladores · middleware · políticas" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#fff2be;strokeColor=#40516c;fontFamily=Arial;fontSize=23;dashed=0;">
+          <mxGeometry x="245.8" y="303.85" width="660.0" height="118.9" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-3" parent="1" vertex="1" value="Servicios y persistencia&#10;Importación Excel · Privacidad · Asignación · Eloquent" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eaf5e1;strokeColor=#40516c;fontFamily=Arial;fontSize=22;dashed=0;">
+          <mxGeometry x="245.8" y="493.15" width="660.0" height="132.22" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-4" parent="1" vertex="1" value="PostgreSQL 16&#10;Migraciones y datos" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eeebff;strokeColor=#40516c;fontFamily=Arial;fontSize=21;dashed=0;">
+          <mxGeometry x="72.0" y="727.15" width="281.6" height="122.71" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-5" parent="1" vertex="1" value="OpenRouter&#10;ProveedorIAAdapter" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eaf5e1;strokeColor=#40516c;fontFamily=Arial;fontSize=21;dashed=0;">
+          <mxGeometry x="437.2" y="727.15" width="281.6" height="122.71" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-6" parent="1" vertex="1" value="Gmail y WhatsApp&#10;Enlaces del usuario" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#fff2be;strokeColor=#40516c;fontFamily=Arial;fontSize=20;dashed=0;">
+          <mxGeometry x="803.5" y="727.15" width="276.1" height="122.71" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-12" parent="1" vertex="1" value="Verificación: PHPUnit · Pint · GitHub Actions · Cypress E2E" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=20;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="216.2" y="898.81" width="723.6" height="25.74" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-7" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=block;strokeColor=#40516c;exitX=0.5033333333333333;exitY=1;exitPerimeter=0;entryX=0.5033333333333333;entryY=0;entryPerimeter=0;" source="f1-1" target="f1-2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-8" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=block;strokeColor=#40516c;exitX=0.5033333333333333;exitY=1;exitPerimeter=0;entryX=0.5033333333333333;entryY=0;entryPerimeter=0;" source="f1-2" target="f1-3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-9" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=block;strokeColor=#40516c;exitX=0.2783333333333333;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" source="f1-3" target="f1-4">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="429.5" y="679.59" />
+              <mxPoint x="212.8" y="679.59" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f1-edge-10" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=block;strokeColor=#40516c;exitX=0.5033333333333333;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" source="f1-3" target="f1-5">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="578.0" y="679.59" />
+              <mxPoint x="578.0" y="679.59" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f1-edge-11" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=block;strokeColor=#40516c;exitX=0.7366666666666667;exitY=1;exitPerimeter=0;entryX=0.49800796812749004;entryY=0;entryPerimeter=0;" source="f1-3" target="f1-6">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="732.0" y="679.59" />
+              <mxPoint x="941.0" y="679.59" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

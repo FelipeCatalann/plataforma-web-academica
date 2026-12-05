@@ -1,0 +1,395 @@
+{
+  "fecha": "2026-12-02",
+  "commit_base": "18ec66a4a50902589ac04039f188971299c84d25",
+  "incluye_cambios_locales_sin_commit": true,
+  "fuentes": [
+    {
+      "name": "ChatbotController.php",
+      "sha256": "1b7fd08f45b390a502e885d8d909465b61a49ca47a1e8cac85d8a3c5f3f8fc9b"
+    },
+    {
+      "name": "HerramientasPedagogicasService.php",
+      "sha256": "47c915ca5f0dcdaf2668efe546cb45740d07b2b42b71416c4709b8712ef6c376"
+    },
+    {
+      "name": "ProveedorIAAdapter.php",
+      "sha256": "cf673d6ff3938070ed87063b45155211858aaf59822610e7697287cd369bbad9"
+    }
+  ],
+  "proveedor": "Groq",
+  "modelo": "openai/gpt-oss-120b",
+  "protocolo": "Tres consultas idénticas en dos bases de ensayo separadas. Mismo historial fijo y presupuesto de salida de 1350. Los totales incluyen las rondas de herramientas. Los tokens en caché reportados están incluidos en la entrada.",
+  "referencia_linea_base": "ia-tokens-dev-antes-2026-12-02.json",
+  "resumen": {
+    "general": {
+      "llamadas": 2,
+      "http_200": 2,
+      "entrada": 3466,
+      "salida": 1475,
+      "total": 4941,
+      "entrada_en_cache_reportada": 1536
+    },
+    "notas": {
+      "llamadas": 4,
+      "http_200": 4,
+      "entrada": 7218,
+      "salida": 453,
+      "total": 7671,
+      "entrada_en_cache_reportada": 0
+    },
+    "seguimiento_anual": {
+      "llamadas": 4,
+      "http_200": 4,
+      "entrada": 7418,
+      "salida": 313,
+      "total": 7731,
+      "entrada_en_cache_reportada": 1536
+    }
+  },
+  "totales": {
+    "llamadas": 10,
+    "http_200": 10,
+    "entrada": 18102,
+    "salida": 2241,
+    "total": 20343,
+    "entrada_en_cache_reportada": 3072
+  },
+  "corridas": [
+    {
+      "version": "dev",
+      "requested_model": "openai/gpt-oss-120b",
+      "scenarios": {
+        "general": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "tools_used": [],
+          "has_answer": true,
+          "matches_expected_data": null,
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "listar_estudiantes_riesgo",
+                "obtener_detalle_estudiante",
+                "obtener_asistencia_curso",
+                "comparar_semestres_curso",
+                "buscar_nomina_curso",
+                "resumen_colegio_cursos",
+                "consultar_anio_escolar",
+                "historial_estudiante_anios"
+              ],
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1733,
+              "output": 767,
+              "total": 2500,
+              "cached_input": null,
+              "reasoning": 13,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        },
+        "notas": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "tools_used": [
+            "Estudiantes en riesgo"
+          ],
+          "has_answer": true,
+          "matches_expected_data": true,
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "listar_estudiantes_riesgo",
+                "obtener_detalle_estudiante",
+                "obtener_asistencia_curso",
+                "comparar_semestres_curso",
+                "buscar_nomina_curso",
+                "resumen_colegio_cursos",
+                "consultar_anio_escolar",
+                "historial_estudiante_anios"
+              ],
+              "output_limit": 1350
+            },
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "listar_estudiantes_riesgo",
+                "obtener_detalle_estudiante",
+                "obtener_asistencia_curso",
+                "comparar_semestres_curso",
+                "buscar_nomina_curso",
+                "resumen_colegio_cursos",
+                "consultar_anio_escolar",
+                "historial_estudiante_anios"
+              ],
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1737,
+              "output": 61,
+              "total": 1798,
+              "cached_input": null,
+              "reasoning": 15,
+              "finish_reason": "tool_calls",
+              "provider_error": null
+            },
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1872,
+              "output": 147,
+              "total": 2019,
+              "cached_input": null,
+              "reasoning": null,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        },
+        "seguimiento_anual": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "tools_used": [
+            "Consulta por año escolar"
+          ],
+          "has_answer": true,
+          "matches_expected_data": true,
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "listar_estudiantes_riesgo",
+                "obtener_detalle_estudiante",
+                "obtener_asistencia_curso",
+                "comparar_semestres_curso",
+                "buscar_nomina_curso",
+                "resumen_colegio_cursos",
+                "consultar_anio_escolar",
+                "historial_estudiante_anios"
+              ],
+              "output_limit": 1350
+            },
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "listar_estudiantes_riesgo",
+                "obtener_detalle_estudiante",
+                "obtener_asistencia_curso",
+                "comparar_semestres_curso",
+                "buscar_nomina_curso",
+                "resumen_colegio_cursos",
+                "consultar_anio_escolar",
+                "historial_estudiante_anios"
+              ],
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1763,
+              "output": 55,
+              "total": 1818,
+              "cached_input": null,
+              "reasoning": 16,
+              "finish_reason": "tool_calls",
+              "provider_error": null
+            },
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1946,
+              "output": 65,
+              "total": 2011,
+              "cached_input": null,
+              "reasoning": null,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "version": "dev",
+      "requested_model": "openai/gpt-oss-120b",
+      "scenarios": {
+        "general": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "tools_used": [],
+          "has_answer": true,
+          "matches_expected_data": null,
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "listar_estudiantes_riesgo",
+                "obtener_detalle_estudiante",
+                "obtener_asistencia_curso",
+                "comparar_semestres_curso",
+                "buscar_nomina_curso",
+                "resumen_colegio_cursos",
+                "consultar_anio_escolar",
+                "historial_estudiante_anios"
+              ],
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1733,
+              "output": 708,
+              "total": 2441,
+              "cached_input": 1536,
+              "reasoning": 14,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        },
+        "notas": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "tools_used": [
+            "Estudiantes en riesgo"
+          ],
+          "has_answer": true,
+          "matches_expected_data": true,
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "listar_estudiantes_riesgo",
+                "obtener_detalle_estudiante",
+                "obtener_asistencia_curso",
+                "comparar_semestres_curso",
+                "buscar_nomina_curso",
+                "resumen_colegio_cursos",
+                "consultar_anio_escolar",
+                "historial_estudiante_anios"
+              ],
+              "output_limit": 1350
+            },
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "listar_estudiantes_riesgo",
+                "obtener_detalle_estudiante",
+                "obtener_asistencia_curso",
+                "comparar_semestres_curso",
+                "buscar_nomina_curso",
+                "resumen_colegio_cursos",
+                "consultar_anio_escolar",
+                "historial_estudiante_anios"
+              ],
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1737,
+              "output": 55,
+              "total": 1792,
+              "cached_input": null,
+              "reasoning": 9,
+              "finish_reason": "tool_calls",
+              "provider_error": null
+            },
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1872,
+              "output": 190,
+              "total": 2062,
+              "cached_input": null,
+              "reasoning": null,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        },
+        "seguimiento_anual": {
+          "status": 200,
+          "model": "openai/gpt-oss-120b",
+          "tools_used": [
+            "Consulta por año escolar"
+          ],
+          "has_answer": true,
+          "matches_expected_data": true,
+          "requests": [
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "listar_estudiantes_riesgo",
+                "obtener_detalle_estudiante",
+                "obtener_asistencia_curso",
+                "comparar_semestres_curso",
+                "buscar_nomina_curso",
+                "resumen_colegio_cursos",
+                "consultar_anio_escolar",
+                "historial_estudiante_anios"
+              ],
+              "output_limit": 1350
+            },
+            {
+              "model": "openai/gpt-oss-120b",
+              "tools": [
+                "listar_estudiantes_riesgo",
+                "obtener_detalle_estudiante",
+                "obtener_asistencia_curso",
+                "comparar_semestres_curso",
+                "buscar_nomina_curso",
+                "resumen_colegio_cursos",
+                "consultar_anio_escolar",
+                "historial_estudiante_anios"
+              ],
+              "output_limit": 1350
+            }
+          ],
+          "responses": [
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1763,
+              "output": 55,
+              "total": 1818,
+              "cached_input": 1536,
+              "reasoning": 16,
+              "finish_reason": "tool_calls",
+              "provider_error": null
+            },
+            {
+              "http": 200,
+              "model": "openai/gpt-oss-120b",
+              "input": 1946,
+              "output": 138,
+              "total": 2084,
+              "cached_input": null,
+              "reasoning": null,
+              "finish_reason": "stop",
+              "provider_error": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
