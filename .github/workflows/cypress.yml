@@ -138,6 +138,14 @@ jobs:
           COMMIT_INFO_SHA: ${{ github.sha }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Conservar informes JUnit de Cypress
+        if: always() && steps.cypress.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-junit-${{ github.run_attempt }}
+          path: 'Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/cypress/results/**/junit-*.xml'
+          if-no-files-found: ignore
+
       - name: Mostrar enlace de Cypress Cloud
         if: always() && steps.cypress.outputs.resultsUrl != ''
         env:

@@ -141,21 +141,39 @@ describe('E2E · Copiloto pedagógico con proveedor controlado', () => {
         cy.intercept('POST', '/chat-pedagogico').as('consulta');
         openChat();
 
+        let sesionId;
         for (let turno = 1; turno <= 6; turno++) {
-            input().type('Acuerdo de memoria ' + turno);
+            const acuerdo = 'Acuerdo de memoria ' + turno;
+            input().should('be.enabled').type(acuerdo);
             send().click();
-            cy.wait('@consulta').its('response.statusCode').should('eq', 200);
+            cy.wait('@consulta').then(({ response }) => {
+                expect(response.statusCode, 'estado HTTP del turno ' + turno).to.eq(200);
+                expect(response.body.sesion_id, 'sesión del turno ' + turno).to.be.a('string').and.not.be.empty;
+                sesionId ??= response.body.sesion_id;
+                expect(response.body.sesion_id, 'continuidad de la sesión').to.eq(sesionId);
+            });
         }
 
         cy.intercept('GET', '/chat-pedagogico/sesiones*').as('historial');
         cy.reload();
         button(/Asistente Inteligente/i).click();
-        cy.wait('@historial').its('response.statusCode').should('eq', 200);
+        cy.wait('@historial').then(({ response }) => {
+            expect(response.statusCode, 'estado HTTP al recargar').to.eq(200);
+            const [sesion] = response.body.sesiones;
+            expect(sesion?.id, 'sesión restaurada').to.eq(sesionId);
+            expect(sesion.mensajes, 'mensajes antes de continuar').to.have.length(12);
+            expect(sesion.mensajes[0].content, 'primer mensaje del historial').to.eq('Acuerdo de memoria 1');
+        });
         cy.contains('Acuerdo de memoria 1').should('exist');
-        input().type('Recupera el primer acuerdo.');
+        input().should('be.enabled').type('Recupera el primer acuerdo.');
         send().click();
-        cy.wait('@consulta').its('response.statusCode').should('eq', 200);
-        cy.contains('El primer acuerdo sigue disponible en el resumen.').should('be.visible');
+        const respuestaEsperada = 'El primer acuerdo sigue disponible en el resumen.';
+        cy.wait('@consulta').then(({ request, response }) => {
+            expect(request.body.sesion_id, 'sesión enviada al continuar').to.eq(sesionId);
+            expect(response.statusCode, 'estado HTTP al continuar').to.eq(200);
+            expect(response.body.respuesta, 'respuesta del proveedor controlado').to.eq(respuestaEsperada);
+        });
+        cy.contains(respuestaEsperada).scrollIntoView().should('be.visible');
         auditProvider().then((rows) => {
             expect(rows[rows.length - 1].memory).to.deep.equal({
                 recent_count: 10,
