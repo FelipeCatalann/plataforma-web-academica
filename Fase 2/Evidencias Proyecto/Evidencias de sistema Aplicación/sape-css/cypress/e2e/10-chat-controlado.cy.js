@@ -126,13 +126,17 @@ describe('E2E · Copiloto pedagógico con proveedor controlado', () => {
 
     it('CYP-CHA-008 Detener permite volver a escribir durante una respuesta lenta', () => {
         login('asignatura');
-        provider('slow');
+        cy.intercept('POST', '/chat-pedagogico', {
+            delay: 5000,
+            body: { respuesta: 'Respuesta simulada de Cypress.' },
+        });
         openChat();
         input().type('Sugiere actividades de seguimiento.');
         send().click();
         button(/Detener/i).should('be.visible').click();
         button(/Detener/i).should('not.exist');
-        input().should('be.enabled');
+        input().type('Nueva consulta.').should('have.value', 'Nueva consulta.');
+        auditProvider().should('deep.equal', []);
     });
 
     const outputFailures = [
@@ -144,18 +148,50 @@ describe('E2E · Copiloto pedagógico con proveedor controlado', () => {
         it('CYP-CHA-010 el chat recupera automáticamente una respuesta ' + mode, () => {
             login('asignatura');
             provider('recover-' + mode);
-            cy.intercept('POST', '/chat-pedagogico').as('consulta');
+            const pregunta = 'Sugiere una actividad para el curso.';
+            const respuestaEsperada = 'Respuesta recuperada tras el reintento.';
+            const envios = [];
+            let preguntasIniciales;
+            let cursoId;
+            let sesionId;
+            cy.intercept('GET', '/chat-pedagogico/sesiones*').as('historialInicial');
+            cy.intercept('POST', '/chat-pedagogico', ({ body }) => {
+                envios.push(body.mensaje);
+            }).as('consulta');
             openChat();
-            input().type('Sugiere una actividad para el curso.');
+            cy.wait('@historialInicial').then(({ response }) => {
+                expect(response.statusCode, 'estado del historial inicial').to.eq(200);
+                preguntasIniciales = response.body.sesiones.flatMap(({ mensajes }) => mensajes
+                    .filter(({ role }) => role === 'user').map(({ content }) => content));
+                expect(response.body.sesiones, `historial inicial: ${JSON.stringify(preguntasIniciales)}`).to.be.empty;
+            });
+            input().type(pregunta);
             send().click();
-            cy.wait('@consulta').its('response.statusCode').should('eq', 200);
-            cy.contains('Respuesta recuperada tras el reintento.').should('be.visible');
+            cy.wait('@consulta').then(({ request, response }) => {
+                expect(response.statusCode).to.eq(200);
+                cursoId = request.body.curso_id;
+                sesionId = response.body.sesion_id;
+                expect(sesionId, 'ID de la sesión recuperada').to.be.a('string').and.not.be.empty;
+            });
+            cy.contains(respuestaEsperada).should('be.visible');
             cy.contains('[role="alert"]', /No fue posible procesar la consulta/).should('not.exist');
             auditProvider().then((rows) => {
                 expect(rows.map((entry) => entry.finish)).to.deep.equal([mode === 'empty' ? 'empty' : 'length', 'stop']);
                 expect(rows.every((entry) => !entry.output_cap)).to.eq(true);
             });
-            state('counts').its('mensaje_chats').should('eq', 2);
+            cy.then(() => history(cursoId)).then(({ status, body }) => {
+                expect(status, 'estado del historial final').to.eq(200);
+                const preguntasFinales = body.sesiones.flatMap(({ mensajes }) => mensajes
+                    .filter(({ role }) => role === 'user').map(({ content }) => content));
+                const diagnostico = JSON.stringify({ preguntasIniciales, envios, preguntasFinales });
+                expect(envios, diagnostico).to.deep.equal([pregunta]);
+                expect(body.sesiones.map(({ id }) => id), diagnostico).to.deep.equal([sesionId]);
+                const mensajes = body.sesiones[0].mensajes.map(({ role, content }) => ({ role, content }));
+                expect(mensajes, diagnostico).to.deep.equal([
+                    { role: 'user', content: pregunta },
+                    { role: 'ai', content: respuestaEsperada },
+                ]);
+            });
         });
 
         it('CYP-CHA-011 informa el motivo y permite reintentar en la misma sesión tras una respuesta ' + mode, () => {
