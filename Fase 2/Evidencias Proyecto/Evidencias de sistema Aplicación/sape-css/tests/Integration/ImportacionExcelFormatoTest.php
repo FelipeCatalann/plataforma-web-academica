@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Writer\Xls;
@@ -37,9 +38,13 @@ class ImportacionExcelFormatoTest extends TestCase
 
     public function test_actualizar_migracion_de_main_conserva_los_vinculos_y_los_datos_anteriores(): void
     {
+        $this->assertFalse(Schema::hasTable('importacion_excel_curso_legacy'));
+
         $actual = require database_path('migrations/2026_11_24_000001_create_importacion_excel_curso_table.php');
         $anterior = require database_path('migrations/2026_11_16_000002_create_importacion_excel_curso_table.php');
+        $limpieza = require database_path('migrations/2026_12_10_000001_drop_importacion_excel_curso_legacy_table.php');
         $actual->down();
+        $anterior->up();
 
         $curso = (string) Str::uuid();
         $importacion = (string) Str::uuid();
@@ -57,6 +62,12 @@ class ImportacionExcelFormatoTest extends TestCase
         $this->assertDatabaseHas('importacion_excel_curso', ['importacion_excel_id' => $importacion, 'curso_id' => $curso]);
         $this->assertDatabaseCount('importacion_excel_curso', 1);
         $this->assertDatabaseCount('importacion_excel_curso_legacy', 3);
+
+        $limpieza->up();
+
+        $this->assertFalse(Schema::hasTable('importacion_excel_curso_legacy'));
+        $this->assertDatabaseHas('importacion_excel_curso', ['importacion_excel_id' => $importacion, 'curso_id' => $curso]);
+        $this->assertDatabaseCount('importacion_excel_curso', 1);
     }
 
     #[DataProvider('formatosExcel')]
