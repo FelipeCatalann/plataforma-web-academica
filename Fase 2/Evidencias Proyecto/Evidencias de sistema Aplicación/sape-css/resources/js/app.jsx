@@ -5,7 +5,6 @@ import '../css/app.css';
 import './bootstrap';
 
 import { createInertiaApp } from '@inertiajs/react';
-import { MotionConfig } from 'framer-motion';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import { inicializarPreferenciasSape } from './utils/preferenciasSape';
@@ -24,11 +23,7 @@ createInertiaApp({
     setup({ el, App, props }) {
         const root = createRoot(el);
 
-        root.render(
-            <MotionConfig reducedMotion="user">
-                <App {...props} />
-            </MotionConfig>,
-        );
+        root.render(<App {...props} />);
     },
     progress: {
         includeCSS: false,

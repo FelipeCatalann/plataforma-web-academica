@@ -1,10 +1,11 @@
 import ApplicationLogo from '@/Components/ApplicationLogo';
 import { Link } from '@inertiajs/react';
-import { motion } from 'framer-motion';
+import { motion, MotionConfig } from 'framer-motion';
 
 export default function GuestLayout({ children }) {
     return (
-        <div className="min-h-screen flex flex-col justify-center items-center bg-slate-50 font-sans selection:bg-sape-burdeo selection:text-white p-6 sm:p-10">
+        <MotionConfig reducedMotion="user">
+            <div className="min-h-screen flex flex-col justify-center items-center bg-slate-50 font-sans selection:bg-sape-burdeo selection:text-white p-6 sm:p-10">
             <div className="mb-7 text-center">
                 <Link href="/" className="inline-flex flex-col items-center gap-2 group">
                     <ApplicationLogo className="w-14 h-14 group-hover:scale-105 transition-transform" />
@@ -39,6 +40,7 @@ export default function GuestLayout({ children }) {
                     <span>Volver al inicio</span>
                 </Link>
             </div>
-        </div>
+            </div>
+        </MotionConfig>
     );
 }

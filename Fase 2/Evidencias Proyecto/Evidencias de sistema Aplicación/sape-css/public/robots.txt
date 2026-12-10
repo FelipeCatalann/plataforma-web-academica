@@ -1,2 +1,19 @@
 User-agent: *
-Disallow:
+Allow: /
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /panel-jefe
+Disallow: /panel-asignatura
+Disallow: /panel-director
+Disallow: /configuracion
+Disallow: /profile
+Disallow: /chat-pedagogico
+Disallow: /generar-informe-ia
+Disallow: /correos-gmail
+Disallow: /enlaces-whatsapp
+Disallow: /ver-modelos-groq
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /confirm-password

@@ -1,11 +1,19 @@
-export default function ApplicationLogo({ className = '', ...props }) {
+export default function ApplicationLogo({ className = '', priority = false, ...props }) {
+    const esDecorativo = props['aria-hidden'] === true || props['aria-hidden'] === 'true';
+
     return (
-        <img
-            {...props}
-            // Mantenemos las clases que le pases, pero forzamos la proporción correcta
-            className={`object-contain w-auto ${className}`}
-            src="/images/insigniaCSS.png"
-            alt="Insignia Colegio San Sebastián"
-        />
+        <picture className="inline-flex shrink-0">
+            <source srcSet="/images/insigniaCSS.webp" type="image/webp" />
+            <img
+                {...props}
+                {...(priority ? { fetchpriority: 'high' } : {})}
+                width={153}
+                height={200}
+                decoding="async"
+                className={`object-contain w-auto ${className}`}
+                src="/images/insigniaCSS.png"
+                alt={esDecorativo ? '' : 'Insignia Colegio San Sebastián'}
+            />
+        </picture>
     );
 }
