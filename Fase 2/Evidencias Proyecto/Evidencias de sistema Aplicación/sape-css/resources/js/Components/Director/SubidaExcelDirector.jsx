@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { mensajeRevision, revisarImportacion } from '@/utils/revisarImportacion';
 
@@ -55,6 +55,7 @@ export default function SubidaExcelDirector({
     onQuitarCursoSugerido,
     onVerCursos,
     onExitoImportacion,
+    onEstadoCargaChange = null,
     temporadaCerrada = false,
     anioSeleccionado = null,
 }) {
@@ -84,12 +85,59 @@ export default function SubidaExcelDirector({
     const [resultadoFinal, setResultadoFinal] = useState(null);
     const [detalleError, setDetalleError] = useState(null);
     const [historial, setHistorial] = useState([]);
+    const [avisoBloqueo, setAvisoBloqueo] = useState(false);
 
     const resolucionImportacionRef = useRef(null);
     const archivoEnProcesoRef = useRef(null);
     const resumenEnProcesoRef = useRef(null);
 
     const estaCargando = estado === 'revisando' || estado === 'importando' || processing;
+
+    // Avisar al componente padre y bloquear salidas accidentales mientras la planilla se procesa
+    useEffect(() => {
+        onEstadoCargaChange?.(estaCargando);
+        if (!estaCargando) {
+            setAvisoBloqueo(false);
+        }
+
+        return () => {
+            onEstadoCargaChange?.(false);
+        };
+    }, [estaCargando, onEstadoCargaChange]);
+
+    useEffect(() => {
+        if (!estaCargando) {
+            return undefined;
+        }
+
+        const manejarBeforeUnload = (event) => {
+            event.preventDefault();
+            event.returnValue = '';
+        };
+
+        window.addEventListener('beforeunload', manejarBeforeUnload);
+
+        const cancelarEscuchaInertia = router.on('before', (event) => {
+            const visit = event?.detail?.visit;
+            const metodo = String(visit?.method || 'get').toLowerCase();
+            const destino = String(visit?.url?.pathname || visit?.url || '');
+            const esEnvioImportacion =
+                metodo === 'post' && destino.replace(/\/+$/, '').endsWith('/admin/importar');
+
+            if (esEnvioImportacion) {
+                return true;
+            }
+
+            event.preventDefault();
+            setAvisoBloqueo(true);
+            return false;
+        });
+
+        return () => {
+            window.removeEventListener('beforeunload', manejarBeforeUnload);
+            cancelarEscuchaInertia();
+        };
+    }, [estaCargando]);
 
     // Reloj en vivo mientras el archivo se está revisando o subiendo
     useEffect(() => {
@@ -397,6 +445,29 @@ export default function SubidaExcelDirector({
 
     return (
         <div className="space-y-4">
+            {estaCargando && (
+                <div
+                    role="alert"
+                    aria-live="assertive"
+                    className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center gap-3 text-xs sm:text-sm font-bold text-amber-900"
+                >
+                    <svg
+                        className="w-4 h-4 shrink-0 text-amber-700 animate-spin motion-reduce:animate-none"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                    >
+                        <circle className="opacity-30" cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" />
+                        <path className="opacity-95" fill="currentColor" d="M4 12a8 8 0 018-8V1a11 11 0 00-11 11h3z" />
+                    </svg>
+                    <span>
+                        {avisoBloqueo
+                            ? 'Espera a que termine la subida antes de cambiar de sección.'
+                            : 'Subida en curso — no cambies de pestaña ni cierres esta ventana hasta que termine.'}
+                    </span>
+                </div>
+            )}
+
             {temporadaCerrada && (
                 <div
                     role="status"

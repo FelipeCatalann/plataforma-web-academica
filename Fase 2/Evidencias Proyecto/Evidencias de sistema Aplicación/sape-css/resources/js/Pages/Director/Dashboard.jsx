@@ -114,6 +114,7 @@ export default function PanelDirector({
     const esTemporadaCerrada = Boolean(temporadaActual?.es_cerrado);
     const anioSeleccionado = temporadaActual?.anio ?? new Date().getFullYear();
     const [vistaActiva, setVistaActiva] = useState('estadisticas');
+    const [subidaExcelEnCurso, setSubidaExcelEnCurso] = useState(false);
     const { flash, errors: pageErrors } = usePage().props;
     const [alertaGlobal, setAlertaGlobal] = useState('');
     const [errorGlobal, setErrorGlobal] = useState('');
@@ -873,12 +874,22 @@ export default function PanelDirector({
             <div className="w-full flex flex-col md:flex-row min-h-[calc(100vh-4rem)]">
                 <aside className="w-full md:w-72 bg-white border-r border-slate-200/80 shadow-sm flex-shrink-0 relative z-10">
                     <div className="p-6 space-y-6">
-                        <SelectorAnioEscolar
-                            temporadaActual={temporadaActual}
-                            aniosDisponibles={aniosDisponibles}
-                            rutaDestino={route('admin.director')}
-                            etiqueta="Temporada escolar"
-                        />
+                        <div
+                            className={subidaExcelEnCurso ? 'pointer-events-none opacity-60' : ''}
+                            aria-disabled={subidaExcelEnCurso}
+                        >
+                            <SelectorAnioEscolar
+                                temporadaActual={temporadaActual}
+                                aniosDisponibles={aniosDisponibles}
+                                rutaDestino={route('admin.director')}
+                                etiqueta="Temporada escolar"
+                            />
+                        </div>
+                        {subidaExcelEnCurso && (
+                            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
+                                Navegación bloqueada mientras termina la subida.
+                            </p>
+                        )}
                         {['Centro de Mando', 'Administración'].map((seccionNombre) => (
                             <div key={seccionNombre} className="flex md:block items-center gap-1.5 shrink-0">
                                 <h2 className="hidden md:block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mb-3 px-3">
@@ -889,19 +900,33 @@ export default function PanelDirector({
                                         .filter((item) => item.seccion === seccionNombre)
                                         .map((item) => {
                                             const activo = vistaActiva === item.id;
+                                            const bloqueadoPorSubida = subidaExcelEnCurso && !activo;
                                             return (
                                                 <button
                                                     key={item.id}
                                                     type="button"
-                                                    onClick={() =>
-                                                        item.href
-                                                            ? router.visit(item.href)
-                                                            : setVistaActiva(item.id)
+                                                    disabled={bloqueadoPorSubida}
+                                                    title={
+                                                        bloqueadoPorSubida
+                                                            ? 'Espera a que termine la subida de la planilla'
+                                                            : undefined
                                                     }
+                                                    onClick={() => {
+                                                        if (subidaExcelEnCurso) {
+                                                            return;
+                                                        }
+                                                        if (item.href) {
+                                                            router.visit(item.href);
+                                                        } else {
+                                                            setVistaActiva(item.id);
+                                                        }
+                                                    }}
                                                     className={`relative whitespace-nowrap md:whitespace-normal w-auto md:w-full text-left px-3.5 md:px-4 py-2.5 md:py-3 rounded-xl transition-colors duration-200 flex items-center justify-between gap-2.5 group overflow-hidden ${
                                                         activo
                                                             ? 'text-sape-amarillo font-bold'
-                                                            : 'text-slate-600 hover:bg-slate-50 hover:text-sape-burdeo font-semibold'
+                                                            : bloqueadoPorSubida
+                                                              ? 'text-slate-400 font-semibold opacity-50 cursor-not-allowed'
+                                                              : 'text-slate-600 hover:bg-slate-50 hover:text-sape-burdeo font-semibold'
                                                     }`}
                                                 >
                                                     {activo && (
@@ -936,8 +961,13 @@ export default function PanelDirector({
                         <div className="pt-4 border-t border-slate-200">
                             <button
                                 type="button"
-                                onClick={() => abrirCorreoDirector({ tipo: 'equipo_docente' }, null)}
-                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 hover:border-sape-burdeo text-slate-800 font-bold text-xs sm:text-sm flex items-center gap-2.5 transition-colors shadow-sm"
+                                disabled={subidaExcelEnCurso}
+                                onClick={() => {
+                                    if (!subidaExcelEnCurso) {
+                                        abrirCorreoDirector({ tipo: 'equipo_docente' }, null);
+                                    }
+                                }}
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 hover:border-sape-burdeo text-slate-800 font-bold text-xs sm:text-sm flex items-center gap-2.5 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <IconoGmail className="w-4 h-4 shrink-0" />
                                 <span>Correo Gmail</span>
@@ -3125,8 +3155,13 @@ export default function PanelDirector({
                                     </div>
                                     <button
                                         type="button"
-                                        onClick={() => setVistaActiva('cursos')}
-                                        className="text-sm font-bold text-sape-burdeo hover:underline shrink-0 tabular-nums"
+                                        disabled={subidaExcelEnCurso}
+                                        onClick={() => {
+                                            if (!subidaExcelEnCurso) {
+                                                setVistaActiva('cursos');
+                                            }
+                                        }}
+                                        className="text-sm font-bold text-sape-burdeo hover:underline shrink-0 tabular-nums disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
                                     >
                                         Ver Cursos Cargados ({cursosSubidos.length})
                                     </button>
@@ -3136,7 +3171,12 @@ export default function PanelDirector({
                                     fileInputRef={fileInputRef}
                                     cursoSugerido={cursoSugeridoImportacion}
                                     onQuitarCursoSugerido={() => setCursoSugeridoImportacion(null)}
-                                    onVerCursos={() => setVistaActiva('cursos')}
+                                    onVerCursos={() => {
+                                        if (!subidaExcelEnCurso) {
+                                            setVistaActiva('cursos');
+                                        }
+                                    }}
+                                    onEstadoCargaChange={setSubidaExcelEnCurso}
                                     temporadaCerrada={esTemporadaCerrada}
                                     anioSeleccionado={anioSeleccionado}
                                 />
