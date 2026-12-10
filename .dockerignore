@@ -1,0 +1,39 @@
+# Ignorar todo por defecto para mantener el contexto Docker liviano y seguro
+*
+
+# Permitir únicamente los archivos Docker de despliegue en la raíz
+!Dockerfile
+!docker
+!docker/**
+
+# Abrir la ruta hacia la aplicación Laravel excluyendo carpetas hermanas en cada nivel
+!Fase 2
+Fase 2/*
+!Fase 2/Evidencias Proyecto
+Fase 2/Evidencias Proyecto/*
+!Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/*
+!Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css
+!Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/**
+
+# Excluir secretos locales, dependencias, artefactos de compilación, docs y pruebas
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/.env
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/.env.*
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/node_modules
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/vendor
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/public/build
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/public/hot
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/storage/logs/*
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/storage/framework/cache/data/*
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/storage/framework/sessions/*
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/storage/framework/views/*
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/storage/app/sinteticos
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/tests
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/cypress
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/docs
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/playwright-report
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/test-results
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/testsprite_tests
+Fase 2/Evidencias Proyecto/Evidencias de sistema Aplicación/sape-css/.phpunit.result.cache
+**/.git
+**/.env
