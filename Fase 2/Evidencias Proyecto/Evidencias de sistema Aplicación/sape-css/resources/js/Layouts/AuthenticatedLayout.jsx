@@ -1,6 +1,8 @@
+import ApplicationLogo from '@/Components/ApplicationLogo';
 import Dropdown from '@/Components/Dropdown';
 import ResponsiveNavLink from '@/Components/ResponsiveNavLink';
 import { Link, usePage } from '@inertiajs/react';
+import { MotionConfig } from 'framer-motion';
 import { useState, useEffect } from 'react';
 import {
     inicializarPreferenciasSape,
@@ -44,7 +46,8 @@ export default function AuthenticatedLayout({ header, children }) {
         typeof window !== 'undefined' && window.location.pathname.startsWith('/configuracion');
 
     return (
-        <div className="min-h-screen bg-slate-50/70 flex flex-col">
+        <MotionConfig reducedMotion="user">
+            <div className="min-h-screen bg-slate-50/70 flex flex-col">
             {/* Barra superior institucional unificada */}
             <nav className="bg-sape-burdeo border-b border-sape-burdeo-hover shadow-md sticky top-0 z-30">
                 <div className="w-full px-4 sm:px-6 lg:px-8">
@@ -53,7 +56,7 @@ export default function AuthenticatedLayout({ header, children }) {
                             {/* LOGO DEL COLEGIO */}
                             <div className="flex shrink-0 items-center gap-3">
                                 <Link href={route('dashboard')} className="flex items-center gap-2.5 group">
-                                    <img src="/images/insigniaCSS.png" alt="Logo CSS" className="h-12 object-contain w-auto" />
+                                    <ApplicationLogo className="h-12" />
                                     <div className="hidden sm:block leading-tight">
                                         <span className="text-white font-bold block tracking-wide text-sm">
                                             Colegio San Sebastián
@@ -230,6 +233,7 @@ export default function AuthenticatedLayout({ header, children }) {
                 </header>
             )}
             <main className="flex-1">{children}</main>
-        </div>
+            </div>
+        </MotionConfig>
     );
 }

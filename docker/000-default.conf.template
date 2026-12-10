@@ -8,6 +8,26 @@
         Require all granted
     </Directory>
 
+    # Compresión Gzip para mejorar FCP/LCP y reducir transferencia
+    <IfModule mod_deflate.c>
+        AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css
+        AddOutputFilterByType DEFLATE application/javascript text/javascript application/json application/xml
+        AddOutputFilterByType DEFLATE image/svg+xml font/ttf font/otf application/vnd.ms-fontobject
+        <IfModule mod_headers.c>
+            Header append Vary Accept-Encoding
+        </IfModule>
+    </IfModule>
+
+    # Caché inmutable (1 año) para assets versionados por Vite (/build/assets/*)
+    <IfModule mod_headers.c>
+        <LocationMatch "^/build/assets/">
+            Header set Cache-Control "public, max-age=31536000, immutable"
+        </LocationMatch>
+        <LocationMatch "^/(images/|favicon\.ico$)">
+            Header set Cache-Control "public, max-age=2592000"
+        </LocationMatch>
+    </IfModule>
+
     ErrorLog /dev/stderr
     CustomLog /dev/stdout combined
 </VirtualHost>

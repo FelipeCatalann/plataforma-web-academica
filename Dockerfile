@@ -47,7 +47,7 @@ RUN apt-get update \
         zip \
         intl \
         opcache \
-    && a2enmod rewrite headers \
+    && a2enmod rewrite headers deflate expires \
     && rm -rf /var/lib/apt/lists/*
 
 # Composer 2 oficial

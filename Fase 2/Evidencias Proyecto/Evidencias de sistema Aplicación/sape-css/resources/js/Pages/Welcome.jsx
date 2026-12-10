@@ -4,7 +4,13 @@ import { Head, Link } from '@inertiajs/react';
 export default function Welcome({ auth }) {
     return (
         <>
-            <Head title="Bienvenidos - S.A.P.E CSS" />
+            <Head title="Portal de Alerta Pedagógica Escolar">
+                <meta
+                    head-key="description"
+                    name="description"
+                    content="Portal académico del Colegio San Sebastián de Melipilla para monitorear rendimiento escolar, detectar alertas tempranas Decreto 67 y acompañar a cada curso."
+                />
+            </Head>
 
             <div className="min-h-screen flex flex-col font-sans bg-slate-950 text-white selection:bg-sape-amarillo selection:text-sape-burdeo">
                 {/* NAVBAR FLOTANTE */}
@@ -44,7 +50,7 @@ export default function Welcome({ auth }) {
 
                 <main className="welcome-direct">
                     <div className="welcome-direct-intro">
-                        <ApplicationLogo className="h-16 w-16" aria-hidden="true" />
+                        <ApplicationLogo className="h-16 w-16" aria-hidden="true" priority />
                         <h1>S.A.P.E <span>CSS</span></h1>
                         <p>El portal del Colegio San Sebastián de Melipilla para seguir el rendimiento escolar y actuar a tiempo.</p>
                         <Link
