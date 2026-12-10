@@ -99,6 +99,20 @@ class ImportacionExcelFormatoTest extends TestCase
         $this->assertDatabaseCount('importacion_excels', 1);
     }
 
+    public function test_importacion_json_responde_confirmacion_sin_redireccion(): void
+    {
+        $ruta = $this->libroSintetico('xlsx');
+        $archivo = fn () => ['archivo_excel' => new UploadedFile($ruta, 'nomina.xlsx', null, null, true)];
+
+        $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk();
+        $this->postJson(route('admin.importar.store'), $archivo())
+            ->assertOk()
+            ->assertJsonStructure(['message']);
+
+        $this->assertDatabaseCount('cursos', 1);
+        $this->assertDatabaseHas('importacion_excels', ['estadoImportacion' => 'PROCESADA']);
+    }
+
     public function test_cp_016_servidor_rechaza_csv_sin_guardar_datos(): void
     {
         $archivo = UploadedFile::fake()->createWithContent('nomina.csv', "ANO,CURSO\n2026,A\n");

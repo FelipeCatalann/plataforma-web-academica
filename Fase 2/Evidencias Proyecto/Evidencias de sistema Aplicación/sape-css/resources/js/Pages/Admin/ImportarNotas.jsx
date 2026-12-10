@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import SubidaExcelDirector from '@/Components/Director/SubidaExcelDirector';
 import { Head, Link, usePage } from '@inertiajs/react';
 
 export default function ImportarNotas() {
     const { auth } = usePage().props;
-    const [subidaEnCurso, setSubidaEnCurso] = useState(false);
 
     return (
         <AuthenticatedLayout user={auth?.user}>
@@ -21,24 +20,15 @@ export default function ImportarNotas() {
                             Sube una planilla Excel de Nómina y Calificaciones (.xlsx o .xls).
                         </p>
                     </div>
-                    {subidaEnCurso ? (
-                        <span
-                            aria-disabled="true"
-                            className="text-sm font-bold text-slate-400 cursor-not-allowed shrink-0"
-                        >
-                            Volver al Panel de Dirección
-                        </span>
-                    ) : (
-                        <Link
-                            href={route('admin.director')}
-                            className="text-sm font-bold text-sape-burdeo hover:underline shrink-0"
-                        >
-                            Volver al Panel de Dirección
-                        </Link>
-                    )}
+                    <Link
+                        href={route('admin.director')}
+                        className="text-sm font-bold text-sape-burdeo hover:underline shrink-0"
+                    >
+                        Volver al Panel de Dirección
+                    </Link>
                 </div>
 
-                <SubidaExcelDirector onEstadoCargaChange={setSubidaEnCurso} />
+                <SubidaExcelDirector />
             </div>
         </AuthenticatedLayout>
     );

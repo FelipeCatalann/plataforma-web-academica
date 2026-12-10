@@ -3,6 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import SearchableSelect from '@/Components/SearchableSelect';
 import AsistenteAsignacionIA from '@/Components/Director/AsistenteAsignacionIA';
 import SubidaExcelDirector from '@/Components/Director/SubidaExcelDirector';
+import { formatearDuracion } from '@/utils/revisarImportacion';
 import ComparativaInteranual from '@/Components/Director/ComparativaInteranual';
 import TraspasoProfesoresTemporada from '@/Components/Director/TraspasoProfesoresTemporada';
 import SelectorAnioEscolar from '@/Components/SelectorAnioEscolar';
@@ -114,7 +115,43 @@ export default function PanelDirector({
     const esTemporadaCerrada = Boolean(temporadaActual?.es_cerrado);
     const anioSeleccionado = temporadaActual?.anio ?? new Date().getFullYear();
     const [vistaActiva, setVistaActiva] = useState('estadisticas');
-    const [subidaExcelEnCurso, setSubidaExcelEnCurso] = useState(false);
+    const [estadoSubidaFondo, setEstadoSubidaFondo] = useState(null);
+    const [barraSubidaDescartada, setBarraSubidaDescartada] = useState(true);
+
+    useEffect(() => {
+        const estadoActual = estadoSubidaFondo?.estado;
+        if (!estadoActual) {
+            return;
+        }
+        if (estadoActual === 'revisando' || estadoActual === 'importando') {
+            setBarraSubidaDescartada(false);
+            return;
+        }
+        if (
+            vistaActiva !== 'importar' &&
+            ['revisado', 'exito', 'error'].includes(estadoActual)
+        ) {
+            setBarraSubidaDescartada(false);
+        }
+    }, [estadoSubidaFondo?.estado, estadoSubidaFondo?.nombreArchivo]);
+
+    useEffect(() => {
+        if (
+            vistaActiva === 'importar' &&
+            estadoSubidaFondo &&
+            !estadoSubidaFondo.estaCargando
+        ) {
+            setBarraSubidaDescartada(true);
+        }
+    }, [vistaActiva, estadoSubidaFondo?.estaCargando]);
+
+    const mostrarBarraSubidaFondo =
+        vistaActiva !== 'importar' &&
+        !barraSubidaDescartada &&
+        Boolean(
+            estadoSubidaFondo &&
+                ['revisando', 'importando', 'revisado', 'exito', 'error'].includes(estadoSubidaFondo.estado)
+        );
     const { flash, errors: pageErrors } = usePage().props;
     const [alertaGlobal, setAlertaGlobal] = useState('');
     const [errorGlobal, setErrorGlobal] = useState('');
@@ -874,22 +911,12 @@ export default function PanelDirector({
             <div className="w-full flex flex-col md:flex-row min-h-[calc(100vh-4rem)]">
                 <aside className="w-full md:w-72 bg-white border-r border-slate-200/80 shadow-sm flex-shrink-0 relative z-10">
                     <div className="p-6 space-y-6">
-                        <div
-                            className={subidaExcelEnCurso ? 'pointer-events-none opacity-60' : ''}
-                            aria-disabled={subidaExcelEnCurso}
-                        >
-                            <SelectorAnioEscolar
-                                temporadaActual={temporadaActual}
-                                aniosDisponibles={aniosDisponibles}
-                                rutaDestino={route('admin.director')}
-                                etiqueta="Temporada escolar"
-                            />
-                        </div>
-                        {subidaExcelEnCurso && (
-                            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
-                                Navegación bloqueada mientras termina la subida.
-                            </p>
-                        )}
+                        <SelectorAnioEscolar
+                            temporadaActual={temporadaActual}
+                            aniosDisponibles={aniosDisponibles}
+                            rutaDestino={route('admin.director')}
+                            etiqueta="Temporada escolar"
+                        />
                         {['Centro de Mando', 'Administración'].map((seccionNombre) => (
                             <div key={seccionNombre} className="flex md:block items-center gap-1.5 shrink-0">
                                 <h2 className="hidden md:block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mb-3 px-3">
@@ -900,33 +927,23 @@ export default function PanelDirector({
                                         .filter((item) => item.seccion === seccionNombre)
                                         .map((item) => {
                                             const activo = vistaActiva === item.id;
-                                            const bloqueadoPorSubida = subidaExcelEnCurso && !activo;
+                                            const subiendoEnFondo =
+                                                item.id === 'importar' &&
+                                                !activo &&
+                                                Boolean(estadoSubidaFondo?.estaCargando);
                                             return (
                                                 <button
                                                     key={item.id}
                                                     type="button"
-                                                    disabled={bloqueadoPorSubida}
-                                                    title={
-                                                        bloqueadoPorSubida
-                                                            ? 'Espera a que termine la subida de la planilla'
-                                                            : undefined
+                                                    onClick={() =>
+                                                        item.href
+                                                            ? router.visit(item.href)
+                                                            : setVistaActiva(item.id)
                                                     }
-                                                    onClick={() => {
-                                                        if (subidaExcelEnCurso) {
-                                                            return;
-                                                        }
-                                                        if (item.href) {
-                                                            router.visit(item.href);
-                                                        } else {
-                                                            setVistaActiva(item.id);
-                                                        }
-                                                    }}
                                                     className={`relative whitespace-nowrap md:whitespace-normal w-auto md:w-full text-left px-3.5 md:px-4 py-2.5 md:py-3 rounded-xl transition-colors duration-200 flex items-center justify-between gap-2.5 group overflow-hidden ${
                                                         activo
                                                             ? 'text-sape-amarillo font-bold'
-                                                            : bloqueadoPorSubida
-                                                              ? 'text-slate-400 font-semibold opacity-50 cursor-not-allowed'
-                                                              : 'text-slate-600 hover:bg-slate-50 hover:text-sape-burdeo font-semibold'
+                                                            : 'text-slate-600 hover:bg-slate-50 hover:text-sape-burdeo font-semibold'
                                                     }`}
                                                 >
                                                     {activo && (
@@ -940,7 +957,12 @@ export default function PanelDirector({
                                                         {item.icono}
                                                         <span className="text-xs sm:text-sm">{item.titulo}</span>
                                                     </div>
-                                                    {item.badge && (
+                                                    {subiendoEnFondo ? (
+                                                        <span className="relative z-10 inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 tabular-nums">
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-sape-burdeo animate-pulse" aria-hidden="true" />
+                                                            En curso
+                                                        </span>
+                                                    ) : item.badge ? (
                                                         <span
                                                             className={`relative z-10 text-xs font-extrabold px-2.5 py-0.5 rounded-full transition-colors tabular-nums ${
                                                                 activo
@@ -950,7 +972,7 @@ export default function PanelDirector({
                                                         >
                                                             {item.badge}
                                                         </span>
-                                                    )}
+                                                    ) : null}
                                                 </button>
                                             );
                                         })}
@@ -961,13 +983,8 @@ export default function PanelDirector({
                         <div className="pt-4 border-t border-slate-200">
                             <button
                                 type="button"
-                                disabled={subidaExcelEnCurso}
-                                onClick={() => {
-                                    if (!subidaExcelEnCurso) {
-                                        abrirCorreoDirector({ tipo: 'equipo_docente' }, null);
-                                    }
-                                }}
-                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 hover:border-sape-burdeo text-slate-800 font-bold text-xs sm:text-sm flex items-center gap-2.5 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                                onClick={() => abrirCorreoDirector({ tipo: 'equipo_docente' }, null)}
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 hover:border-sape-burdeo text-slate-800 font-bold text-xs sm:text-sm flex items-center gap-2.5 transition-colors shadow-sm"
                             >
                                 <IconoGmail className="w-4 h-4 shrink-0" />
                                 <span>Correo Gmail</span>
@@ -977,6 +994,94 @@ export default function PanelDirector({
                 </aside>
 
                 <section aria-label="Área de trabajo de Dirección" className="flex-1 p-4 sm:p-6 md:p-8 bg-slate-50/70 overflow-y-auto">
+                    {mostrarBarraSubidaFondo && (
+                        <div
+                            role="status"
+                            aria-live="polite"
+                            className={`mb-5 rounded-2xl border px-4 py-3 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                                estadoSubidaFondo.estado === 'exito' || estadoSubidaFondo.estado === 'revisado'
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                    : estadoSubidaFondo.estado === 'error'
+                                      ? 'bg-red-50 border-red-200 text-red-900'
+                                      : 'bg-white border-slate-200 text-slate-900'
+                            }`}
+                        >
+                            <div className="flex items-center gap-3 min-w-0">
+                                {estadoSubidaFondo.estaCargando ? (
+                                    <span className="w-8 h-8 rounded-full bg-sape-burdeo text-sape-amarillo flex items-center justify-center shrink-0">
+                                        <svg className="w-4 h-4 animate-spin motion-reduce:animate-none" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                            <circle className="opacity-30" cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" />
+                                            <path className="opacity-95" fill="currentColor" d="M4 12a8 8 0 018-8V1a11 11 0 00-11 11h3z" />
+                                        </svg>
+                                    </span>
+                                ) : estadoSubidaFondo.estado === 'error' ? (
+                                    <span className="w-8 h-8 rounded-full bg-red-600 text-white flex items-center justify-center shrink-0">
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                    </span>
+                                ) : (
+                                    <span className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
+                                        </svg>
+                                    </span>
+                                )}
+                                <div className="min-w-0">
+                                    <p className="text-xs sm:text-sm font-extrabold truncate">
+                                        {estadoSubidaFondo.estado === 'revisando' && 'Revisando planilla en segundo plano…'}
+                                        {estadoSubidaFondo.estado === 'importando' && 'Subiendo planilla en segundo plano…'}
+                                        {estadoSubidaFondo.estado === 'revisado' && 'Revisión completada · lista para confirmar'}
+                                        {estadoSubidaFondo.estado === 'exito' && 'Planilla subida correctamente'}
+                                        {estadoSubidaFondo.estado === 'error' && 'Error al procesar la planilla'}
+                                    </p>
+                                    <p className="text-xs opacity-85 truncate tabular-nums">
+                                        {estadoSubidaFondo.nombreArchivo}
+                                        {estadoSubidaFondo.estaCargando && (
+                                            <>
+                                                {' · '}
+                                                {String(Math.floor((estadoSubidaFondo.segundosTranscurridos || 0) / 60)).padStart(2, '0')}:
+                                                {String((estadoSubidaFondo.segundosTranscurridos || 0) % 60).padStart(2, '0')}
+                                                {estadoSubidaFondo.porcentajeEnvio < 100
+                                                    ? ` · ${estadoSubidaFondo.porcentajeEnvio}%`
+                                                    : ' · Procesando'}
+                                            </>
+                                        )}
+                                        {estadoSubidaFondo.estado === 'revisado' && estadoSubidaFondo.duracionRevisionMs != null && (
+                                            <> · Revisión: {formatearDuracion(estadoSubidaFondo.duracionRevisionMs)}</>
+                                        )}
+                                        {estadoSubidaFondo.estado === 'exito' && estadoSubidaFondo.duracionTotalMs != null && (
+                                            <>
+                                                {estadoSubidaFondo.duracionRevisionMs != null && ` · Rev. ${formatearDuracion(estadoSubidaFondo.duracionRevisionMs)}`}
+                                                {estadoSubidaFondo.duracionSubidaMs != null && ` · Sub. ${formatearDuracion(estadoSubidaFondo.duracionSubidaMs)}`}
+                                                {` · Total ${formatearDuracion(estadoSubidaFondo.duracionTotalMs)}`}
+                                            </>
+                                        )}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                                <button
+                                    type="button"
+                                    onClick={() => setVistaActiva('importar')}
+                                    className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-sape-burdeo text-sape-amarillo hover:bg-sape-burdeo-hover transition-colors"
+                                >
+                                    {estadoSubidaFondo.estado === 'revisado' ? 'Confirmar' : 'Ver'}
+                                </button>
+                                {!estadoSubidaFondo.estaCargando && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setBarraSubidaDescartada(true)}
+                                        aria-label="Ocultar aviso de subida"
+                                        className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors"
+                                    >
+                                        Ocultar
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    )}
                     {esTemporadaCerrada && (
                         <div
                             role="status"
@@ -3135,51 +3240,40 @@ export default function PanelDirector({
                                 </motion.div>
                             </motion.div>
                         )}
+                    </AnimatePresence>
 
-                        {vistaActiva === 'importar' && (
-                            <motion.div
-                                key="importar"
-                                initial={{ opacity: 0, y: 18 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: -18 }}
-                                className="space-y-6 max-w-3xl mx-auto"
+                    {/* Pestaña de importación siempre montada para continuar la subida en segundo plano */}
+                    <div
+                        className={vistaActiva === 'importar' ? 'space-y-6 max-w-3xl mx-auto' : 'hidden'}
+                        aria-hidden={vistaActiva !== 'importar'}
+                    >
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div>
+                                <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+                                    Importación de Planillas Syscol
+                                </h1>
+                                <p className="text-slate-600 text-sm mt-1">
+                                    Sube las planillas de Nómina y Calificaciones una por una y sigue su estado en vivo.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setVistaActiva('cursos')}
+                                className="text-sm font-bold text-sape-burdeo hover:underline shrink-0 tabular-nums"
                             >
-                                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                    <div>
-                                        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-                                            Importación de Planillas Syscol
-                                        </h1>
-                                        <p className="text-slate-600 text-sm mt-1">
-                                            Sube las planillas de Nómina y Calificaciones una por una y sigue su estado en vivo.
-                                        </p>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        disabled={subidaExcelEnCurso}
-                                        onClick={() => {
-                                            if (!subidaExcelEnCurso) {
-                                                setVistaActiva('cursos');
-                                            }
-                                        }}
-                                        className="text-sm font-bold text-sape-burdeo hover:underline shrink-0 tabular-nums disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
-                                    >
-                                        Ver Cursos Cargados ({cursosSubidos.length})
-                                    </button>
-                                </div>
+                                Ver Cursos Cargados ({cursosSubidos.length})
+                            </button>
+                        </div>
 
-                                <SubidaExcelDirector
-                                    fileInputRef={fileInputRef}
-                                    cursoSugerido={cursoSugeridoImportacion}
-                                    onQuitarCursoSugerido={() => setCursoSugeridoImportacion(null)}
-                                    onVerCursos={() => {
-                                        if (!subidaExcelEnCurso) {
-                                            setVistaActiva('cursos');
-                                        }
-                                    }}
-                                    onEstadoCargaChange={setSubidaExcelEnCurso}
-                                    temporadaCerrada={esTemporadaCerrada}
-                                    anioSeleccionado={anioSeleccionado}
-                                />
+                        <SubidaExcelDirector
+                            fileInputRef={fileInputRef}
+                            cursoSugerido={cursoSugeridoImportacion}
+                            onQuitarCursoSugerido={() => setCursoSugeridoImportacion(null)}
+                            onVerCursos={() => setVistaActiva('cursos')}
+                            onEstadoProcesoChange={setEstadoSubidaFondo}
+                            temporadaCerrada={esTemporadaCerrada}
+                            anioSeleccionado={anioSeleccionado}
+                        />
 
                                 {/* ESTADO DE SINCRONIZACIÓN ANUAL EN TIEMPO REAL */}
                                 <div className="rounded-2xl p-6 shadow-sm flex flex-col justify-between gap-4 bg-gradient-to-br from-sape-burdeo to-[#581023] text-white">
@@ -3266,9 +3360,7 @@ export default function PanelDirector({
                                         </div>
                                     </dl>
                                 </div>
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
+                    </div>
                 </section>
             </div>
 

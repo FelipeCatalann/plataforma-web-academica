@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { router, useForm } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { mensajeRevision, revisarImportacion } from '@/utils/revisarImportacion';
+import {
+    formatearDuracion,
+    mensajeRevision,
+    mensajeSubida,
+    revisarImportacion,
+    subirImportacion,
+} from '@/utils/revisarImportacion';
 
 const TAMANO_MAXIMO_BYTES = 10 * 1024 * 1024;
 
@@ -55,24 +61,14 @@ export default function SubidaExcelDirector({
     onQuitarCursoSugerido,
     onVerCursos,
     onExitoImportacion,
-    onEstadoCargaChange = null,
+    onEstadoProcesoChange = null,
     temporadaCerrada = false,
     anioSeleccionado = null,
 }) {
     const internalFileInputRef = useRef(null);
     const inputRef = externalFileInputRef || internalFileInputRef;
 
-    const {
-        data,
-        setData,
-        post,
-        processing,
-        progress,
-        reset,
-        clearErrors,
-    } = useForm({
-        archivo_excel: null,
-    });
+    const [archivoExcel, setArchivoExcel] = useState(null);
 
     // 'vacio' | 'seleccionado' | 'revisando' | 'revisado' | 'importando' | 'exito' | 'error'
     const [estado, setEstado] = useState('vacio');
@@ -82,29 +78,14 @@ export default function SubidaExcelDirector({
     const [pasoActivoServidor, setPasoActivoServidor] = useState(1);
 
     const [resumenRevision, setResumenRevision] = useState(null);
+    const [duracionRevisionMs, setDuracionRevisionMs] = useState(null);
     const [resultadoFinal, setResultadoFinal] = useState(null);
     const [detalleError, setDetalleError] = useState(null);
     const [historial, setHistorial] = useState([]);
-    const [avisoBloqueo, setAvisoBloqueo] = useState(false);
 
-    const resolucionImportacionRef = useRef(null);
-    const archivoEnProcesoRef = useRef(null);
-    const resumenEnProcesoRef = useRef(null);
+    const estaCargando = estado === 'revisando' || estado === 'importando';
 
-    const estaCargando = estado === 'revisando' || estado === 'importando' || processing;
-
-    // Avisar al componente padre y bloquear salidas accidentales mientras la planilla se procesa
-    useEffect(() => {
-        onEstadoCargaChange?.(estaCargando);
-        if (!estaCargando) {
-            setAvisoBloqueo(false);
-        }
-
-        return () => {
-            onEstadoCargaChange?.(false);
-        };
-    }, [estaCargando, onEstadoCargaChange]);
-
+    // Proteger únicamente contra cierre/recarga accidental del navegador mientras corre la petición
     useEffect(() => {
         if (!estaCargando) {
             return undefined;
@@ -117,27 +98,44 @@ export default function SubidaExcelDirector({
 
         window.addEventListener('beforeunload', manejarBeforeUnload);
 
-        const cancelarEscuchaInertia = router.on('before', (event) => {
-            const visit = event?.detail?.visit;
-            const metodo = String(visit?.method || 'get').toLowerCase();
-            const destino = String(visit?.url?.pathname || visit?.url || '');
-            const esEnvioImportacion =
-                metodo === 'post' && destino.replace(/\/+$/, '').endsWith('/admin/importar');
-
-            if (esEnvioImportacion) {
-                return true;
-            }
-
-            event.preventDefault();
-            setAvisoBloqueo(true);
-            return false;
-        });
-
         return () => {
             window.removeEventListener('beforeunload', manejarBeforeUnload);
-            cancelarEscuchaInertia();
         };
     }, [estaCargando]);
+
+    // Informar al panel contenedor para mostrar seguimiento en segundo plano al cambiar de pestaña
+    useEffect(() => {
+        onEstadoProcesoChange?.({
+            estado,
+            estaCargando,
+            nombreArchivo:
+                archivoExcel?.name ||
+                resultadoFinal?.nombreArchivo ||
+                detalleError?.nombreArchivo ||
+                '',
+            porcentajeEnvio,
+            segundosTranscurridos,
+            duracionRevisionMs: resultadoFinal?.duracionRevisionMs ?? duracionRevisionMs,
+            duracionSubidaMs: resultadoFinal?.duracionSubidaMs ?? null,
+            duracionTotalMs: resultadoFinal?.duracionTotalMs ?? null,
+            mensaje:
+                resultadoFinal?.mensaje ||
+                detalleError?.mensaje ||
+                '',
+            resumen: resultadoFinal?.resumen || resumenRevision || null,
+        });
+    }, [
+        estado,
+        estaCargando,
+        archivoExcel,
+        porcentajeEnvio,
+        segundosTranscurridos,
+        duracionRevisionMs,
+        resultadoFinal,
+        detalleError,
+        resumenRevision,
+        onEstadoProcesoChange,
+    ]);
 
     // Reloj en vivo mientras el archivo se está revisando o subiendo
     useEffect(() => {
@@ -165,13 +163,6 @@ export default function SubidaExcelDirector({
         };
     }, [estado]);
 
-    // Sincronizar progreso real de Inertia durante la importación
-    useEffect(() => {
-        if (estado === 'importando' && typeof progress?.percentage === 'number') {
-            setPorcentajeEnvio(progress.percentage);
-        }
-    }, [estado, progress]);
-
     const registrarEnHistorial = (entrada) => {
         setHistorial((prev) => [
             {
@@ -194,12 +185,12 @@ export default function SubidaExcelDirector({
         const nombre = (file.name || '').toLowerCase();
         const extensionValida = nombre.endsWith('.xlsx') || nombre.endsWith('.xls');
 
-        clearErrors();
         setResumenRevision(null);
+        setDuracionRevisionMs(null);
         setResultadoFinal(null);
 
         if (!extensionValida) {
-            reset('archivo_excel');
+            setArchivoExcel(null);
             limpiarInputNativo();
             setDetalleError({
                 origen: 'validacion',
@@ -214,7 +205,7 @@ export default function SubidaExcelDirector({
         }
 
         if (file.size > TAMANO_MAXIMO_BYTES) {
-            reset('archivo_excel');
+            setArchivoExcel(null);
             limpiarInputNativo();
             setDetalleError({
                 origen: 'validacion',
@@ -229,7 +220,7 @@ export default function SubidaExcelDirector({
         }
 
         setDetalleError(null);
-        setData('archivo_excel', file);
+        setArchivoExcel(file);
         setEstado('seleccionado');
     };
 
@@ -253,10 +244,10 @@ export default function SubidaExcelDirector({
 
     const reiniciarFormulario = (abrirSelector = false) => {
         if (estaCargando) return;
-        reset('archivo_excel');
-        clearErrors();
+        setArchivoExcel(null);
         limpiarInputNativo();
         setResumenRevision(null);
+        setDuracionRevisionMs(null);
         setResultadoFinal(null);
         setDetalleError(null);
         setPorcentajeEnvio(0);
@@ -266,14 +257,17 @@ export default function SubidaExcelDirector({
         }
     };
 
-    const ejecutarRevision = async (archivoObjetivo = data.archivo_excel) => {
+    const ejecutarRevision = async (archivoObjetivo = archivoExcel) => {
         if (!archivoObjetivo || estaCargando) return;
 
         setDetalleError(null);
         setResultadoFinal(null);
         setResumenRevision(null);
+        setDuracionRevisionMs(null);
         setPorcentajeEnvio(0);
         setEstado('revisando');
+
+        const inicioRevision = performance.now();
 
         try {
             const respuesta = await revisarImportacion(archivoObjetivo, {
@@ -284,10 +278,13 @@ export default function SubidaExcelDirector({
                     }
                 },
             });
+            const duracionMs = Math.max(1, Math.round(performance.now() - inicioRevision));
             setPorcentajeEnvio(100);
+            setDuracionRevisionMs(duracionMs);
             setResumenRevision(respuesta?.data?.resumen || null);
             setEstado('revisado');
         } catch (error) {
+            const duracionMs = Math.max(1, Math.round(performance.now() - inicioRevision));
             const mensaje = mensajeRevision(error);
             const errorRed = !error?.response || error?.response?.status >= 500 || error?.response?.status === 429;
             setDetalleError({
@@ -296,6 +293,8 @@ export default function SubidaExcelDirector({
                 mensaje,
                 nombreArchivo: archivoObjetivo.name,
                 puedeReintentar: errorRed,
+                duracionRevisionMs: duracionMs,
+                duracionTotalMs: duracionMs,
                 hora: horaActual(),
             });
             setEstado('error');
@@ -303,112 +302,115 @@ export default function SubidaExcelDirector({
                 estado: 'error',
                 nombreArchivo: archivoObjetivo.name,
                 detalle: mensaje,
+                duracionRevisionMs: duracionMs,
+                duracionTotalMs: duracionMs,
             });
         }
     };
 
-    const confirmarImportacion = () => {
-        if (!data.archivo_excel || estaCargando) return;
+    const confirmarImportacion = async () => {
+        if (!archivoExcel || estaCargando) return;
 
-        const archivoActual = data.archivo_excel;
+        const archivoActual = archivoExcel;
         const resumenActual = resumenRevision;
-        archivoEnProcesoRef.current = archivoActual;
-        resumenEnProcesoRef.current = resumenActual;
-        resolucionImportacionRef.current = null;
+        const duracionRevisionActual = duracionRevisionMs;
 
         setDetalleError(null);
         setPorcentajeEnvio(0);
         setEstado('importando');
 
-        post(route('admin.importar.store'), {
-            forceFormData: true,
-            preserveScroll: true,
-            onSuccess: (page) => {
-                resolucionImportacionRef.current = 'exito';
-                const mensajeServidor =
-                    page?.props?.flash?.success ||
-                    'La planilla se subió e importó correctamente.';
-                const hora = horaActual();
+        const inicioSubida = performance.now();
 
-                setResultadoFinal({
-                    nombreArchivo: archivoActual.name,
-                    tamano: archivoActual.size,
-                    mensaje: mensajeServidor,
-                    resumen: resumenActual,
-                    hora,
-                });
-                setEstado('exito');
+        try {
+            const respuesta = await subirImportacion(archivoActual, {
+                onUploadProgress: (evento) => {
+                    if (evento.total) {
+                        const pct = Math.min(100, Math.round((evento.loaded * 100) / evento.total));
+                        setPorcentajeEnvio(pct);
+                    }
+                },
+            });
 
-                const cursosTexto = resumenActual?.cursos?.length
-                    ? resumenActual.cursos.join(', ')
-                    : null;
-                const detalleHistorial = cursosTexto
-                    ? `${cursosTexto}${resumenActual?.estudiantes ? ` · ${resumenActual.estudiantes} estudiantes` : ''}`
-                    : mensajeServidor;
+            const duracionSubidaMs = Math.max(1, Math.round(performance.now() - inicioSubida));
+            const duracionTotalMs = (duracionRevisionActual ?? 0) + duracionSubidaMs;
+            const mensajeServidor =
+                respuesta?.data?.message ||
+                'La planilla se subió e importó correctamente.';
+            const hora = horaActual();
 
-                registrarEnHistorial({
-                    estado: 'exito',
-                    nombreArchivo: archivoActual.name,
-                    detalle: detalleHistorial,
-                });
+            setPorcentajeEnvio(100);
+            setResultadoFinal({
+                nombreArchivo: archivoActual.name,
+                tamano: archivoActual.size,
+                mensaje: mensajeServidor,
+                resumen: resumenActual,
+                duracionRevisionMs: duracionRevisionActual,
+                duracionSubidaMs,
+                duracionTotalMs,
+                hora,
+            });
+            setEstado('exito');
 
-                reset('archivo_excel');
-                limpiarInputNativo();
-                setResumenRevision(null);
-                if (typeof onQuitarCursoSugerido === 'function') {
-                    onQuitarCursoSugerido();
-                }
-                if (typeof onExitoImportacion === 'function') {
-                    onExitoImportacion(mensajeServidor);
-                }
-            },
-            onError: (errs) => {
-                resolucionImportacionRef.current = 'error';
-                const mensaje =
-                    errs?.archivo_excel ||
-                    errs?.curso ||
-                    'No se pudo subir la planilla. Revisa el formato e intenta nuevamente.';
+            const cursosTexto = resumenActual?.cursos?.length
+                ? resumenActual.cursos.join(', ')
+                : null;
+            const detalleHistorial = cursosTexto
+                ? `${cursosTexto}${resumenActual?.estudiantes ? ` · ${resumenActual.estudiantes} estudiantes` : ''}`
+                : mensajeServidor;
 
-                setDetalleError({
-                    origen: 'importacion',
-                    titulo: 'No se pudo subir la planilla',
-                    mensaje,
-                    nombreArchivo: archivoActual.name,
-                    puedeReintentar: true,
-                    hora: horaActual(),
-                });
-                setResumenRevision(null);
-                setEstado('error');
+            registrarEnHistorial({
+                estado: 'exito',
+                nombreArchivo: archivoActual.name,
+                detalle: detalleHistorial,
+                duracionRevisionMs: duracionRevisionActual,
+                duracionSubidaMs,
+                duracionTotalMs,
+            });
 
-                registrarEnHistorial({
-                    estado: 'error',
-                    nombreArchivo: archivoActual.name,
-                    detalle: mensaje,
-                });
-            },
-            onFinish: () => {
-                if (resolucionImportacionRef.current === null) {
-                    const mensaje =
-                        'No se recibió confirmación del servidor. Verifica si la planilla se cargó o intenta nuevamente.';
-                    setDetalleError({
-                        origen: 'importacion',
-                        titulo: 'No se pudo confirmar la subida',
-                        mensaje,
-                        nombreArchivo: archivoEnProcesoRef.current?.name || '',
-                        puedeReintentar: Boolean(archivoEnProcesoRef.current),
-                        hora: horaActual(),
-                    });
-                    setResumenRevision(null);
-                    setEstado('error');
+            setArchivoExcel(null);
+            limpiarInputNativo();
+            setResumenRevision(null);
 
-                    registrarEnHistorial({
-                        estado: 'error',
-                        nombreArchivo: archivoEnProcesoRef.current?.name || 'Planilla Excel',
-                        detalle: mensaje,
-                    });
-                }
-            },
-        });
+            if (typeof onQuitarCursoSugerido === 'function') {
+                onQuitarCursoSugerido();
+            }
+            if (typeof onExitoImportacion === 'function') {
+                onExitoImportacion(mensajeServidor);
+            }
+
+            // Actualizar cursos, gráficos y KPIs del panel en segundo plano sin desmontar la pestaña
+            router.reload({
+                preserveScroll: true,
+                preserveState: true,
+            });
+        } catch (error) {
+            const duracionSubidaMs = Math.max(1, Math.round(performance.now() - inicioSubida));
+            const duracionTotalMs = (duracionRevisionActual ?? 0) + duracionSubidaMs;
+            const mensaje = mensajeSubida(error);
+
+            setDetalleError({
+                origen: 'importacion',
+                titulo: 'No se pudo subir la planilla',
+                mensaje,
+                nombreArchivo: archivoActual.name,
+                puedeReintentar: true,
+                duracionRevisionMs: duracionRevisionActual,
+                duracionSubidaMs,
+                duracionTotalMs,
+                hora: horaActual(),
+            });
+            setResumenRevision(null);
+            setEstado('error');
+
+            registrarEnHistorial({
+                estado: 'error',
+                nombreArchivo: archivoActual.name,
+                detalle: mensaje,
+                duracionRevisionMs: duracionRevisionActual,
+                duracionSubidaMs,
+                duracionTotalMs,
+            });
+        }
     };
 
     const pasoRiel = (indice) => {
@@ -445,29 +447,6 @@ export default function SubidaExcelDirector({
 
     return (
         <div className="space-y-4">
-            {estaCargando && (
-                <div
-                    role="alert"
-                    aria-live="assertive"
-                    className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center gap-3 text-xs sm:text-sm font-bold text-amber-900"
-                >
-                    <svg
-                        className="w-4 h-4 shrink-0 text-amber-700 animate-spin motion-reduce:animate-none"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                    >
-                        <circle className="opacity-30" cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" />
-                        <path className="opacity-95" fill="currentColor" d="M4 12a8 8 0 018-8V1a11 11 0 00-11 11h3z" />
-                    </svg>
-                    <span>
-                        {avisoBloqueo
-                            ? 'Espera a que termine la subida antes de cambiar de sección.'
-                            : 'Subida en curso — no cambies de pestaña ni cierres esta ventana hasta que termine.'}
-                    </span>
-                </div>
-            )}
-
             {temporadaCerrada && (
                 <div
                     role="status"
@@ -649,7 +628,7 @@ export default function SubidaExcelDirector({
                         )}
 
                         {/* ESTADO 2: ARCHIVO SELECCIONADO */}
-                        {estado === 'seleccionado' && data.archivo_excel && (
+                        {estado === 'seleccionado' && archivoExcel && (
                             <motion.div
                                 key="estado-seleccionado"
                                 initial={{ opacity: 0, y: 6 }}
@@ -661,15 +640,15 @@ export default function SubidaExcelDirector({
                                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                     <div className="flex items-center gap-3.5 min-w-0">
                                         <div className="w-12 h-12 rounded-xl bg-sape-burdeo text-sape-amarillo font-extrabold text-xs tracking-wide flex items-center justify-center shrink-0">
-                                            {extensionArchivo(data.archivo_excel.name)}
+                                            {extensionArchivo(archivoExcel.name)}
                                         </div>
                                         <div className="min-w-0">
-                                            <p className="font-mono text-sm font-bold text-slate-900 truncate" title={data.archivo_excel.name}>
-                                                {data.archivo_excel.name}
+                                            <p className="font-mono text-sm font-bold text-slate-900 truncate" title={archivoExcel.name}>
+                                                {archivoExcel.name}
                                             </p>
                                             <div className="flex flex-wrap items-center gap-2 mt-1">
                                                 <span className="text-xs font-semibold text-slate-600 tabular-nums">
-                                                    {formatearTamano(data.archivo_excel.size)}
+                                                    {formatearTamano(archivoExcel.size)}
                                                 </span>
                                                 <span className="text-slate-300" aria-hidden="true">·</span>
                                                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-700">
@@ -744,9 +723,9 @@ export default function SubidaExcelDirector({
                                                     ? 'Revisando tu planilla…'
                                                     : 'Subiendo y guardando planilla…'}
                                             </p>
-                                            <p className="font-mono text-xs text-slate-600 truncate mt-0.5" title={data.archivo_excel?.name}>
-                                                {data.archivo_excel?.name}
-                                                {data.archivo_excel?.size ? ` · ${formatearTamano(data.archivo_excel.size)}` : ''}
+                                            <p className="font-mono text-xs text-slate-600 truncate mt-0.5" title={archivoExcel?.name}>
+                                                {archivoExcel?.name}
+                                                {archivoExcel?.size ? ` · ${formatearTamano(archivoExcel.size)}` : ''}
                                             </p>
                                         </div>
                                     </div>
@@ -826,13 +805,13 @@ export default function SubidaExcelDirector({
                                 </ul>
 
                                 <p className="text-xs text-slate-500">
-                                    Tu archivo todavía se está cargando. Mantén esta página abierta hasta ver la confirmación.
+                                    Puedes revisar otras pestañas del panel mientras termina. Evita cerrar esta ventana.
                                 </p>
                             </motion.div>
                         )}
 
                         {/* ESTADO 4: REVISADO Y LISTO PARA CONFIRMAR */}
-                        {estado === 'revisado' && data.archivo_excel && (
+                        {estado === 'revisado' && archivoExcel && (
                             <motion.div
                                 key="estado-revisado"
                                 initial={{ opacity: 0, y: 6 }}
@@ -844,20 +823,27 @@ export default function SubidaExcelDirector({
                                 className="space-y-5"
                             >
                                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 sm:p-5 space-y-4">
-                                    <div className="flex items-start gap-3">
-                                        <span className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
-                                            </svg>
-                                        </span>
-                                        <div className="min-w-0 flex-1">
-                                            <p className="text-sm sm:text-base font-extrabold text-emerald-900">
-                                                Planilla válida y lista para subir
-                                            </p>
-                                            <p className="font-mono text-xs text-emerald-800 truncate mt-0.5" title={data.archivo_excel.name}>
-                                                {data.archivo_excel.name} · {formatearTamano(data.archivo_excel.size)}
-                                            </p>
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="flex items-start gap-3 min-w-0 flex-1">
+                                            <span className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
+                                                </svg>
+                                            </span>
+                                            <div className="min-w-0 flex-1">
+                                                <p className="text-sm sm:text-base font-extrabold text-emerald-900">
+                                                    Planilla válida y lista para subir
+                                                </p>
+                                                <p className="font-mono text-xs text-emerald-800 truncate mt-0.5" title={archivoExcel.name}>
+                                                    {archivoExcel.name} · {formatearTamano(archivoExcel.size)}
+                                                </p>
+                                            </div>
                                         </div>
+                                        {duracionRevisionMs !== null && (
+                                            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold bg-white text-emerald-900 border border-emerald-200 tabular-nums shrink-0">
+                                                Revisión: {formatearDuracion(duracionRevisionMs)}
+                                            </span>
+                                        )}
                                     </div>
 
                                     {resumenRevision && (
@@ -992,6 +978,41 @@ export default function SubidaExcelDirector({
                                             </span>
                                         )}
                                     </div>
+
+                                    {(resultadoFinal.duracionRevisionMs !== null || resultadoFinal.duracionSubidaMs !== null) && (
+                                        <div className="grid grid-cols-3 gap-2.5 pt-3 border-t border-emerald-200">
+                                            <div className="rounded-lg bg-white border border-emerald-200 px-3 py-2">
+                                                <span className="block text-[11px] font-bold text-slate-600">
+                                                    Revisión
+                                                </span>
+                                                <span className="text-sm font-extrabold text-slate-900 tabular-nums">
+                                                    {resultadoFinal.duracionRevisionMs !== null
+                                                        ? formatearDuracion(resultadoFinal.duracionRevisionMs)
+                                                        : '—'}
+                                                </span>
+                                            </div>
+                                            <div className="rounded-lg bg-white border border-emerald-200 px-3 py-2">
+                                                <span className="block text-[11px] font-bold text-slate-600">
+                                                    Subida
+                                                </span>
+                                                <span className="text-sm font-extrabold text-slate-900 tabular-nums">
+                                                    {resultadoFinal.duracionSubidaMs !== null
+                                                        ? formatearDuracion(resultadoFinal.duracionSubidaMs)
+                                                        : '—'}
+                                                </span>
+                                            </div>
+                                            <div className="rounded-lg bg-white border border-emerald-200 px-3 py-2">
+                                                <span className="block text-[11px] font-bold text-emerald-800">
+                                                    Total
+                                                </span>
+                                                <span className="text-sm font-extrabold text-emerald-900 tabular-nums">
+                                                    {resultadoFinal.duracionTotalMs !== null
+                                                        ? formatearDuracion(resultadoFinal.duracionTotalMs)
+                                                        : '—'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="flex flex-wrap items-center justify-end gap-2.5">
@@ -1051,17 +1072,26 @@ export default function SubidaExcelDirector({
                                     </div>
 
                                     {detalleError.nombreArchivo && (
-                                        <p className="font-mono text-xs text-red-800 pt-2.5 border-t border-red-200 break-all">
-                                            Archivo: {detalleError.nombreArchivo}
-                                        </p>
+                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-red-200 text-xs text-red-800">
+                                            <span className="font-mono break-all">
+                                                Archivo: {detalleError.nombreArchivo}
+                                            </span>
+                                            {(detalleError.duracionRevisionMs != null || detalleError.duracionSubidaMs != null) && (
+                                                <span className="font-bold tabular-nums shrink-0">
+                                                    {detalleError.duracionRevisionMs != null && `Revisión: ${formatearDuracion(detalleError.duracionRevisionMs)}`}
+                                                    {detalleError.duracionSubidaMs != null && ` · Subida: ${formatearDuracion(detalleError.duracionSubidaMs)}`}
+                                                    {detalleError.duracionTotalMs != null && ` · Total: ${formatearDuracion(detalleError.duracionTotalMs)}`}
+                                                </span>
+                                            )}
+                                        </div>
                                     )}
                                 </div>
 
                                 <div className="flex flex-wrap items-center justify-end gap-2.5">
-                                    {detalleError.puedeReintentar && data.archivo_excel && (
+                                    {detalleError.puedeReintentar && archivoExcel && (
                                         <button
                                             type="button"
-                                            onClick={() => ejecutarRevision(data.archivo_excel)}
+                                            onClick={() => ejecutarRevision(archivoExcel)}
                                             className="px-4 py-2.5 rounded-xl text-sm font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors"
                                         >
                                             Reintentar
@@ -1128,6 +1158,13 @@ export default function SubidaExcelDirector({
                                             <p className={`mt-0.5 break-words ${ok ? 'text-slate-600' : 'text-red-700 font-semibold'}`}>
                                                 {item.detalle}
                                             </p>
+                                            {(item.duracionRevisionMs != null || item.duracionSubidaMs != null) && (
+                                                <p className="mt-1 text-[11px] font-bold text-slate-500 tabular-nums">
+                                                    {item.duracionRevisionMs != null && `Revisión ${formatearDuracion(item.duracionRevisionMs)}`}
+                                                    {item.duracionSubidaMs != null && ` · Subida ${formatearDuracion(item.duracionSubidaMs)}`}
+                                                    {item.duracionTotalMs != null && ` · Total ${formatearDuracion(item.duracionTotalMs)}`}
+                                                </p>
+                                            )}
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2 shrink-0">
