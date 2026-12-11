@@ -173,6 +173,8 @@ class ImportController extends Controller
         $importacionId = $registroPrevio ? (string) $registroPrevio->id : (string) Str::uuid();
         $calificacionesAntes = DB::table('calificaciones')->count();
 
+        $responderJson = $request->header('X-SAPE-Import-Async') === '1';
+
         try {
             DB::beginTransaction();
 
@@ -182,7 +184,7 @@ class ImportController extends Controller
 
                 $mensaje = 'El archivo ya fue importado anteriormente. Se completaron los datos de asistencia disponibles.';
 
-                return $request->expectsJson()
+                return $responderJson
                     ? response()->json(['message' => $mensaje])
                     : back()->with('success', $mensaje);
             }
@@ -251,7 +253,7 @@ class ImportController extends Controller
 
             $mensaje = "El archivo ha sido procesado e importado exitosamente en la temporada {$anioImportado}.";
 
-            return $request->expectsJson()
+            return $responderJson
                 ? response()->json(['message' => $mensaje])
                 : back()->with('success', $mensaje);
         } catch (ValidationException $e) {
@@ -264,7 +266,7 @@ class ImportController extends Controller
 
             $mensaje = 'No se pudo importar el archivo. Revisa el formato y las calificaciones.';
 
-            return $request->expectsJson()
+            return $responderJson
                 ? response()->json(['message' => $mensaje, 'errors' => ['archivo_excel' => [$mensaje]]], 422)
                 : back()->withErrors(['archivo_excel' => $mensaje]);
         }

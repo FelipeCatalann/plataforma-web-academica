@@ -105,12 +105,17 @@ class ImportacionExcelFormatoTest extends TestCase
         $archivo = fn () => ['archivo_excel' => new UploadedFile($ruta, 'nomina.xlsx', null, null, true)];
 
         $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk();
-        $this->postJson(route('admin.importar.store'), $archivo())
+        $this->withHeader('X-SAPE-Import-Async', '1')
+            ->postJson(route('admin.importar.store'), $archivo())
             ->assertOk()
             ->assertJsonStructure(['message']);
 
         $this->assertDatabaseCount('cursos', 1);
         $this->assertDatabaseHas('importacion_excels', ['estadoImportacion' => 'PROCESADA']);
+
+        // Sin la cabecera asíncrona explícita se mantiene la redirección 302 esperada por el flujo estándar y E2E.
+        $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk();
+        $this->postJson(route('admin.importar.store'), $archivo())->assertRedirect();
     }
 
     public function test_cp_016_servidor_rechaza_csv_sin_guardar_datos(): void
