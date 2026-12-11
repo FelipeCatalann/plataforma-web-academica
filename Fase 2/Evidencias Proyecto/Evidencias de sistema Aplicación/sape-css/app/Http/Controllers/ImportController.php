@@ -180,7 +180,11 @@ class ImportController extends Controller
                 Excel::import(new ImportadorSyscol(soloCompletarAsistencia: true), $archivo);
                 DB::commit();
 
-                return back()->with('success', 'El archivo ya fue importado anteriormente. Se completaron los datos de asistencia disponibles.');
+                $mensaje = 'El archivo ya fue importado anteriormente. Se completaron los datos de asistencia disponibles.';
+
+                return $request->expectsJson()
+                    ? response()->json(['message' => $mensaje])
+                    : back()->with('success', $mensaje);
             }
 
             if ($registroPrevio) {
@@ -245,7 +249,11 @@ class ImportController extends Controller
 
             DB::commit();
 
-            return back()->with('success', "El archivo ha sido procesado e importado exitosamente en la temporada {$anioImportado}.");
+            $mensaje = "El archivo ha sido procesado e importado exitosamente en la temporada {$anioImportado}.";
+
+            return $request->expectsJson()
+                ? response()->json(['message' => $mensaje])
+                : back()->with('success', $mensaje);
         } catch (ValidationException $e) {
             DB::rollBack();
 
@@ -254,7 +262,11 @@ class ImportController extends Controller
             DB::rollBack();
             Log::warning('Falló la importación de calificaciones.', ['tipo' => $e::class]);
 
-            return back()->withErrors(['archivo_excel' => 'No se pudo importar el archivo. Revisa el formato y las calificaciones.']);
+            $mensaje = 'No se pudo importar el archivo. Revisa el formato y las calificaciones.';
+
+            return $request->expectsJson()
+                ? response()->json(['message' => $mensaje, 'errors' => ['archivo_excel' => [$mensaje]]], 422)
+                : back()->withErrors(['archivo_excel' => $mensaje]);
         }
     }
 
