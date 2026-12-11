@@ -11,7 +11,7 @@ export default defineConfig({
     },
     viewportWidth: 1280,
     viewportHeight: 720,
-    video: true,
+    video: false,
     screenshotOnRunFailure: true,
     screenshotsFolder: `${runDirectory}/screenshots`,
     videosFolder: `${runDirectory}/videos`,
