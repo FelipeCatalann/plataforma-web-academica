@@ -105,8 +105,7 @@ class ImportacionExcelFormatoTest extends TestCase
         $archivo = fn () => ['archivo_excel' => new UploadedFile($ruta, 'nomina.xlsx', null, null, true)];
 
         $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk();
-        $this->withHeader('X-SAPE-Import-Async', '1')
-            ->postJson(route('admin.importar.store'), $archivo())
+        $this->postJson(route('admin.importar.store'), $archivo(), ['X-SAPE-Import-Async' => '1'])
             ->assertOk()
             ->assertJsonStructure(['message']);
 
