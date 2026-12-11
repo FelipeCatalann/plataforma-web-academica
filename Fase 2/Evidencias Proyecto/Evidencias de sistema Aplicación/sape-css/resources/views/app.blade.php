@@ -17,7 +17,7 @@
         <meta property="csp-nonce" nonce="{{ Vite::cspNonce() }}">
 
         <link rel="canonical" href="{{ $urlCanonico }}">
-        <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
+        <link rel="icon" href="{{ asset('favicon.ico') }}?v=1" sizes="any">
         <link rel="apple-touch-icon" href="{{ $imagenSocial }}">
 
         @if ($esPortadaPublica)
