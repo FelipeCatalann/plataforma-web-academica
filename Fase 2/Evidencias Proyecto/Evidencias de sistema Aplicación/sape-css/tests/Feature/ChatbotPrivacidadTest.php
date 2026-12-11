@@ -134,7 +134,17 @@ class ChatbotPrivacidadTest extends TestCase
 
         SesionChat::create(['user_id' => $this->docente->id, 'curso_id' => $this->cursoId, 'estado' => 'ACTIVA']);
         DB::table('cursos')->where('id', $this->cursoId)->update(['profesor_jefe_id' => null]);
-        $asignatura = DB::table('asignatura_curso')->where('curso_id', $this->cursoId)->first();
+        $asignatura = DB::table('asignatura_curso as ac')
+            ->join('calificaciones as c', 'c.asignatura_curso_id', '=', 'ac.id')
+            ->join('matriculas as m', 'm.id', '=', 'c.matricula_id')
+            ->where('ac.curso_id', $this->cursoId)
+            ->where('m.curso_id', $this->cursoId)
+            ->where('m.vigente', true)
+            ->whereBetween('c.valor', [1.0, 7.0])
+            ->orderBy('ac.id')
+            ->select('ac.id', 'ac.asignatura_id')
+            ->first();
+        $this->assertNotNull($asignatura);
         DB::table('asignatura_curso')->where('id', $asignatura->id)->update(['profesor_id' => $this->docente->id]);
         $this->docente->assignRole(Role::findOrCreate('Profesor de Asignatura', 'web'));
 
@@ -287,8 +297,8 @@ class ChatbotPrivacidadTest extends TestCase
 
     public function test_resumen_de_notas_bajo_cuatro_respeta_el_alcance_y_el_formato_elegido(): void
     {
-        $asignaturaId = DB::table('asignatura_curso')->where('curso_id', $this->cursoId)->value('id');
-        $matriculaId = DB::table('matriculas')->where('curso_id', $this->cursoId)->where('vigente', true)->value('id');
+        $asignaturaId = DB::table('asignatura_curso')->where('curso_id', $this->cursoId)->orderBy('id')->value('id');
+        $matriculaId = DB::table('matriculas')->where('curso_id', $this->cursoId)->where('vigente', true)->orderBy('id')->value('id');
         DB::table('cursos')->where('id', $this->cursoId)->update(['profesor_jefe_id' => null]);
         DB::table('asignatura_curso')->where('id', $asignaturaId)->update(['profesor_id' => $this->docente->id]);
         $this->docente->assignRole(Role::findOrCreate('Profesor de Asignatura', 'web'));

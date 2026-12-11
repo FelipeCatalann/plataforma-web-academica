@@ -13,7 +13,10 @@ export function subirImportacion(archivo, { onUploadProgress } = {}) {
     const datos = new FormData();
     datos.append('archivo_excel', archivo);
     return axios.post(route('admin.importar.store'), datos, {
-        headers: { Accept: 'application/json' },
+        headers: {
+            Accept: 'application/json',
+            'X-SAPE-Import-Async': '1',
+        },
         onUploadProgress,
     });
 }
