@@ -11,7 +11,7 @@ pwsh -File cypress/tasks/run.ps1 -Build
 pwsh -File cypress/tasks/run.ps1 -Profile protected
 ```
 
-El perfil ordinario guarda los reportes JUnit, capturas de fallas y videos bajo `cypress/results/`. El perfil protegido guarda reportes JUnit saneados y desactiva las capturas, el video y la grabación en Cloud. Para limitar una corrida, pasa `-Spec` con el archivo de Cypress. Los archivos y la base de cada corrida quedan disponibles para revisión y limpieza posterior.
+El perfil ordinario guarda los reportes JUnit y capturas de fallas bajo `cypress/results/` (con video desactivado por defecto para acelerar GitHub Actions; se puede habilitar puntualmente con `CYPRESS_VIDEO=true`). El perfil protegido guarda reportes JUnit saneados y desactiva las capturas, el video y la grabación en Cloud. Para limitar una corrida, pasa `-Spec` con el archivo de Cypress. Los archivos y la base de cada corrida quedan disponibles para revisión y limpieza posterior.
 
 ## Cypress Cloud
 

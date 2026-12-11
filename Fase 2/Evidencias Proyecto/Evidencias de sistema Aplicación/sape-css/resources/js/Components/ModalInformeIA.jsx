@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Link, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import IconoGmail from '@/Components/IconoGmail';
 import { leerPreferenciasSape } from '@/utils/preferenciasSape';
@@ -13,6 +14,8 @@ export default function ModalInformeIA({
     onClose,
     onCorreoEnviado = null,
 }) {
+    const { auth } = usePage().props;
+    const correoRemitente = auth?.user?.correo_gmail_remitente || '';
     const [destinatario, setDestinatario] = useState('Apoderado');
     const [palabrasClave, setPalabrasClave] = useState('');
     const [informe, setInforme] = useState('');
@@ -589,16 +592,27 @@ export default function ModalInformeIA({
 
                             {/* BLOQUE DE ENVÍO DIRECTO DEL INFORME A GMAIL REAL */}
                             <div className="pt-4 border-t border-slate-200 space-y-3">
-                                <div className="flex items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center gap-2">
                                         <IconoGmail className="w-4 h-4" />
                                         <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
                                             Enviar este informe por Gmail
                                         </span>
                                     </div>
-                                    <span className="text-[11px] text-slate-500">
-                                        Pasa el texto editado directo a Gmail
-                                    </span>
+                                    <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                                        <span>
+                                            Desde:{' '}
+                                            <strong className="text-slate-800">
+                                                {correoRemitente || 'Cuenta del navegador'}
+                                            </strong>
+                                        </span>
+                                        <Link
+                                            href="/configuracion?seccion=ia_correo&tab=correo"
+                                            className="font-bold text-sape-burdeo hover:underline"
+                                        >
+                                            Cambiar cuenta
+                                        </Link>
+                                    </div>
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
