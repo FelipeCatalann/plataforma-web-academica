@@ -86,7 +86,6 @@ class CorreoGmailController extends Controller
         $validated = $request->validate([
             'correo_destino' => ['required', 'string', 'email:rfc', 'max:255'],
             'cc' => ['nullable', 'string', 'email:rfc', 'max:255'],
-            'correo_remitente' => ['nullable', 'string', 'email:rfc', 'max:255'],
             'nombre_destino' => ['nullable', 'string', 'max:150'],
             'asunto' => ['required', 'string', 'min:2', 'max:200'],
             'cuerpo' => ['required', 'string', 'min:5', 'max:12000'],
@@ -99,7 +98,6 @@ class CorreoGmailController extends Controller
             'correo_destino.required' => 'Ingresa el correo electrónico de destino.',
             'correo_destino.email' => 'El correo electrónico de destino no tiene un formato válido.',
             'cc.email' => 'El correo en copia (CC) no tiene un formato válido.',
-            'correo_remitente.email' => 'La cuenta remitente de Gmail no tiene un formato válido.',
             'asunto.required' => 'Ingresa un asunto para el correo.',
             'cuerpo.required' => 'El contenido del correo no puede estar vacío.',
         ]);
@@ -135,9 +133,6 @@ class CorreoGmailController extends Controller
 
         $correoNormalizado = strtolower(trim($validated['correo_destino']));
         $ccNormalizado = ! empty($validated['cc']) ? strtolower(trim($validated['cc'])) : null;
-        $correoRemitente = ! empty($validated['correo_remitente'])
-            ? strtolower(trim($validated['correo_remitente']))
-            : ($request->user()?->correo_gmail_remitente ?: null);
 
         // Si el correo está dirigido al apoderado de una matrícula válida, persistir su correo
         if ($matricula && $validated['tipo_destinatario'] === 'apoderado') {
@@ -170,8 +165,7 @@ class CorreoGmailController extends Controller
             $correoNormalizado,
             $asuntoLimpio,
             $cuerpoLimpio,
-            $ccNormalizado,
-            $correoRemitente
+            $ccNormalizado
         );
 
         $now = now();
@@ -199,9 +193,6 @@ class CorreoGmailController extends Controller
             'correo_destino' => $correoNormalizado,
             'asunto' => $asuntoLimpio,
         ];
-        if ($correoRemitente !== null) {
-            $metadatos['correo_remitente'] = $correoRemitente;
-        }
 
         RegistroBitacora::create([
             'id' => (string) Str::uuid(),
@@ -217,8 +208,8 @@ class CorreoGmailController extends Controller
         return response()->json([
             'success' => true,
             'gmail_url' => $enlaceGmail['url'],
+            'gmail_selector_url' => $enlaceGmail['selector_url'],
             'excede_limite' => $enlaceGmail['excede_limite'],
-            'correo_remitente' => $correoRemitente,
             'comunicacion' => [
                 'id' => $comunicacion->id,
                 'tipo_destinatario' => $comunicacion->tipo_destinatario,
