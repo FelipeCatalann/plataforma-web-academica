@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Link, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import IconoGmail from '@/Components/IconoGmail';
 import { leerPreferenciasSape } from '@/utils/preferenciasSape';
@@ -53,6 +54,8 @@ export default function ModalCorreoGmail({
     destinatarioInicial = null,
     onCorreoGenerado = null,
 }) {
+    const { auth } = usePage().props;
+    const correoRemitente = auth?.user?.correo_gmail_remitente || '';
     const tieneEstudiante = Boolean(estudiante);
     const [tipoDestinatario, setTipoDestinatario] = useState(
         destinatarioInicial?.tipo || (tieneEstudiante ? 'apoderado' : 'equipo_docente')
@@ -823,12 +826,21 @@ export default function ModalCorreoGmail({
                                     Vista previa del correo
                                 </span>
                             </div>
-                            <span className="text-[11px] font-semibold text-slate-600">
-                                Se abrirá en mail.google.com
-                            </span>
+                            <Link
+                                href="/configuracion?seccion=ia_correo&tab=correo"
+                                className="text-[11px] font-bold text-sape-burdeo hover:underline"
+                            >
+                                Cambiar cuenta
+                            </Link>
                         </div>
                         <div className="p-4 space-y-2 text-xs">
                             <div className="flex flex-wrap gap-x-4 gap-y-1 pb-2 border-b border-slate-100 text-slate-600">
+                                <span className="w-full">
+                                    De:{' '}
+                                    <strong className="text-slate-900">
+                                        {correoRemitente || 'Cuenta principal del navegador'}
+                                    </strong>
+                                </span>
                                 <span>
                                     Para: <strong className="text-slate-900">{correoDestino || 'Sin correo'}</strong>
                                 </span>

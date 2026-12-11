@@ -164,4 +164,86 @@ class CorreoGmailFeatureTest extends TestCase
 
         $this->assertDatabaseCount('comunicaciones_correo', 0);
     }
+
+    public function test_usuario_puede_guardar_y_limpiar_cuenta_gmail_remitente_en_configuracion(): void
+    {
+        $docente = User::factory()->create();
+        $docente->assignRole(Role::findOrCreate('Profesor Jefe', 'web'));
+
+        $this->actingAs($docente)
+            ->postJson(route('configuracion.guardar-correo'), [
+                'correo_gmail_remitente' => 'correo-invalido',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('correo_gmail_remitente');
+
+        $this->actingAs($docente)
+            ->postJson(route('configuracion.guardar-correo'), [
+                'correo_gmail_remitente' => '  Docente.Institucional@Colegio.CL ',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('correo_gmail_remitente', 'docente.institucional@colegio.cl');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $docente->id,
+            'correo_gmail_remitente' => 'docente.institucional@colegio.cl',
+        ]);
+
+        $this->actingAs($docente)
+            ->postJson(route('configuracion.guardar-correo'), [
+                'correo_gmail_remitente' => '',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('correo_gmail_remitente', null);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $docente->id,
+            'correo_gmail_remitente' => null,
+        ]);
+    }
+
+    public function test_correo_gmail_incluye_authuser_solo_cuando_hay_cuenta_remitente_configurada(): void
+    {
+        $director = User::factory()->create([
+            'name' => 'Director CSS',
+            'correo_gmail_remitente' => null,
+        ]);
+        $director->assignRole(Role::findOrCreate('Administrador', 'web'));
+
+        $sinRemitente = $this->actingAs($director)->postJson(route('correo.preparar'), [
+            'tipo_destinatario' => 'equipo_docente',
+            'correo_destino' => 'docente@colegio.cl',
+            'asunto' => 'Coordinación sin remitente',
+            'cuerpo' => 'Mensaje de coordinación general para el equipo docente.',
+        ])->assertOk();
+
+        $this->assertNull($sinRemitente->json('correo_remitente'));
+        $this->assertStringNotContainsString('authuser=', (string) $sinRemitente->json('gmail_url'));
+
+        $director->update(['correo_gmail_remitente' => 'direccion@colegio.cl']);
+
+        $conRemitente = $this->actingAs($director->fresh())->postJson(route('correo.preparar'), [
+            'tipo_destinatario' => 'equipo_docente',
+            'correo_destino' => 'docente@colegio.cl',
+            'asunto' => 'Coordinación con remitente',
+            'cuerpo' => 'Mensaje de coordinación enviado desde la cuenta configurada.',
+        ])->assertOk();
+
+        $url = (string) $conRemitente->json('gmail_url');
+        $this->assertSame('direccion@colegio.cl', $conRemitente->json('correo_remitente'));
+        $this->assertStringStartsWith('https://mail.google.com/mail/?view=cm&fs=1', $url);
+        $this->assertStringContainsString('authuser=direccion%40colegio.cl', $url);
+
+        $largo = ComunicacionCorreo::construirUrlGmail(
+            'utp@colegio.cl',
+            'Informe extenso',
+            str_repeat('Detalle pedagógico completo. ', 200),
+            null,
+            'direccion@colegio.cl'
+        );
+        $this->assertTrue($largo['excede_limite']);
+        $this->assertStringContainsString('authuser=direccion%40colegio.cl', $largo['url']);
+    }
 }

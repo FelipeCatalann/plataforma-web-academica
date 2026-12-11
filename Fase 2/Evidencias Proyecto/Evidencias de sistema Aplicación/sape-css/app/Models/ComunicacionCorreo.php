@@ -53,7 +53,8 @@ class ComunicacionCorreo extends Model
         string $correoDestino,
         string $asunto,
         string $cuerpo,
-        ?string $cc = null
+        ?string $cc = null,
+        ?string $correoRemitente = null
     ): array {
         $paramsBase = [
             'view' => 'cm',
@@ -65,6 +66,11 @@ class ComunicacionCorreo extends Model
         $ccLimpio = trim((string) $cc);
         if ($ccLimpio !== '') {
             $paramsBase['cc'] = $ccLimpio;
+        }
+
+        $remitenteLimpio = strtolower(trim((string) $correoRemitente));
+        if ($remitenteLimpio !== '') {
+            $paramsBase['authuser'] = $remitenteLimpio;
         }
 
         $queryCompleta = http_build_query($paramsBase + ['body' => trim($cuerpo)], '', '&', PHP_QUERY_RFC3986);
