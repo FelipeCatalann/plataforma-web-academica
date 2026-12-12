@@ -52,34 +52,6 @@ const PALETAS_DISPONIBLES = [
     },
 ];
 
-const CRITERIOS_CORREO = [
-    {
-        id: 'auto',
-        titulo: 'Detección automática',
-        subtitulo: 'Según promedio del alumno',
-    },
-    {
-        id: 'alerta_academica',
-        titulo: 'Alerta Académica',
-        subtitulo: 'Asignaturas bajo nota 4.0',
-    },
-    {
-        id: 'citacion_entrevista',
-        titulo: 'Citación a Entrevista',
-        subtitulo: 'Reunión con Profesor Jefe',
-    },
-    {
-        id: 'reporte_avance',
-        titulo: 'Avance Semestral',
-        subtitulo: 'Resumen general de notas',
-    },
-    {
-        id: 'reconocimiento',
-        titulo: 'Reconocimiento',
-        subtitulo: 'Felicitación por buen logro',
-    },
-];
-
 export default function ConfiguracionIndex({
     configuracionIA = null,
     configuracionInstitucional = null,
@@ -345,10 +317,9 @@ export default function ConfiguracionIndex({
             incluirFirmaCorreo: preferencias.incluirFirmaCorreo,
             firmaCorreo:
                 (preferencias.firmaCorreo || '').trim() || PREFERENCIAS_DEFAULT.firmaCorreo,
-            criterioDefaultCorreo: preferencias.criterioDefaultCorreo,
         });
         setPreferencias(nuevas);
-        mostrarConfirmacion('Plantillas y firma de correo Gmail guardadas.');
+        mostrarConfirmacion('Firma de correo Gmail guardada.');
     };
 
     const restablecerValores = async () => {
@@ -823,7 +794,7 @@ export default function ConfiguracionIndex({
                                             {
                                                 id: 'correo',
                                                 titulo: 'Plantillas Gmail',
-                                                subtitulo: 'Criterio y firma oficial',
+                                                subtitulo: 'Firma institucional',
                                             },
                                         ].map((tab) => {
                                             const activa = subTabIA === tab.id;
@@ -1172,65 +1143,24 @@ export default function ConfiguracionIndex({
                                     </form>
                                 )}
 
-                                {/* SUB-APARTADO 3: PLANTILLAS Y FIRMA DE CORREO GMAIL */}
+                                {/* Firma de correo Gmail */}
                                 {subTabIA === 'correo' && (
                                     <form
                                         onSubmit={guardarAjustesCorreo}
                                         className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6"
                                     >
                                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                            <div className="flex items-start gap-3">
-                                                <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 mt-0.5">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
                                                     <IconoGmail className="w-5 h-5" />
                                                 </div>
-                                                <div>
-                                                    <h3 className="text-lg font-extrabold text-slate-900">
-                                                        Plantillas y Firma de Correo Gmail
-                                                    </h3>
-                                                    <p className="text-xs text-slate-500">
-                                                        Configura el mensaje inicial y la firma institucional para correos e informes enviados a Gmail.
-                                                    </p>
-                                                </div>
+                                                <h3 className="text-lg font-extrabold text-slate-900">
+                                                    Firma de correo Gmail
+                                                </h3>
                                             </div>
                                             <span className="text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1 rounded-full border border-slate-200 tabular-nums self-start sm:self-auto">
                                                 {estadisticasSistema.correosGenerados || 0} correos en bitácora
                                             </span>
-                                        </div>
-
-                                        <div className="space-y-2.5">
-                                            <span className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                                Criterio Inicial Predeterminado
-                                            </span>
-                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                                {CRITERIOS_CORREO.map((crit) => {
-                                                    const activo =
-                                                        preferencias.criterioDefaultCorreo === crit.id;
-                                                    return (
-                                                        <button
-                                                            key={crit.id}
-                                                            type="button"
-                                                            onClick={() =>
-                                                                setPreferencias((prev) => ({
-                                                                    ...prev,
-                                                                    criterioDefaultCorreo: crit.id,
-                                                                }))
-                                                            }
-                                                            className={`p-3.5 rounded-xl border text-left transition-all bg-white ${
-                                                                activo
-                                                                    ? 'border-sape-burdeo ring-2 ring-sape-burdeo/20 shadow-sm'
-                                                                    : 'border-slate-200 hover:border-slate-300'
-                                                            }`}
-                                                        >
-                                                            <span className="block text-sm font-extrabold text-slate-900">
-                                                                {crit.titulo}
-                                                            </span>
-                                                            <span className="block text-xs text-slate-500 mt-0.5">
-                                                                {crit.subtitulo}
-                                                            </span>
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
                                         </div>
 
                                         <div className="space-y-2">
@@ -1292,7 +1222,7 @@ export default function ConfiguracionIndex({
                                                 type="submit"
                                                 className="bg-sape-burdeo hover:bg-sape-burdeo-hover text-sape-amarillo font-bold text-sm px-6 py-2.5 rounded-xl shadow-sm transition-colors"
                                             >
-                                                Guardar Plantillas Gmail
+                                                Guardar firma
                                             </button>
                                         </div>
                                     </form>
