@@ -218,7 +218,6 @@ class ConfiguracionController extends Controller
             'historialImportaciones' => $historialImportaciones,
             'bitacoraCorreos' => $bitacoraCorreos,
             'miCargaDocente' => $miCargaDocente,
-            'correoGmailRemitente' => $user->correo_gmail_remitente,
             'temporadaActual' => $temporadaInfo ? [
                 'anio' => (int) $temporadaInfo['anio'],
                 'anio_activo' => (int) $temporadaInfo['anio_activo'],
@@ -530,27 +529,5 @@ class ConfiguracionController extends Controller
                 'message' => "No fue posible conectar con {$proveedorNombre}. Verifica tu conexión a internet.",
             ], 503);
         }
-    }
-
-    public function guardarConfiguracionCorreo(Request $request): JsonResponse
-    {
-        $validado = $request->validate([
-            'correo_gmail_remitente' => ['nullable', 'string', 'email:rfc', 'max:255'],
-        ], [
-            'correo_gmail_remitente.email' => 'Ingresa un correo electrónico válido o deja el campo vacío.',
-        ]);
-
-        $correo = strtolower(trim((string) ($validado['correo_gmail_remitente'] ?? '')));
-        $user = $request->user();
-        $user->correo_gmail_remitente = $correo !== '' ? $correo : null;
-        $user->save();
-
-        return response()->json([
-            'ok' => true,
-            'correo_gmail_remitente' => $user->correo_gmail_remitente,
-            'message' => $user->correo_gmail_remitente
-                ? 'Cuenta Gmail remitente guardada.'
-                : 'Se usará la cuenta principal de tu navegador.',
-        ]);
     }
 }

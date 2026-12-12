@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Link, usePage } from '@inertiajs/react';
 import axios from 'axios';
+import CuentaRemitenteGmail, { useCuentaRemitenteGmail } from '@/Components/CuentaRemitenteGmail';
 import IconoGmail from '@/Components/IconoGmail';
 import { leerPreferenciasSape } from '@/utils/preferenciasSape';
 
@@ -14,14 +14,13 @@ export default function ModalInformeIA({
     onClose,
     onCorreoEnviado = null,
 }) {
-    const { auth } = usePage().props;
-    const correoRemitente = auth?.user?.correo_gmail_remitente || '';
     const [destinatario, setDestinatario] = useState('Apoderado');
     const [palabrasClave, setPalabrasClave] = useState('');
     const [informe, setInforme] = useState('');
     const [informeOriginal, setInformeOriginal] = useState('');
     const [editandoParametros, setEditandoParametros] = useState(false);
     const [cargando, setCargando] = useState(false);
+    const { correoRemitente, correoSape, actualizarRemitente } = useCuentaRemitenteGmail();
     const [error, setError] = useState('');
     const [copiado, setCopiado] = useState(false);
 
@@ -277,6 +276,7 @@ export default function ModalInformeIA({
                 curso_id: cursoId || null,
                 tipo_destinatario: tipoDest,
                 nombre_destino: nombreDestino.trim() || destinatario,
+                correo_remitente: correoRemitente || null,
                 correo_destino: correoLimpio,
                 asunto: asuntoFinal,
                 cuerpo: textoFinalGmail,
@@ -295,8 +295,9 @@ export default function ModalInformeIA({
                     }
                 }
 
+                const urlDestino = data.gmail_selector_url || data.gmail_url;
                 setResultadoGmail({
-                    url: data.gmail_url,
+                    url: urlDestino,
                     excedeLimite: Boolean(data.excede_limite),
                     copiadoAuto,
                 });
@@ -309,7 +310,7 @@ export default function ModalInformeIA({
                     );
                 }
 
-                window.open(data.gmail_url, '_blank', 'noopener,noreferrer');
+                window.open(urlDestino, '_blank', 'noopener,noreferrer');
             }
         } catch (err) {
             const msg =
@@ -599,21 +600,17 @@ export default function ModalInformeIA({
                                             Enviar este informe por Gmail
                                         </span>
                                     </div>
-                                    <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                                        <span>
-                                            Desde:{' '}
-                                            <strong className="text-slate-800">
-                                                {correoRemitente || 'Cuenta del navegador'}
-                                            </strong>
-                                        </span>
-                                        <Link
-                                            href="/configuracion?seccion=ia_correo&tab=correo"
-                                            className="font-bold text-sape-burdeo hover:underline"
-                                        >
-                                            Cambiar cuenta
-                                        </Link>
-                                    </div>
+                                    <span className="text-[11px] text-slate-500 truncate">
+                                        {correoRemitente ? `Desde: ${correoRemitente}` : 'Elegirás tu cuenta en Google'}
+                                    </span>
                                 </div>
+
+                                <CuentaRemitenteGmail
+                                    compact
+                                    correoRemitente={correoRemitente}
+                                    correoSape={correoSape}
+                                    onChange={actualizarRemitente}
+                                />
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>

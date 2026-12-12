@@ -139,6 +139,54 @@ describe('E2E · Copiloto pedagógico con proveedor controlado', () => {
         auditProvider().should('deep.equal', []);
     });
 
+    it('CYP-CHA-009 conserva veinte mensajes y persiste un resumen progresivo al continuar un chat largo', () => {
+        login('asignatura');
+        provider('chat-memory');
+        cy.intercept('POST', '/chat-pedagogico').as('consulta');
+        openChat();
+
+        for (let turno = 1; turno <= 11; turno++) {
+            if (turno === 7) {
+                // Evita el límite de 10 req/min durante el ensayo rápido sin relajar throttle:ia en producción.
+                state('clear-ia-limit', 'asignatura');
+            }
+            input().type('Acuerdo de memoria ' + turno);
+            send().click();
+            cy.wait('@consulta').its('response.statusCode').should('eq', 200);
+        }
+
+        state('clear-ia-limit', 'asignatura');
+        cy.intercept('GET', '/chat-pedagogico/sesiones*').as('historial');
+        cy.reload();
+        button(/Asistente Inteligente/i).click();
+        cy.wait('@historial').its('response.statusCode').should('eq', 200);
+        cy.contains('Acuerdo de memoria 1').should('exist');
+        input().type('Recupera el primer acuerdo.');
+        send().click();
+        cy.wait('@consulta').its('response.statusCode').should('eq', 200);
+        cy.contains('El primer acuerdo sigue disponible en el resumen.').should('be.visible');
+
+        auditProvider().then((rows) => {
+            expect(rows.filter((entry) => entry.summary_call)).to.have.length(1);
+            expect(rows.every((entry) => entry.private_identity === false)).to.eq(true);
+            expect(rows[rows.length - 1].memory).to.deep.equal({
+                recent_count: 20,
+                recent_markers: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+                first_in_summary: true,
+            });
+        });
+
+        // Un turno adicional bajo el umbral de 6 mensajes antiguos reutiliza el resumen guardado sin re-resumir.
+        input().type('Confirma la continuidad sin re-resumir.');
+        send().click();
+        cy.wait('@consulta').its('response.statusCode').should('eq', 200);
+        auditProvider().then((rows) => {
+            expect(rows.filter((entry) => entry.summary_call)).to.have.length(1);
+            expect(rows[rows.length - 1].memory.first_in_summary).to.eq(true);
+        });
+        history(academic.courses['1MA']).its('body.sesiones.0.mensajes').should('have.length', 26);
+    });
+
     const outputFailures = [
         { mode: 'empty', reason: 'respuesta_vacia', message: /devolvió una respuesta sin texto/i },
         { mode: 'truncated', reason: 'respuesta_incompleta', message: /interrumpió la respuesta antes de terminarla/i },

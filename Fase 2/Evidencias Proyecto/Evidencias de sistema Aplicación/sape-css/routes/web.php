@@ -46,13 +46,13 @@ Route::middleware('auth')->group(function () {
     Route::put('/cursos/{curso}/estudiantes/{estudiante}/seguimiento', [SeguimientoPedagogicoController::class, 'guardar'])
         ->whereUuid(['curso', 'estudiante'])->middleware('role:Profesor Jefe')->name('profesor.seguimiento.guardar');
     Route::get('/correos-gmail/directorio', [CorreoGmailController::class, 'directorio'])->middleware('role:Administrador|Profesor Jefe|Profesor de Asignatura')->name('correo.directorio');
+    Route::post('/correos-gmail/remitente', [CorreoGmailController::class, 'guardarRemitente'])->middleware('role:Administrador|Profesor Jefe|Profesor de Asignatura')->name('correo.remitente.guardar');
     Route::post('/correos-gmail', [CorreoGmailController::class, 'prepararCorreo'])->middleware('role:Administrador|Profesor Jefe|Profesor de Asignatura')->name('correo.preparar');
     Route::post('/enlaces-whatsapp', [EnlaceWhatsAppController::class, 'prepararEnlace'])->name('whatsapp.preparar');
     Route::patch('/enlaces-whatsapp/{enlace}/contacto', [EnlaceWhatsAppController::class, 'confirmarContacto'])
         ->whereUuid('enlace')->name('whatsapp.confirmar');
 
     Route::get('/configuracion', [ConfiguracionController::class, 'index'])->name('configuracion.index');
-    Route::post('/configuracion/correo', [ConfiguracionController::class, 'guardarConfiguracionCorreo'])->name('configuracion.guardar-correo');
     Route::post('/configuracion/ia', [ConfiguracionController::class, 'guardarConfiguracionIA'])->middleware('throttle:ia')->name('configuracion.guardar-ia');
     Route::post('/configuracion/probar-ia', [ConfiguracionController::class, 'probarConexionIA'])->middleware('throttle:ia')->name('configuracion.probar-ia');
 });

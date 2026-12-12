@@ -86,10 +86,14 @@ describe('E2E · Informes pedagógicos con proveedor controlado', () => {
         dialog().contains('button', /Gmail/i).last().click();
         dialog().contains('a', /Abrir Gmail ahora/i).should('be.visible').invoke('attr', 'href').then((href) => {
             const url = new URL(href);
-            expect(url.hostname).to.eq('mail.google.com');
-            expect(url.searchParams.get('to')).to.eq('contacto-lucia@sape-e2e.test');
-            expect(url.searchParams.get('su')).to.eq('Seguimiento de Matemática');
-            expect(url.searchParams.get('body')).to.include(reviewed);
+            expect(url.hostname).to.eq('accounts.google.com');
+            expect(url.pathname).to.eq('/AccountChooser');
+            expect(url.searchParams.get('service')).to.eq('mail');
+            const destino = new URL(url.searchParams.get('continue'));
+            expect(destino.hostname).to.eq('mail.google.com');
+            expect(destino.searchParams.get('to')).to.eq('contacto-lucia@sape-e2e.test');
+            expect(destino.searchParams.get('su')).to.eq('Seguimiento de Matemática');
+            expect(destino.searchParams.get('body')).to.include(reviewed);
         });
     });
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Link, usePage } from '@inertiajs/react';
 import axios from 'axios';
+import CuentaRemitenteGmail, { useCuentaRemitenteGmail } from '@/Components/CuentaRemitenteGmail';
 import IconoGmail from '@/Components/IconoGmail';
 import { leerPreferenciasSape } from '@/utils/preferenciasSape';
 
@@ -54,8 +54,6 @@ export default function ModalCorreoGmail({
     destinatarioInicial = null,
     onCorreoGenerado = null,
 }) {
-    const { auth } = usePage().props;
-    const correoRemitente = auth?.user?.correo_gmail_remitente || '';
     const tieneEstudiante = Boolean(estudiante);
     const [tipoDestinatario, setTipoDestinatario] = useState(
         destinatarioInicial?.tipo || (tieneEstudiante ? 'apoderado' : 'equipo_docente')
@@ -76,6 +74,7 @@ export default function ModalCorreoGmail({
     const [error, setError] = useState('');
     const [resultadoGmail, setResultadoGmail] = useState(null);
     const [copiado, setCopiado] = useState(false);
+    const { correoRemitente, correoSape, actualizarRemitente } = useCuentaRemitenteGmail();
 
     const abortControllerRef = useRef(null);
     const copyTimerRef = useRef(null);
@@ -446,6 +445,7 @@ export default function ModalCorreoGmail({
                     curso_id: curso?.id || null,
                     tipo_destinatario: tipoDestinatario,
                     nombre_destino: nombreDestino.trim() || null,
+                    correo_remitente: correoRemitente || null,
                     correo_destino: correoLimpio,
                     cc: cc.trim() || null,
                     asunto: asunto.trim(),
@@ -467,8 +467,9 @@ export default function ModalCorreoGmail({
                     }
                 }
 
+                const urlDestino = data.gmail_selector_url || data.gmail_url;
                 setResultadoGmail({
-                    url: data.gmail_url,
+                    url: urlDestino,
                     excedeLimite: Boolean(data.excede_limite),
                     copiadoAuto,
                 });
@@ -481,7 +482,7 @@ export default function ModalCorreoGmail({
                     );
                 }
 
-                window.open(data.gmail_url, '_blank', 'noopener,noreferrer');
+                window.open(urlDestino, '_blank', 'noopener,noreferrer');
             }
         } catch (err) {
             if (axios.isCancel(err) || err.name === 'CanceledError') return;
@@ -559,6 +560,13 @@ export default function ModalCorreoGmail({
 
                 {/* CUERPO */}
                 <div className="p-5 sm:p-6 overflow-y-auto overscroll-contain bg-slate-50 flex-grow space-y-4">
+                    {/* Cuenta Google desde la que se envía */}
+                    <CuentaRemitenteGmail
+                        correoRemitente={correoRemitente}
+                        correoSape={correoSape}
+                        onChange={actualizarRemitente}
+                    />
+
                     {/* Contexto de estudiante si existe */}
                     {estudiante && (
                         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -826,19 +834,16 @@ export default function ModalCorreoGmail({
                                     Vista previa del correo
                                 </span>
                             </div>
-                            <Link
-                                href="/configuracion?seccion=ia_correo&tab=correo"
-                                className="text-[11px] font-bold text-sape-burdeo hover:underline"
-                            >
-                                Cambiar cuenta
-                            </Link>
+                            <span className="text-[11px] font-semibold text-slate-600 truncate">
+                                {correoRemitente ? `Desde: ${correoRemitente}` : 'Elegirás tu cuenta en Google'}
+                            </span>
                         </div>
                         <div className="p-4 space-y-2 text-xs">
                             <div className="flex flex-wrap gap-x-4 gap-y-1 pb-2 border-b border-slate-100 text-slate-600">
-                                <span className="w-full">
+                                <span>
                                     De:{' '}
                                     <strong className="text-slate-900">
-                                        {correoRemitente || 'Cuenta principal del navegador'}
+                                        {correoRemitente || 'Cuenta elegida en Google'}
                                     </strong>
                                 </span>
                                 <span>
