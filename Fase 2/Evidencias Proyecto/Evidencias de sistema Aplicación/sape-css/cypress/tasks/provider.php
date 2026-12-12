@@ -59,11 +59,14 @@ Http::fake([
         $recuperacion = in_array($modo, ['recover-empty', 'recover-truncated'], true);
         $esReintento = $recuperacion && is_file($auditFile) && filesize($auditFile) > 0;
         $modoRespuesta = $recuperacion ? ($esReintento ? 'ok' : substr($modo, strlen('recover-'))) : $modo;
+        $esResumenMemoria = str_contains((string) ($mensajes[0]['content'] ?? ''), 'módulo interno de memoria conversacional');
         $consultaMemoria = $modo === 'chat-memory'
-            && ($mensajes[array_key_last($mensajes)]['content'] ?? null) === 'Recupera el primer acuerdo.';
+            && ! $esResumenMemoria
+            && in_array($mensajes[array_key_last($mensajes)]['content'] ?? null, ['Recupera el primer acuerdo.', 'Confirma la continuidad sin re-resumir.'], true);
         $auditoria = [
             'mode' => $modo, 'private_identity' => $privado, 'tool_response' => $tool,
             'tool_denied' => $tool && str_contains($serialized, 'no disponible en el cat'),
+            'summary_call' => $esResumenMemoria,
         ];
         if ($recuperacion) {
             $auditoria['finish'] = match ($modoRespuesta) {
@@ -77,14 +80,14 @@ Http::fake([
             $recientes = array_slice($mensajes, 2, -1);
             $marcadores = [];
             foreach ($recientes as $mensaje) {
-                if ($mensaje['role'] === 'user' && preg_match('/^Acuerdo de memoria ([1-6])$/', $mensaje['content'], $coincidencias)) {
+                if ($mensaje['role'] === 'user' && preg_match('/^Acuerdo de memoria (\d+)$/', $mensaje['content'], $coincidencias)) {
                     $marcadores[] = (int) $coincidencias[1];
                 }
             }
             $auditoria['memory'] = [
                 'recent_count' => count($recientes),
                 'recent_markers' => $marcadores,
-                'first_in_summary' => str_contains($mensajes[1]['content'] ?? '', 'Usuario: Acuerdo de memoria 1'),
+                'first_in_summary' => str_contains($mensajes[1]['content'] ?? '', 'Acuerdo de memoria 1'),
             ];
         }
         file_put_contents($auditFile, json_encode($auditoria).PHP_EOL, FILE_APPEND | LOCK_EX);
@@ -102,7 +105,11 @@ Http::fake([
         }
         $identidad = str_contains($serialized, 'Redacta un informe pedagógico') ? '[ESTUDIANTE]' : '[ALUMNO_1]';
         $content = $identidad.' requiere apoyo focalizado. Revisa Matemática y registra el seguimiento con evidencia de aprendizaje.';
-        if ($consultaMemoria) {
+        if ($esResumenMemoria) {
+            preg_match_all('/Acuerdo de memoria \d+/', (string) ($mensajes[1]['content'] ?? ''), $acuerdos);
+            $lista = $acuerdos[0] !== [] ? implode(', ', array_unique($acuerdos[0])) : 'historial inicial';
+            $content = "- Resumen progresivo persistido: {$lista} registrado para seguimiento de [ALUMNO_1].";
+        } elseif ($consultaMemoria) {
             $content = $auditoria['memory']['first_in_summary'] ? 'El primer acuerdo sigue disponible en el resumen.' : 'No encontré el primer acuerdo.';
         } elseif ($esReintento) {
             $content = 'Respuesta recuperada tras el reintento.';

@@ -133,15 +133,17 @@ describe('E2E · Copiloto pedagógico con proveedor controlado', () => {
         button(/Detener/i).should('be.visible').click();
         button(/Detener/i).should('not.exist');
         input().should('be.enabled');
+        // Esperar a que termine la simulación lenta del servidor PHP antes del reset del siguiente caso.
+        cy.wait(2200);
     });
 
-    it('CYP-CHA-009 conserva diez mensajes y resume el inicio al continuar un chat largo', () => {
+    it('CYP-CHA-009 conserva veinte mensajes y persiste un resumen progresivo al continuar un chat largo', () => {
         login('asignatura');
         provider('chat-memory');
         cy.intercept('POST', '/chat-pedagogico').as('consulta');
         openChat();
 
-        for (let turno = 1; turno <= 6; turno++) {
+        for (let turno = 1; turno <= 11; turno++) {
             input().type('Acuerdo de memoria ' + turno);
             send().click();
             cy.wait('@consulta').its('response.statusCode').should('eq', 200);
@@ -156,14 +158,26 @@ describe('E2E · Copiloto pedagógico con proveedor controlado', () => {
         send().click();
         cy.wait('@consulta').its('response.statusCode').should('eq', 200);
         cy.contains('El primer acuerdo sigue disponible en el resumen.').should('be.visible');
+
         auditProvider().then((rows) => {
+            expect(rows.filter((entry) => entry.summary_call)).to.have.length(1);
+            expect(rows.every((entry) => entry.private_identity === false)).to.eq(true);
             expect(rows[rows.length - 1].memory).to.deep.equal({
-                recent_count: 10,
-                recent_markers: [2, 3, 4, 5, 6],
+                recent_count: 20,
+                recent_markers: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
                 first_in_summary: true,
             });
         });
-        history(academic.courses['1MA']).its('body.sesiones.0.mensajes').should('have.length', 14);
+
+        // Un turno adicional bajo el umbral de 6 mensajes antiguos reutiliza el resumen guardado sin re-resumir.
+        input().type('Confirma la continuidad sin re-resumir.');
+        send().click();
+        cy.wait('@consulta').its('response.statusCode').should('eq', 200);
+        auditProvider().then((rows) => {
+            expect(rows.filter((entry) => entry.summary_call)).to.have.length(1);
+            expect(rows[rows.length - 1].memory.first_in_summary).to.eq(true);
+        });
+        history(academic.courses['1MA']).its('body.sesiones.0.mensajes').should('have.length', 26);
     });
 
     const outputFailures = [

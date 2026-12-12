@@ -241,35 +241,170 @@ class ChatbotPrivacidadTest extends TestCase
         Http::assertSentCount(4);
     }
 
-    public function test_chat_envia_diez_mensajes_recientes_y_resume_el_contexto_anterior(): void
+    public function test_chat_envia_veinte_mensajes_recientes_y_persiste_resumen_progresivo_anonimizado(): void
     {
-        Http::fake(['openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'Respuesta']]]])]);
+        Http::fake([
+            'openrouter.ai/api/v1/chat/completions' => Http::sequence()
+                ->push(['choices' => [['message' => ['content' => 'Inicio de sesión']]]], 200)
+                ->push(['choices' => [['message' => ['content' => '- Se registró Hito de prueba 1. para [ALUMNO_1] como acuerdo inicial.']]]], 200)
+                ->push(['choices' => [['message' => ['content' => 'Respuesta con memoria progresiva']]]], 200),
+        ]);
         $this->actingAs($this->docente);
         $datos = ['mensaje' => 'Consulta actual', 'curso_id' => $this->cursoId];
         $sesionId = $this->postJson(route('chat.pedagogico'), $datos)->assertOk()->json('sesion_id');
         $sesion = SesionChat::findOrFail($sesionId);
         $sesion->mensajes()->delete();
         $nombreEstudiante = $this->nombresReales[0].' '.$this->nombresReales[2];
-        foreach (range(1, 14) as $numero) {
+        $mensajesSembrados = [];
+
+        foreach (range(1, 24) as $numero) {
             $mensaje = $sesion->mensajes()->make([
                 'autor' => $numero % 2 === 1 ? 'DOCENTE' : 'ASISTENTE_IA',
                 'contenido' => "Hito de prueba {$numero}.".($numero === 1 ? ' '.$nombreEstudiante : ''),
             ]);
-            $mensaje->created_at = now()->subMinutes(15 - $numero);
+            $mensaje->created_at = now()->subMinutes(30 - $numero);
+            $mensaje->save();
+            $mensajesSembrados[$numero] = $mensaje;
+        }
+
+        $this->postJson(route('chat.pedagogico'), $datos + ['sesion_id' => $sesionId])
+            ->assertOk()
+            ->assertJsonPath('respuesta', 'Respuesta con memoria progresiva');
+
+        Http::assertSentCount(3);
+
+        // 1. La llamada de resumen recibe los mensajes antiguos anonimizados y sin nombres reales.
+        $llamadaResumen = Http::recorded()[1][0]['messages'];
+        $textoLlamadaResumen = implode("\n", array_column($llamadaResumen, 'content'));
+        $this->assertStringContainsString('Hito de prueba 1.', $textoLlamadaResumen);
+        $this->assertStringNotContainsString($nombreEstudiante, $textoLlamadaResumen);
+
+        // 2. El resumen progresivo queda persistido en BD y anonimizado.
+        $sesion->refresh();
+        $this->assertNotNull($sesion->resumen_memoria);
+        $this->assertStringContainsString('Hito de prueba 1.', $sesion->resumen_memoria);
+        $this->assertStringNotContainsString($nombreEstudiante, $sesion->resumen_memoria);
+        $this->assertSame((string) $mensajesSembrados[4]->id, (string) $sesion->resumen_hasta_mensaje_id);
+        $this->assertSame(4, $sesion->resumen_mensajes_cubiertos);
+        $this->assertNotNull($sesion->resumen_actualizado_en);
+
+        // 3. La consulta principal envía los últimos 20 mensajes íntegros + el resumen progresivo.
+        $mensajes = Http::recorded()[2][0]['messages'];
+        $this->assertSame('Consulta actual', $mensajes[array_key_last($mensajes)]['content']);
+        $this->assertSame(
+            array_map(fn (int $numero) => "Hito de prueba {$numero}.", range(5, 24)),
+            array_column(array_slice($mensajes, -21, 20), 'content')
+        );
+        $resumen = implode("\n", array_column(array_slice($mensajes, 0, -21), 'content'));
+        $this->assertStringContainsString('Hito de prueba 1.', $resumen);
+        $this->assertStringNotContainsString($nombreEstudiante, $resumen);
+        $this->assertStringNotContainsString('Hito de prueba 24.', $mensajes[0]['content']);
+    }
+
+    public function test_chat_reutiliza_resumen_persistido_sin_llamada_extra_hasta_alcanzar_umbral(): void
+    {
+        Http::fake([
+            'openrouter.ai/api/v1/chat/completions' => Http::sequence()
+                ->push(['choices' => [['message' => ['content' => 'Inicio de sesión']]]], 200)
+                ->push(['choices' => [['message' => ['content' => '- Acuerdo inicial persistido en memoria.']]]], 200)
+                ->push(['choices' => [['message' => ['content' => 'Turno 1 con resumen nuevo']]]], 200)
+                ->push(['choices' => [['message' => ['content' => 'Turno 2 reutilizando resumen']]]], 200),
+        ]);
+        $this->actingAs($this->docente);
+        $datos = ['mensaje' => 'Consulta de continuidad', 'curso_id' => $this->cursoId];
+        $sesionId = $this->postJson(route('chat.pedagogico'), $datos)->assertOk()->json('sesion_id');
+        $sesion = SesionChat::findOrFail($sesionId);
+        $sesion->mensajes()->delete();
+
+        foreach (range(1, 24) as $numero) {
+            $mensaje = $sesion->mensajes()->make([
+                'autor' => $numero % 2 === 1 ? 'DOCENTE' : 'ASISTENTE_IA',
+                'contenido' => "Bloque {$numero}.",
+            ]);
+            $mensaje->created_at = now()->subMinutes(30 - $numero);
             $mensaje->save();
         }
 
+        // Primer envío: genera y persiste el resumen (2 llamadas: resumen + respuesta).
         $this->postJson(route('chat.pedagogico'), $datos + ['sesion_id' => $sesionId])->assertOk();
-        $mensajes = Http::recorded()[1][0]['messages'];
-        $this->assertSame('Consulta actual', $mensajes[array_key_last($mensajes)]['content']);
-        $this->assertSame(
-            array_map(fn (int $numero) => "Hito de prueba {$numero}.", range(5, 14)),
-            array_column(array_slice($mensajes, -11, 10), 'content')
-        );
-        $resumen = implode("\n", array_column(array_slice($mensajes, 0, -11), 'content'));
-        $this->assertStringContainsString('Hito de prueba 1.', $resumen);
-        $this->assertStringNotContainsString($nombreEstudiante, $resumen);
-        $this->assertStringNotContainsString('Hito de prueba 14.', $mensajes[0]['content']);
+        Http::assertSentCount(3);
+
+        // Segundo envío (solo 2 mensajes antiguos nuevos < umbral 6): reutiliza cache (1 sola llamada).
+        $this->postJson(route('chat.pedagogico'), ['mensaje' => 'Siguiente consulta', 'curso_id' => $this->cursoId, 'sesion_id' => $sesionId])
+            ->assertOk()
+            ->assertJsonPath('respuesta', 'Turno 2 reutilizando resumen');
+        Http::assertSentCount(4);
+
+        $mensajesTurno2 = Http::recorded()[3][0]['messages'];
+        $this->assertStringContainsString('Acuerdo inicial persistido en memoria.', $mensajesTurno2[1]['content']);
+    }
+
+    public function test_chat_cae_a_resumen_extractivo_si_falla_llamada_de_resumen_progresivo(): void
+    {
+        Http::fake([
+            'openrouter.ai/api/v1/chat/completions' => Http::sequence()
+                ->push(['choices' => [['message' => ['content' => 'Inicio']]]], 200)
+                ->push(['error' => ['message' => 'Rate limit en resumen']], 429)
+                ->push(['choices' => [['message' => ['content' => 'Respuesta principal intacta']]]], 200),
+        ]);
+        $this->actingAs($this->docente);
+        $datos = ['mensaje' => 'Consulta principal', 'curso_id' => $this->cursoId];
+        $sesionId = $this->postJson(route('chat.pedagogico'), $datos)->assertOk()->json('sesion_id');
+        $sesion = SesionChat::findOrFail($sesionId);
+        $sesion->mensajes()->delete();
+
+        foreach (range(1, 24) as $numero) {
+            $mensaje = $sesion->mensajes()->make([
+                'autor' => $numero % 2 === 1 ? 'DOCENTE' : 'ASISTENTE_IA',
+                'contenido' => "Antecedente {$numero}.",
+            ]);
+            $mensaje->created_at = now()->subMinutes(30 - $numero);
+            $mensaje->save();
+        }
+
+        $this->postJson(route('chat.pedagogico'), $datos + ['sesion_id' => $sesionId])
+            ->assertOk()
+            ->assertJsonPath('respuesta', 'Respuesta principal intacta');
+
+        $mensajesEnviados = Http::recorded()[2][0]['messages'];
+        $this->assertStringContainsString('Antecedente 1.', $mensajesEnviados[1]['content']);
+    }
+
+    public function test_chat_compacta_presupuesto_dinamico_sin_bloquear_con_422(): void
+    {
+        Http::fake([
+            'openrouter.ai/api/v1/chat/completions' => Http::response([
+                'choices' => [['message' => ['content' => 'Respuesta con presupuesto compactado']]],
+            ], 200),
+        ]);
+        $this->actingAs($this->docente);
+        $sesionId = $this->postJson(route('chat.pedagogico'), [
+            'mensaje' => 'Inicio',
+            'curso_id' => $this->cursoId,
+        ])->assertOk()->json('sesion_id');
+
+        $sesion = SesionChat::findOrFail($sesionId);
+        $sesion->mensajes()->delete();
+
+        // 24 mensajes largos (~2.900 chars cada uno) que exceden 64.000 caracteres totales sin compactación.
+        foreach (range(1, 24) as $numero) {
+            $mensaje = $sesion->mensajes()->make([
+                'autor' => $numero % 2 === 1 ? 'DOCENTE' : 'ASISTENTE_IA',
+                'contenido' => "Texto extenso {$numero}: ".str_repeat('Seguimiento pedagógico detallado. ', 85),
+            ]);
+            $mensaje->created_at = now()->subMinutes(30 - $numero);
+            $mensaje->save();
+        }
+
+        $this->postJson(route('chat.pedagogico'), [
+            'mensaje' => 'Resume los próximos pasos.',
+            'curso_id' => $this->cursoId,
+            'sesion_id' => $sesionId,
+        ])->assertOk()->assertJsonPath('respuesta', 'Respuesta con presupuesto compactado');
+
+        $ultimoEnvio = Http::recorded()[count(Http::recorded()) - 1][0]['messages'];
+        $charsEnviados = array_sum(array_map(fn ($m) => mb_strlen((string) ($m['content'] ?? '')), $ultimoEnvio));
+        $this->assertLessThanOrEqual(64000, $charsEnviados);
     }
 
     public function test_resumen_de_notas_bajo_cuatro_respeta_el_alcance_y_el_formato_elegido(): void

@@ -40,10 +40,22 @@ class SesionChat extends Model
         'curso_id',
         'alcance_academico',
         'modelo_id',
+        'resumen_memoria',
+        'resumen_hasta_mensaje_id',
+        'resumen_mensajes_cubiertos',
+        'resumen_actualizado_en',
         'iniciadaEn',
         'expiraEn',
         'estado',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'resumen_mensajes_cubiertos' => 'integer',
+            'resumen_actualizado_en' => 'datetime',
+        ];
+    }
 
     public function user(): BelongsTo
     {
