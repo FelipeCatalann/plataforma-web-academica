@@ -52,34 +52,6 @@ const PALETAS_DISPONIBLES = [
     },
 ];
 
-const CRITERIOS_CORREO = [
-    {
-        id: 'auto',
-        titulo: 'Detección automática',
-        subtitulo: 'Según promedio del alumno',
-    },
-    {
-        id: 'alerta_academica',
-        titulo: 'Alerta Académica',
-        subtitulo: 'Asignaturas bajo nota 4.0',
-    },
-    {
-        id: 'citacion_entrevista',
-        titulo: 'Citación a Entrevista',
-        subtitulo: 'Reunión con Profesor Jefe',
-    },
-    {
-        id: 'reporte_avance',
-        titulo: 'Avance Semestral',
-        subtitulo: 'Resumen general de notas',
-    },
-    {
-        id: 'reconocimiento',
-        titulo: 'Reconocimiento',
-        subtitulo: 'Felicitación por buen logro',
-    },
-];
-
 export default function ConfiguracionIndex({
     configuracionIA = null,
     configuracionInstitucional = null,
@@ -93,7 +65,6 @@ export default function ConfiguracionIndex({
     historialImportaciones = [],
     bitacoraCorreos = [],
     miCargaDocente = { jefaturas: [], asignaturas: [] },
-    correoGmailRemitente: correoGmailRemitenteInicial = null,
     temporadaActual = null,
     aniosDisponibles = [],
 }) {
@@ -151,11 +122,6 @@ export default function ConfiguracionIndex({
     const [consultandoCuota, setConsultandoCuota] = useState(false);
     const [reiniciandoMetricas, setReiniciandoMetricas] = useState(false);
     const [guardandoIA, setGuardandoIA] = useState(false);
-    const [correoGmailRemitente, setCorreoGmailRemitente] = useState(
-        () => correoGmailRemitenteInicial || auth?.user?.correo_gmail_remitente || ''
-    );
-    const [guardandoCorreo, setGuardandoCorreo] = useState(false);
-    const [errorCorreoGmail, setErrorCorreoGmail] = useState('');
 
     useEffect(() => {
         if (flash?.success) {
@@ -345,67 +311,36 @@ export default function ConfiguracionIndex({
         }
     };
 
-    const guardarAjustesCorreo = async (e) => {
+    const guardarAjustesCorreo = (e) => {
         e.preventDefault();
-        setErrorCorreoGmail('');
-
         const nuevas = guardarPreferenciasSape({
             incluirFirmaCorreo: preferencias.incluirFirmaCorreo,
             firmaCorreo:
                 (preferencias.firmaCorreo || '').trim() || PREFERENCIAS_DEFAULT.firmaCorreo,
-            criterioDefaultCorreo: preferencias.criterioDefaultCorreo,
         });
         setPreferencias(nuevas);
-
-        const correoLimpio = correoGmailRemitente.trim();
-        setGuardandoCorreo(true);
-        try {
-            const { data } = await axios.post('/configuracion/correo', {
-                correo_gmail_remitente: correoLimpio || null,
-            });
-            setCorreoGmailRemitente(data?.correo_gmail_remitente || '');
-            mostrarConfirmacion(
-                data?.correo_gmail_remitente
-                    ? 'Ajustes y cuenta remitente de Gmail guardados.'
-                    : 'Ajustes de Gmail guardados. Se usará la cuenta principal del navegador.'
-            );
-        } catch (err) {
-            const msg =
-                err?.response?.data?.errors?.correo_gmail_remitente?.[0] ||
-                err?.response?.data?.message ||
-                'No pudimos guardar la cuenta remitente de Gmail.';
-            setErrorCorreoGmail(msg);
-        } finally {
-            setGuardandoCorreo(false);
-        }
+        mostrarConfirmacion('Firma de correo Gmail guardada.');
     };
 
     const restablecerValores = async () => {
         const porDefecto = guardarPreferenciasSape(PREFERENCIAS_DEFAULT);
         setPreferencias(porDefecto);
-        setCorreoGmailRemitente('');
-        setErrorCorreoGmail('');
         try {
-            await Promise.allSettled([
-                axios.post('/configuracion/ia', {
-                    accion: 'actualizar_preferencias',
-                    modelo_activo_id: PREFERENCIAS_DEFAULT.modeloActivoId,
-                    usar_mismo_modelo_agentes: true,
-                    modelo_chat_id: PREFERENCIAS_DEFAULT.modeloChatId,
-                    modelo_informes_id: PREFERENCIAS_DEFAULT.modeloInformesId,
-                    tono_ia: PREFERENCIAS_DEFAULT.tonoInformeIA,
-                    extension_ia: PREFERENCIAS_DEFAULT.extensionIA,
-                    precision_ia: PREFERENCIAS_DEFAULT.precisionIA,
-                    instrucciones_ia: '',
-                    formato_visual_ia: PREFERENCIAS_DEFAULT.formatoVisualIA,
-                    efecto_escritura_ia: true,
-                    tamano_texto_chat: PREFERENCIAS_DEFAULT.tamanoTextoChat,
-                    mostrar_sugerencias_chat: true,
-                }),
-                axios.post('/configuracion/correo', {
-                    correo_gmail_remitente: null,
-                }),
-            ]);
+            await axios.post('/configuracion/ia', {
+                accion: 'actualizar_preferencias',
+                modelo_activo_id: PREFERENCIAS_DEFAULT.modeloActivoId,
+                usar_mismo_modelo_agentes: true,
+                modelo_chat_id: PREFERENCIAS_DEFAULT.modeloChatId,
+                modelo_informes_id: PREFERENCIAS_DEFAULT.modeloInformesId,
+                tono_ia: PREFERENCIAS_DEFAULT.tonoInformeIA,
+                extension_ia: PREFERENCIAS_DEFAULT.extensionIA,
+                precision_ia: PREFERENCIAS_DEFAULT.precisionIA,
+                instrucciones_ia: '',
+                formato_visual_ia: PREFERENCIAS_DEFAULT.formatoVisualIA,
+                efecto_escritura_ia: true,
+                tamano_texto_chat: PREFERENCIAS_DEFAULT.tamanoTextoChat,
+                mostrar_sugerencias_chat: true,
+            });
         } catch {
             // Ignorar si falla sincronización remota
         }
@@ -859,7 +794,7 @@ export default function ConfiguracionIndex({
                                             {
                                                 id: 'correo',
                                                 titulo: 'Plantillas Gmail',
-                                                subtitulo: 'Criterio y firma oficial',
+                                                subtitulo: 'Firma institucional',
                                             },
                                         ].map((tab) => {
                                             const activa = subTabIA === tab.id;
@@ -1208,121 +1143,24 @@ export default function ConfiguracionIndex({
                                     </form>
                                 )}
 
-                                {/* SUB-APARTADO 3: PLANTILLAS Y FIRMA DE CORREO GMAIL */}
+                                {/* Firma de correo Gmail */}
                                 {subTabIA === 'correo' && (
                                     <form
                                         onSubmit={guardarAjustesCorreo}
                                         className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6"
                                     >
                                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                            <div className="flex items-start gap-3">
-                                                <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 mt-0.5">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
                                                     <IconoGmail className="w-5 h-5" />
                                                 </div>
-                                                <div>
-                                                    <h3 className="text-lg font-extrabold text-slate-900">
-                                                        Plantillas y Firma de Correo Gmail
-                                                    </h3>
-                                                    <p className="text-xs text-slate-500">
-                                                        Configura el mensaje inicial y la firma institucional para correos e informes enviados a Gmail.
-                                                    </p>
-                                                </div>
+                                                <h3 className="text-lg font-extrabold text-slate-900">
+                                                    Firma de correo Gmail
+                                                </h3>
                                             </div>
                                             <span className="text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1 rounded-full border border-slate-200 tabular-nums self-start sm:self-auto">
                                                 {estadisticasSistema.correosGenerados || 0} correos en bitácora
                                             </span>
-                                        </div>
-
-                                        <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2.5">
-                                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <label
-                                                    htmlFor="correoGmailRemitenteInput"
-                                                    className="block text-sm font-bold text-slate-800"
-                                                >
-                                                    Cuenta Gmail para enviar (opcional)
-                                                </label>
-                                                <span
-                                                    className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                                                        correoGmailRemitente.trim()
-                                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                                            : 'bg-white text-slate-600 border-slate-200'
-                                                    }`}
-                                                >
-                                                    {correoGmailRemitente.trim()
-                                                        ? 'Cuenta definida'
-                                                        : 'Cuenta del navegador'}
-                                                </span>
-                                            </div>
-                                            <p className="text-xs text-slate-500">
-                                                Elige con qué correo de Google se abrirá Gmail. Si lo dejas vacío, usará tu cuenta principal.
-                                            </p>
-                                            <div className="flex flex-col sm:flex-row gap-2">
-                                                <input
-                                                    id="correoGmailRemitenteInput"
-                                                    type="email"
-                                                    value={correoGmailRemitente}
-                                                    onChange={(e) => {
-                                                        setCorreoGmailRemitente(e.target.value);
-                                                        if (errorCorreoGmail) setErrorCorreoGmail('');
-                                                    }}
-                                                    maxLength={255}
-                                                    placeholder="Ej: docente@colegio.cl"
-                                                    className="flex-1 rounded-xl border-slate-300 bg-white text-sm text-slate-900 focus:border-sape-burdeo focus:ring-sape-burdeo"
-                                                />
-                                                {correoGmailRemitente.trim() !== '' && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setCorreoGmailRemitente('');
-                                                            setErrorCorreoGmail('');
-                                                        }}
-                                                        className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors shrink-0"
-                                                    >
-                                                        Usar cuenta principal
-                                                    </button>
-                                                )}
-                                            </div>
-                                            {errorCorreoGmail && (
-                                                <p role="alert" className="text-xs font-semibold text-red-700">
-                                                    {errorCorreoGmail}
-                                                </p>
-                                            )}
-                                        </div>
-
-                                        <div className="space-y-2.5">
-                                            <span className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                                Criterio Inicial Predeterminado
-                                            </span>
-                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                                {CRITERIOS_CORREO.map((crit) => {
-                                                    const activo =
-                                                        preferencias.criterioDefaultCorreo === crit.id;
-                                                    return (
-                                                        <button
-                                                            key={crit.id}
-                                                            type="button"
-                                                            onClick={() =>
-                                                                setPreferencias((prev) => ({
-                                                                    ...prev,
-                                                                    criterioDefaultCorreo: crit.id,
-                                                                }))
-                                                            }
-                                                            className={`p-3.5 rounded-xl border text-left transition-all bg-white ${
-                                                                activo
-                                                                    ? 'border-sape-burdeo ring-2 ring-sape-burdeo/20 shadow-sm'
-                                                                    : 'border-slate-200 hover:border-slate-300'
-                                                            }`}
-                                                        >
-                                                            <span className="block text-sm font-extrabold text-slate-900">
-                                                                {crit.titulo}
-                                                            </span>
-                                                            <span className="block text-xs text-slate-500 mt-0.5">
-                                                                {crit.subtitulo}
-                                                            </span>
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
                                         </div>
 
                                         <div className="space-y-2">
@@ -1382,10 +1220,9 @@ export default function ConfiguracionIndex({
                                         <div className="flex items-center justify-end gap-3 pt-2">
                                             <button
                                                 type="submit"
-                                                disabled={guardandoCorreo}
-                                                className="bg-sape-burdeo hover:bg-sape-burdeo-hover disabled:opacity-60 text-sape-amarillo font-bold text-sm px-6 py-2.5 rounded-xl shadow-sm transition-colors"
+                                                className="bg-sape-burdeo hover:bg-sape-burdeo-hover text-sape-amarillo font-bold text-sm px-6 py-2.5 rounded-xl shadow-sm transition-colors"
                                             >
-                                                {guardandoCorreo ? 'Guardando...' : 'Guardar ajustes de Gmail'}
+                                                Guardar firma
                                             </button>
                                         </div>
                                     </form>

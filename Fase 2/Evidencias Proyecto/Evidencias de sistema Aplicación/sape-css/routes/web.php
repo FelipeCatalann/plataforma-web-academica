@@ -52,7 +52,6 @@ Route::middleware('auth')->group(function () {
         ->whereUuid('enlace')->name('whatsapp.confirmar');
 
     Route::get('/configuracion', [ConfiguracionController::class, 'index'])->name('configuracion.index');
-    Route::post('/configuracion/correo', [ConfiguracionController::class, 'guardarConfiguracionCorreo'])->name('configuracion.guardar-correo');
     Route::post('/configuracion/ia', [ConfiguracionController::class, 'guardarConfiguracionIA'])->middleware('throttle:ia')->name('configuracion.guardar-ia');
     Route::post('/configuracion/probar-ia', [ConfiguracionController::class, 'probarConexionIA'])->middleware('throttle:ia')->name('configuracion.probar-ia');
 });
