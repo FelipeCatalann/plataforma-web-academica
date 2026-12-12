@@ -2,9 +2,9 @@ name: Cypress E2E
 
 on:
   pull_request:
-    branches: [main]
+    branches: [dev, main]
   push:
-    branches: [main]
+    branches: [dev, main]
   workflow_dispatch:
 
 permissions:
@@ -13,7 +13,7 @@ permissions:
 jobs:
   cypress:
     name: Cypress en Chrome
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
@@ -59,7 +59,7 @@ jobs:
           persist-credentials: false
 
       - name: Comprobar clave de Cypress Cloud
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
         env:
           CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}
         run: |
@@ -131,10 +131,10 @@ jobs:
           wait-on: 'http://127.0.0.1:8000/up'
           wait-on-timeout: 120
           browser: chrome
-          record: ${{ github.ref == 'refs/heads/main' }}
+          record: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' }}
         env:
           CYPRESS_VIDEO: 'false'
-          CYPRESS_RECORD_KEY: ${{ github.ref == 'refs/heads/main' && secrets.CYPRESS_RECORD_KEY || '' }}
+          CYPRESS_RECORD_KEY: ${{ (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') && secrets.CYPRESS_RECORD_KEY || '' }}
           COMMIT_INFO_BRANCH: ${{ github.ref_name }}
           COMMIT_INFO_SHA: ${{ github.sha }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
