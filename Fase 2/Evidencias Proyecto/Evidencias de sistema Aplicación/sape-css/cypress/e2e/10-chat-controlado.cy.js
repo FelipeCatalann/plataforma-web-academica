@@ -144,11 +144,16 @@ describe('E2E · Copiloto pedagógico con proveedor controlado', () => {
         openChat();
 
         for (let turno = 1; turno <= 11; turno++) {
+            if (turno === 7) {
+                // Evita el límite de 10 req/min durante el ensayo rápido sin relajar throttle:ia en producción.
+                state('clear-ia-limit', 'asignatura');
+            }
             input().type('Acuerdo de memoria ' + turno);
             send().click();
             cy.wait('@consulta').its('response.statusCode').should('eq', 200);
         }
 
+        state('clear-ia-limit', 'asignatura');
         cy.intercept('GET', '/chat-pedagogico/sesiones*').as('historial');
         cy.reload();
         button(/Asistente Inteligente/i).click();

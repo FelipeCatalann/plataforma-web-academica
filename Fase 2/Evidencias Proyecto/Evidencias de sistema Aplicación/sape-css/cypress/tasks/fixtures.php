@@ -92,6 +92,11 @@ $response = match ($action) {
 
         return true;
     })(),
+    'clear-ia-limit' => (static function () use ($account): bool {
+        RateLimiter::clear(md5('iacuenta-minuto:'.$account()->id));
+
+        return true;
+    })(),
     'expire-session' => DB::table('sessions')->where('user_id', $account()->id)->update(['last_activity' => 1]),
     'grant-jefe' => (static function () use ($account): bool {
         $account()->assignRole('Profesor Jefe');

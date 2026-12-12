@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 export function setupNodeEvents(on, config, profile = 'core') {
     const tasks = [
-        'reset', 'clear-login-limit', 'expire-session', 'grant-jefe', 'revoke-roles', 'account-status',
+        'reset', 'clear-login-limit', 'clear-ia-limit', 'expire-session', 'grant-jefe', 'revoke-roles', 'account-status',
         'counts', 'seasons', 'assignments', 'whatsapp-count', 'dense-course',
     ];
     const privateValues = new Set(['MUESTRA_FICTICIA_IA_921']);
