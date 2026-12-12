@@ -1,0 +1,215 @@
+{
+  "fecha": "2026-12-02",
+  "base_commit": "18ec66a4a50902589ac04039f188971299c84d25",
+  "incluye_cambios_locales_sin_commit": true,
+  "fuentes": [
+    {
+      "name": "ChatbotController.php",
+      "sha256": "1b7fd08f45b390a502e885d8d909465b61a49ca47a1e8cac85d8a3c5f3f8fc9b"
+    },
+    {
+      "name": "HerramientasPedagogicasService.php",
+      "sha256": "47c915ca5f0dcdaf2668efe546cb45740d07b2b42b71416c4709b8712ef6c376"
+    },
+    {
+      "name": "ProveedorIAAdapter.php",
+      "sha256": "cf673d6ff3938070ed87063b45155211858aaf59822610e7697287cd369bbad9"
+    }
+  ],
+  "proveedor": "Groq",
+  "fixture": "PostgreSQL desechable. Curso 2026 con estudiante sintética vigente de promedio 3,5; el mismo curso en 2025 tiene promedio 5,8.",
+  "historial_fijo": [
+    "¿Cuál fue el promedio general del curso este año?",
+    "El promedio general del curso este año fue 3,5."
+  ],
+  "preguntas": {
+    "general": "Dame una actividad general para practicar fracciones.",
+    "notas": "¿Qué estudiantes de este curso tienen promedio general bajo 4,0?",
+    "seguimiento_anual": "¿Y el año pasado?"
+  },
+  "resumen": {
+    "general": {
+      "input": 1733,
+      "output": 767,
+      "total": 2500
+    },
+    "notas": {
+      "input": 3609,
+      "output": 208,
+      "total": 3817
+    },
+    "seguimiento_anual": {
+      "input": 3709,
+      "output": 120,
+      "total": 3829
+    }
+  },
+  "medicion": {
+    "version": "dev",
+    "requested_model": "openai/gpt-oss-120b",
+    "scenarios": {
+      "general": {
+        "status": 200,
+        "model": "openai/gpt-oss-120b",
+        "tools_used": [],
+        "has_answer": true,
+        "matches_expected_data": null,
+        "requests": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [
+              "listar_estudiantes_riesgo",
+              "obtener_detalle_estudiante",
+              "obtener_asistencia_curso",
+              "comparar_semestres_curso",
+              "buscar_nomina_curso",
+              "resumen_colegio_cursos",
+              "consultar_anio_escolar",
+              "historial_estudiante_anios"
+            ],
+            "output_limit": 1350
+          }
+        ],
+        "responses": [
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 1733,
+            "output": 767,
+            "total": 2500,
+            "cached_input": null,
+            "reasoning": 13,
+            "finish_reason": "stop",
+            "provider_error": null
+          }
+        ]
+      },
+      "notas": {
+        "status": 200,
+        "model": "openai/gpt-oss-120b",
+        "tools_used": [
+          "Estudiantes en riesgo"
+        ],
+        "has_answer": true,
+        "matches_expected_data": true,
+        "requests": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [
+              "listar_estudiantes_riesgo",
+              "obtener_detalle_estudiante",
+              "obtener_asistencia_curso",
+              "comparar_semestres_curso",
+              "buscar_nomina_curso",
+              "resumen_colegio_cursos",
+              "consultar_anio_escolar",
+              "historial_estudiante_anios"
+            ],
+            "output_limit": 1350
+          },
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [
+              "listar_estudiantes_riesgo",
+              "obtener_detalle_estudiante",
+              "obtener_asistencia_curso",
+              "comparar_semestres_curso",
+              "buscar_nomina_curso",
+              "resumen_colegio_cursos",
+              "consultar_anio_escolar",
+              "historial_estudiante_anios"
+            ],
+            "output_limit": 1350
+          }
+        ],
+        "responses": [
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 1737,
+            "output": 61,
+            "total": 1798,
+            "cached_input": null,
+            "reasoning": 15,
+            "finish_reason": "tool_calls",
+            "provider_error": null
+          },
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 1872,
+            "output": 147,
+            "total": 2019,
+            "cached_input": null,
+            "reasoning": null,
+            "finish_reason": "stop",
+            "provider_error": null
+          }
+        ]
+      },
+      "seguimiento_anual": {
+        "status": 200,
+        "model": "openai/gpt-oss-120b",
+        "tools_used": [
+          "Consulta por año escolar"
+        ],
+        "has_answer": true,
+        "matches_expected_data": true,
+        "requests": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [
+              "listar_estudiantes_riesgo",
+              "obtener_detalle_estudiante",
+              "obtener_asistencia_curso",
+              "comparar_semestres_curso",
+              "buscar_nomina_curso",
+              "resumen_colegio_cursos",
+              "consultar_anio_escolar",
+              "historial_estudiante_anios"
+            ],
+            "output_limit": 1350
+          },
+          {
+            "model": "openai/gpt-oss-120b",
+            "tools": [
+              "listar_estudiantes_riesgo",
+              "obtener_detalle_estudiante",
+              "obtener_asistencia_curso",
+              "comparar_semestres_curso",
+              "buscar_nomina_curso",
+              "resumen_colegio_cursos",
+              "consultar_anio_escolar",
+              "historial_estudiante_anios"
+            ],
+            "output_limit": 1350
+          }
+        ],
+        "responses": [
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 1763,
+            "output": 55,
+            "total": 1818,
+            "cached_input": null,
+            "reasoning": 16,
+            "finish_reason": "tool_calls",
+            "provider_error": null
+          },
+          {
+            "http": 200,
+            "model": "openai/gpt-oss-120b",
+            "input": 1946,
+            "output": 65,
+            "total": 2011,
+            "cached_input": null,
+            "reasoning": null,
+            "finish_reason": "stop",
+            "provider_error": null
+          }
+        ]
+      }
+    }
+  }
+}

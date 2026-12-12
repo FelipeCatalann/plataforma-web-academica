@@ -1,0 +1,243 @@
+{
+    "root_group": {
+        "checks": {
+            "formulario de ingreso disponible": {
+                "name": "formulario de ingreso disponible",
+                "path": "::formulario de ingreso disponible",
+                "id": "4fadacb00b13f6eab61a528f84e81a39",
+                "passes": 5,
+                "fails": 0
+            },
+            "sesión iniciada": {
+                "name": "sesión iniciada",
+                "path": "::sesión iniciada",
+                "id": "3276ba228ddb779a3790628aadee9584",
+                "passes": 5,
+                "fails": 0
+            },
+            "Dirección solicita el nombre y apellido": {
+                "name": "Dirección solicita el nombre y apellido",
+                "path": "::Dirección solicita el nombre y apellido",
+                "id": "ac18dde012a9dc1fa9acea40b2064abe",
+                "passes": 1,
+                "fails": 0
+            },
+            "el panel autenticado responde": {
+                "name": "el panel autenticado responde",
+                "path": "::el panel autenticado responde",
+                "id": "3dbc2f2e3321031a694ec193a6751085",
+                "passes": 14,
+                "fails": 0
+            },
+            "el chat responde con texto y conserva el hilo": {
+                "name": "el chat responde con texto y conserva el hilo",
+                "path": "::el chat responde con texto y conserva el hilo",
+                "id": "afcececf5c37f920a5a2fea6f0d46827",
+                "passes": 3,
+                "fails": 0
+            },
+            "Dirección propone el alta y la asignación pedida": {
+                "name": "Dirección propone el alta y la asignación pedida",
+                "path": "::Dirección propone el alta y la asignación pedida",
+                "id": "845874673a02d96d8eccbfa25405cd9d",
+                "passes": 1,
+                "fails": 0
+            },
+            "la IA genera un borrador de informe": {
+                "passes": 1,
+                "fails": 0,
+                "name": "la IA genera un borrador de informe",
+                "path": "::la IA genera un borrador de informe",
+                "id": "f393c12dc37303f6069aa3c10eef27e4"
+            },
+            "vista previa aprobada": {
+                "fails": 0,
+                "name": "vista previa aprobada",
+                "path": "::vista previa aprobada",
+                "id": "7a447b1b5828a262ca0f4fd870734fab",
+                "passes": 1
+            },
+            "Dirección guarda solo la carga y las altas pedidas": {
+                "id": "8e49d7b73ce21b65a8c3f46fb836bd98",
+                "passes": 2,
+                "fails": 0,
+                "name": "Dirección guarda solo la carga y las altas pedidas",
+                "path": "::Dirección guarda solo la carga y las altas pedidas"
+            },
+            "Dirección propone la segunda carga para la cuenta existente": {
+                "name": "Dirección propone la segunda carga para la cuenta existente",
+                "path": "::Dirección propone la segunda carga para la cuenta existente",
+                "id": "0fecf9d59e84514e36d7f0fb51eef492",
+                "passes": 1,
+                "fails": 0
+            },
+            "confirmación redirige": {
+                "fails": 0,
+                "name": "confirmación redirige",
+                "path": "::confirmación redirige",
+                "id": "9af197866bbbd2d1ff5379218a407ba4",
+                "passes": 1
+            },
+            "la aplicación confirma el guardado": {
+                "id": "6a25942c149959c7a3941ef7bd1ccfe5",
+                "passes": 1,
+                "fails": 0,
+                "name": "la aplicación confirma el guardado",
+                "path": "::la aplicación confirma el guardado"
+            }
+        },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {}
+    },
+    "metrics": {
+        "http_req_sending": {
+            "avg": 0.1395722222222222,
+            "med": 0,
+            "p(95)": 0.552575,
+            "max": 0.7683
+        },
+        "http_req_waiting": {
+            "avg": 2583.6698333333325,
+            "med": 2672.2075,
+            "p(95)": 5073.888175,
+            "max": 5104.9934
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 36,
+            "thresholds": {
+                "rate==0": false
+            },
+            "value": 0
+        },
+        "http_req_duration": {
+            "med": 2690.18725,
+            "p(95)": 5078.5633,
+            "max": 5113.687,
+            "avg": 2592.974341666666
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "med": 0,
+            "p(95)": 0,
+            "max": 0
+        },
+        "sape_excel_vista_previa_ms": {
+            "avg": 5066.8554,
+            "med": 5066.8554,
+            "p(95)": 5066.8554,
+            "max": 5066.8554
+        },
+        "vus": {
+            "min": 1,
+            "max": 5,
+            "value": 1
+        },
+        "http_req_blocked": {
+            "avg": 0.2929805555555556,
+            "med": 0.40654999999999997,
+            "p(95)": 0.612,
+            "max": 0.7562
+        },
+        "data_received": {
+            "count": 12320955,
+            "rate": 177095.6563323387
+        },
+        "http_req_connecting": {
+            "avg": 0.21045277777777774,
+            "med": 0,
+            "p(95)": 0.576675,
+            "max": 0.7562
+        },
+        "http_req_receiving": {
+            "avg": 9.16493611111111,
+            "med": 5.9041,
+            "p(95)": 18.34025,
+            "max": 47.1282
+        },
+        "iterations": {
+            "count": 18,
+            "rate": 0.25872359845337445
+        },
+        "sape_excel_confirmacion_ms": {
+            "avg": 4584.5707,
+            "med": 4584.5707,
+            "p(95)": 4584.5707,
+            "max": 4584.5707
+        },
+        "sape_informe_ia_ms": {
+            "avg": 4304.1031,
+            "med": 4304.1031,
+            "p(95)": 4304.1031,
+            "max": 4304.1031
+        },
+        "sape_direccion_confirmacion_ms": {
+            "p(95)": 1879.2285550000001,
+            "max": 1924.544,
+            "avg": 1471.38955,
+            "med": 1471.38955
+        },
+        "data_sent": {
+            "count": 87334,
+            "rate": 1255.298152629278
+        },
+        "sape_direccion_identidad_ms": {
+            "avg": 502.2646,
+            "med": 502.2646,
+            "p(95)": 502.2646,
+            "max": 502.2646
+        },
+        "sape_chat_ms": {
+            "p(95)": 3518.99262,
+            "max": 3522.5398,
+            "avg": 3173.2603000000004,
+            "med": 3487.068
+        },
+        "sape_direccion_propuesta_ms": {
+            "avg": 3345.7255,
+            "med": 3345.7255,
+            "p(95)": 3387.5308600000003,
+            "max": 3392.1759
+        },
+        "iteration_duration": {
+            "p(95)": 16167.180709999997,
+            "max": 18348.1187,
+            "avg": 6917.397738888891,
+            "med": 4702.68685
+        },
+        "checks": {
+            "passes": 36,
+            "fails": 0,
+            "thresholds": {
+                "rate==1": false
+            },
+            "value": 1
+        },
+        "http_reqs": {
+            "count": 36,
+            "rate": 0.5174471969067489
+        },
+        "http_req_duration{expected_response:true}": {
+            "med": 2690.18725,
+            "p(95)": 5078.5633,
+            "max": 5113.687,
+            "avg": 2592.974341666666
+        },
+        "sape_panel_ms": {
+            "avg": 2550.137014285715,
+            "med": 2690.18725,
+            "p(95)": 2979.0317099999997,
+            "max": 3336.9377,
+            "thresholds": {
+                "p(95)<4000": false
+            }
+        },
+        "vus_max": {
+            "value": 5,
+            "min": 5,
+            "max": 5
+        }
+    }
+}

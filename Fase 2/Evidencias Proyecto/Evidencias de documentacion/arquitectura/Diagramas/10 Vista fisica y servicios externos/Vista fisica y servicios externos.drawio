@@ -1,0 +1,77 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="sape-das" name="Vista fisica y servicios externos">
+    <mxGraphModel dx="1200" dy="850" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1156" pageHeight="732">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="f1-0" parent="1" vertex="1" value="SAPE CSS · Vista física y servicios externos" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=21;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="292.02" y="27.94" width="571.96" height="27.17" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-1" parent="1" vertex="1" value="" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#fff2be;strokeColor=#40516c;fontFamily=Arial;fontSize=22;dashed=0;">
+          <mxGeometry x="47.8" y="159.82" width="193.6" height="398.84" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-2" parent="1" vertex="1" value="Dispositivo&#10;del usuario" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=21;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="68.98" y="186.73" width="151.24" height="54.34" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-3" parent="1" vertex="1" value="Navegador" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#fff2be;strokeColor=#40516c;fontFamily=Arial;fontSize=18;dashed=0;">
+          <mxGeometry x="66.5" y="281.5" width="156.2" height="77.74" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-4" parent="1" vertex="1" value="Gmail /&#10;WhatsApp" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#fff2be;strokeColor=#40516c;fontFamily=Arial;fontSize=19;dashed=0;">
+          <mxGeometry x="66.5" y="413.32" width="156.2" height="92.61" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-5" parent="1" vertex="1" value="" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eeebff;strokeColor=#40516c;fontFamily=Arial;fontSize=22;dashed=0;">
+          <mxGeometry x="300.8" y="128.05" width="556.6" height="466.44" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-6" parent="1" vertex="1" value="Host SAPE" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=24;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="506.07" y="159.64" width="143.86" height="31.46" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-7" parent="1" vertex="1" value="Aplicación web&#10;Laravel / React" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=19;dashed=0;">
+          <mxGeometry x="336.0" y="271.36" width="211.2" height="121.68" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-8" parent="1" vertex="1" value="PostgreSQL 16&#10;contenedor db" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=19;dashed=0;">
+          <mxGeometry x="622.0" y="271.36" width="199.1" height="121.68" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-9" parent="1" vertex="1" value="Ensayo local · VPS y proxy HTTPS previstos" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=19;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="332.95" y="497.16" width="490.09" height="24.31" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-10" parent="1" vertex="1" value="" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eaf5e1;strokeColor=#40516c;fontFamily=Arial;fontSize=22;dashed=0;">
+          <mxGeometry x="930.0" y="159.82" width="176.0" height="398.84" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-11" parent="1" vertex="1" value="Servicio&#10;externo" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=21;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="961.5" y="186.73" width="112.99" height="54.34" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-12" parent="1" vertex="1" value="OpenRouter" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eaf5e1;strokeColor=#40516c;fontFamily=Arial;fontSize=18;dashed=0;">
+          <mxGeometry x="950.9" y="288.26" width="134.2" height="109.51" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-16" parent="1" vertex="1" value="Las comunicaciones se abren en el dispositivo del usuario." style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=19;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="241.7" y="637.77" width="672.61" height="24.31" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-13" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=block;strokeColor=#40516c;exitX=1;exitY=0.4782608695652174;exitPerimeter=0;entryX=0;entryY=0.3888888888888889;entryPerimeter=0;" source="f1-3" target="f1-7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-13" parent="1" vertex="1" value="Web" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="253.8" y="276.19" width="41.2" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-14" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=block;strokeColor=#40516c;exitX=1;exitY=0.4777777777777778;exitPerimeter=0;entryX=0;entryY=0.4777777777777778;entryPerimeter=0;" source="f1-7" target="f1-8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-14" parent="1" vertex="1" value="5432" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="555.67" y="295.11" width="51.26" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-15" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=block;strokeColor=#40516c;exitX=0.5;exitY=0;exitPerimeter=0;entryX=0;entryY=0.48148148148148145;entryPerimeter=0;" source="f1-7" target="f1-12">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="441.6" y="84.11" />
+              <mxPoint x="910.2" y="84.11" />
+              <mxPoint x="910.2" y="340.99" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f1-label-15" parent="1" vertex="1" value="HTTPS · solicitud de IA" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="588.75" y="58.51" width="242.5" height="21.45" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

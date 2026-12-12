@@ -1,0 +1,107 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="sape-das" name="Historial academico e importacion">
+    <mxGraphModel dx="1200" dy="850" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1156" pageHeight="691">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="f1-0" parent="1" vertex="1" value="SAPE CSS · Historial académico e importación" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=25;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="232.97" y="30.59" width="690.05" height="32.89" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-1" parent="1" vertex="1" value="" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#f8faff;strokeColor=#40516c;fontFamily=Arial;fontSize=22;dashed=0;">
+          <mxGeometry x="58.8" y="72.43" width="698.5" height="310.98" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-2" parent="1" vertex="1" value="Importación ETL" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=21;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="305.28" y="74.71" width="202.24" height="27.17" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-3" parent="1" vertex="1" value="" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#f8faff;strokeColor=#40516c;fontFamily=Arial;fontSize=22;dashed=0;">
+          <mxGeometry x="820.0" y="142.24" width="289.3" height="377.62" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-4" parent="1" vertex="1" value="Historial académico" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=21;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="837.48" y="145.79" width="253.23" height="27.17" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-5" parent="1" vertex="1" value="&lt;b&gt;ImportController&lt;/b&gt;&lt;hr&gt;revisar()&lt;br&gt;importar()" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="99.5" y="111.77" width="154.0" height="82.5" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-6" parent="1" vertex="1" value="&lt;b&gt;ImportadorSyscol&lt;/b&gt;&lt;hr&gt;sheets()" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="303.0" y="116.22" width="161.7" height="74.25" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-7" parent="1" vertex="1" value="&lt;b&gt;CalificacionesSheetImport&lt;/b&gt;&lt;hr&gt;collection(rows)" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="538.4" y="116.22" width="194.7" height="71.72" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-8" parent="1" vertex="1" value="&lt;b&gt;NominaSheetImport&lt;/b&gt;&lt;hr&gt;collection(rows)" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="538.4" y="266.63" width="194.7" height="71.72" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-9" parent="1" vertex="1" value="&lt;b&gt;ImportacionExcel&lt;/b&gt;&lt;hr&gt;id · archivoOriginal · checksum&lt;br&gt;iniciadaEn · finalizadaEn&lt;br&gt;estadoImportacion&lt;br&gt;filasProcesadas · filasRechazadas" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="96.2" y="236.16" width="190.3" height="123.76" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-10" parent="1" vertex="1" value="&lt;b&gt;FilaImportacion&lt;/b&gt;&lt;hr&gt;id · numeroFila · hoja&lt;br&gt;estado · motivoRechazo&lt;br&gt;datosNormalizados" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="312.9" y="234.26" width="178.2" height="125.03" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-11" parent="1" vertex="1" value="&lt;b&gt;Calificacion&lt;/b&gt;&lt;hr&gt;id · valor · ponderacion&lt;br&gt;evaluacion · semestre · fecha" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="857.4" y="190.47" width="214.5" height="68.54" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-12" parent="1" vertex="1" value="Matricula" style="rounded=1;html=0;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=16;dashed=0;">
+          <mxGeometry x="857.4" y="306.61" width="214.5" height="40.62" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-13" parent="1" vertex="1" value="&lt;b&gt;RegistroAsistencia&lt;/b&gt;&lt;hr&gt;id · fecha · estado&lt;br&gt;observacion" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="857.4" y="403.08" width="214.5" height="84.41" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-14" parent="1" vertex="1" value="&lt;b&gt;SapeGenerarSinteticos&lt;/b&gt;&lt;hr&gt;handle()&lt;br&gt;digitoVerificador(run)" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=15;dashed=0;">
+          <mxGeometry x="98.4" y="442.43" width="242.0" height="79.97" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-15" parent="1" vertex="1" value="AsignaturaCurso" style="rounded=1;html=0;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=16;dashed=0;">
+          <mxGeometry x="534.0" y="431.0" width="194.7" height="39.35" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-25" parent="1" vertex="1" value="Genera un Excel sintético&#10;con NOMINA y CALIFICACIONES" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="76.92" y="537.12" width="282.75" height="42.9" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-16" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=1;endArrow=block;strokeColor=#40516c;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" source="f1-5" target="f1-6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-16" parent="1" vertex="1" value="usa" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="257.65" y="125.32" width="41.2" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-17" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=1;endArrow=block;strokeColor=#40516c;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" source="f1-6" target="f1-7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-17" parent="1" vertex="1" value="CALIFICACIONES" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="425.6" y="124.85" width="151.91" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-18" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=1;endArrow=block;strokeColor=#40516c;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" source="f1-6" target="f1-8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-18" parent="1" vertex="1" value="NOMINA" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="465.86" y="200.05" width="71.39" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-19" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=1;endArrow=block;strokeColor=#40516c;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" source="f1-7" target="f1-11">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-19" parent="1" vertex="1" value="crea o actualiza" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="709.23" y="160.55" width="172.04" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-20" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=1;endArrow=block;strokeColor=#40516c;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" source="f1-8" target="f1-12">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-20" parent="1" vertex="1" value="crea o actualiza" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="709.23" y="286.84" width="172.04" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-21" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=none;strokeColor=#40516c;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" source="f1-9" target="f1-10">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-label-21" parent="1" vertex="1" value="contiene" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=16;fontColor=#172236;fontStyle=0;">
+          <mxGeometry x="253.94" y="269.55" width="91.52" height="21.45" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-22" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=none;strokeColor=#40516c;exitX=0.5;exitY=0;exitPerimeter=0;entryX=0.5;entryY=1;entryPerimeter=0;" source="f1-12" target="f1-11">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-23" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=none;strokeColor=#40516c;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" source="f1-12" target="f1-13">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-24" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=none;strokeColor=#40516c;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" source="f1-15" target="f1-11">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

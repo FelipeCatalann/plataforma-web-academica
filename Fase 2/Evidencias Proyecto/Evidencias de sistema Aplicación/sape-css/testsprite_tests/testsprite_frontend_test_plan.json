@@ -1,0 +1,175 @@
+[
+  {
+    "id": "TC001",
+    "title": "Ingresar al Portal Docente y ver tarjetas Mi Jefatura y Mis Asignaturas",
+    "description": "Un docente con roles de Profesor Jefe y Profesor de Asignatura inicia sesión en /login y ve ambas tarjetas en el Portal Docente (/dashboard).",
+    "category": "Portal Docente y RBAC",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}}" },
+      { "type": "assertion", "description": "Verificar que se abre el Portal Docente en /dashboard con las tarjetas Mi Jefatura y Mis Asignaturas" }
+    ],
+    "priority": "High"
+  },
+  {
+    "id": "TC002",
+    "title": "Bloquear acceso docente a Panel Director e Importación Excel (403)",
+    "description": "Un docente sin rol Administrador recibe acceso denegado (403) al intentar abrir /panel-director y /admin/importar.",
+    "category": "Portal Docente y RBAC",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}}" },
+      { "type": "action", "description": "Navegar directamente a /panel-director" },
+      { "type": "assertion", "description": "Verificar que el acceso es denegado (403)" },
+      { "type": "action", "description": "Navegar directamente a /admin/importar" },
+      { "type": "assertion", "description": "Verificar que el acceso es denegado (403)" }
+    ],
+    "priority": "High"
+  },
+  {
+    "id": "TC003",
+    "title": "Ocultar ajustes exclusivos de Administrador en Configuración",
+    "description": "En /configuracion, un docente solo ve preferencias docentes y no aparecen controles exclusivos de Administrador (plan institucional, temporadas ni historial de importaciones).",
+    "category": "Portal Docente y RBAC",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}}" },
+      { "type": "action", "description": "Navegar a /configuracion" },
+      { "type": "assertion", "description": "Verificar que se muestran preferencias docentes y se ocultan las secciones exclusivas de Administrador" }
+    ],
+    "priority": "High"
+  },
+  {
+    "id": "TC004",
+    "title": "Ver resumen e indicadores del curso en Panel Profesor Jefe",
+    "description": "El Profesor Jefe abre /panel-jefe desde Mi Jefatura y visualiza el resumen, KPIs y alertas del curso 1° Medio A.",
+    "category": "Panel Profesor Jefe",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}}" },
+      { "type": "action", "description": "Ingresar a Mi Jefatura (/panel-jefe)" },
+      { "type": "assertion", "description": "Verificar que se muestran el curso 1° Medio A, indicadores de rendimiento y alertas académicas" }
+    ],
+    "priority": "High"
+  },
+  {
+    "id": "TC005",
+    "title": "Buscar estudiante en Libro de Clases y abrir su ficha individual",
+    "description": "En /panel-jefe, el Profesor Jefe filtra estudiantes en el Libro de Clases y abre la ficha detallada con calificaciones e historial.",
+    "category": "Panel Profesor Jefe",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}} y abrir /panel-jefe" },
+      { "type": "action", "description": "Abrir la vista Libro de Clases, buscar un estudiante en el filtro y seleccionar su fila" },
+      { "type": "assertion", "description": "Verificar que se abre la ficha individual del estudiante con sus calificaciones e historial" }
+    ],
+    "priority": "High"
+  },
+  {
+    "id": "TC006",
+    "title": "Abrir Mapa Térmico de Rendimiento (HUF-09) y cambiar período de notas",
+    "description": "El Profesor Jefe cambia a la vista Mapa Térmico de Rendimiento en /panel-jefe y alterna el período de notas entre Año completo, 1.er semestre y 2.º semestre.",
+    "category": "Panel Profesor Jefe",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}} y abrir /panel-jefe" },
+      { "type": "action", "description": "Cambiar a la vista Mapa Térmico de Rendimiento" },
+      { "type": "action", "description": "Cambiar el selector de Período de notas (por ejemplo a 1.er semestre o 2.º semestre)" },
+      { "type": "assertion", "description": "Verificar que el Mapa Térmico se renderiza y actualiza sus datos según el período elegido" }
+    ],
+    "priority": "High"
+  },
+  {
+    "id": "TC007",
+    "title": "Abrir modal de Correo Gmail desde Panel Profesor Jefe",
+    "description": "El Profesor Jefe abre el compositor de Correo Gmail desde /panel-jefe y verifica la carga del directorio y campos de mensaje.",
+    "category": "Panel Profesor Jefe",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}} y abrir /panel-jefe" },
+      { "type": "action", "description": "Hacer clic en el botón de Correo Gmail" },
+      { "type": "assertion", "description": "Verificar que se abre el modal de Correo Gmail con destinatarios y cuerpo de mensaje editable" }
+    ],
+    "priority": "Medium"
+  },
+  {
+    "id": "TC008",
+    "title": "Abrir modal de Informe Pedagógico IA desde la ficha del estudiante",
+    "description": "Desde la ficha de un estudiante en /panel-jefe, el Profesor Jefe abre el modal para generar un Informe Pedagógico IA.",
+    "category": "Panel Profesor Jefe",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}} y abrir /panel-jefe" },
+      { "type": "action", "description": "Abrir la ficha de un estudiante y hacer clic en generar Informe Pedagógico IA" },
+      { "type": "assertion", "description": "Verificar que se abre el modal de Informe Pedagógico IA con selector de destinatario y observaciones" }
+    ],
+    "priority": "Medium"
+  },
+  {
+    "id": "TC009",
+    "title": "Entrar a Panel Profesor de Asignatura desde el Portal Docente",
+    "description": "El docente selecciona Mis Asignaturas en /dashboard y accede a /panel-asignatura con sus cursos asignados.",
+    "category": "Panel Profesor de Asignatura",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}}" },
+      { "type": "action", "description": "Hacer clic en Mis Asignaturas para abrir /panel-asignatura" },
+      { "type": "assertion", "description": "Verificar que carga /panel-asignatura mostrando los cursos asignados al docente" }
+    ],
+    "priority": "High"
+  },
+  {
+    "id": "TC010",
+    "title": "Ver gráfico comparativo de cursos y ficha de estudiante en Asignatura",
+    "description": "En /panel-asignatura el docente visualiza la vista comparativa de sus cursos, entra a la nómina de un curso y abre el detalle de un estudiante.",
+    "category": "Panel Profesor de Asignatura",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}} y abrir /panel-asignatura" },
+      { "type": "assertion", "description": "Verificar que se muestra la vista comparativa de cursos" },
+      { "type": "action", "description": "Seleccionar un curso asignado y abrir la ficha de un estudiante" },
+      { "type": "assertion", "description": "Verificar que se muestran las notas e historial del estudiante seleccionado" }
+    ],
+    "priority": "High"
+  },
+  {
+    "id": "TC011",
+    "title": "Abrir modal de Correo Gmail desde Panel Profesor de Asignatura",
+    "description": "El Profesor de Asignatura abre el modal de Correo Gmail desde /panel-asignatura y verifica que carga el directorio interno.",
+    "category": "Panel Profesor de Asignatura",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}} y abrir /panel-asignatura" },
+      { "type": "action", "description": "Abrir el modal de Correo Gmail" },
+      { "type": "assertion", "description": "Verificar que se muestra el compositor de correo Gmail con directorio docente" }
+    ],
+    "priority": "Medium"
+  },
+  {
+    "id": "TC012",
+    "title": "Abrir el Asistente IA (Chatbot Pedagógico) en Panel Profesor de Asignatura",
+    "description": "En /panel-asignatura el docente abre la vista del Asistente IA / Chatbot Pedagógico con selector de curso y caja de consulta.",
+    "category": "Panel Profesor de Asignatura",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}} y abrir /panel-asignatura" },
+      { "type": "action", "description": "Abrir la pestaña o espacio del Asistente IA (Chatbot Pedagógico)" },
+      { "type": "assertion", "description": "Verificar que se muestra el Chatbot Pedagógico con selector de curso y campo de consulta operativo" }
+    ],
+    "priority": "Medium"
+  },
+  {
+    "id": "TC013",
+    "title": "Enviar consulta real al Chatbot Pedagógico IA y recibir respuesta en vivo",
+    "description": "En /panel-asignatura el docente abre Asistente Inteligente, escribe una pregunta pedagógica real sobre el curso, la envía al proveedor Groq configurado y recibe una respuesta real sin errores.",
+    "category": "Inteligencia Artificial en Vivo (Groq)",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}} y entrar a Mis Asignaturas (/panel-asignatura)" },
+      { "type": "action", "description": "Abrir la vista Asistente Inteligente" },
+      { "type": "action", "description": "Escribir en el campo de consulta pedagógica: '¿Cuál es el promedio general del curso y cuántos estudiantes requieren apoyo?' y enviar la consulta" },
+      { "type": "assertion", "description": "Esperar la respuesta real de la IA (hasta 25 segundos) y verificar que aparece una respuesta pedagógica del asistente en la conversación sin mensajes de error" }
+    ],
+    "priority": "High"
+  },
+  {
+    "id": "TC014",
+    "title": "Generar un Informe Pedagógico IA real desde Panel Profesor Jefe",
+    "description": "En /panel-jefe el Profesor Jefe abre Libro de Clases, abre el modal de Informe Pedagógico IA de un estudiante, ingresa una observación breve, pulsa Generar Informe Pedagógico y verifica el borrador editable generado por Groq sin tokens sin restaurar.",
+    "category": "Inteligencia Artificial en Vivo (Groq)",
+    "steps": [
+      { "type": "action", "description": "Iniciar sesión en /login con {{LOGIN_USER}} y {{LOGIN_PASSWORD}} y entrar a Mi Jefatura (/panel-jefe)" },
+      { "type": "action", "description": "Abrir Libro de Clases y hacer clic en Informe IA en la fila de un estudiante" },
+      { "type": "action", "description": "Escribir una observación docente breve ('Participa activamente en clases y requiere reforzar evaluaciones escritas.') y hacer clic en 'Generar Informe Pedagógico'" },
+      { "type": "assertion", "description": "Esperar la generación real de la IA (hasta 25 segundos) y verificar que aparece 'Borrador de Informe Pedagógico (Editable)' con texto real generado y sin etiquetas internas sin restaurar ([ALUMNO_1] ni [ESTUDIANTE])" }
+    ],
+    "priority": "High"
+  }
+]

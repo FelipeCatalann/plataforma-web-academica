@@ -1,0 +1,42 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" compressed="false">
+  <diagram id="sape-das" name="Indicadores de riesgo escolar">
+    <mxGraphModel dx="1200" dy="850" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="739" pageHeight="1056">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="f1-0" parent="1" vertex="1" value="SAPE CSS · Indicadores de riesgo escolar" style="text;html=0;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=13;fontColor=#172236;fontStyle=1;">
+          <mxGeometry x="207.74" y="35.0" width="323.43" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-1" parent="1" vertex="1" value="Calificaciones académicas" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eef3ff;strokeColor=#40516c;fontFamily=Arial;fontSize=16;dashed=0;">
+          <mxGeometry x="130.44" y="134" width="478.04" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-2" parent="1" vertex="1" value="Panel de Dirección&#10;Calcula riesgo con promedio&#10;y asignaturas reprobadas" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eaf5e1;strokeColor=#40516c;fontFamily=Arial;fontSize=16;dashed=0;">
+          <mxGeometry x="64.88" y="420" width="281.36" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-3" parent="1" vertex="1" value="Panel del Profesor Jefe&#10;Filtra la nómina por notas&#10;bajo 4,0" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#eaf5e1;strokeColor=#40516c;fontFamily=Arial;fontSize=16;dashed=0;">
+          <mxGeometry x="392.68" y="420" width="281.36" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-6" parent="1" vertex="1" value="Evolución prevista&#10;Motor central configurable de criterios de riesgo" style="rounded=0;html=0;whiteSpace=wrap;fillColor=#efefef;strokeColor=#40516c;fontFamily=Arial;fontSize=14;dashed=0;">
+          <mxGeometry x="154.34" y="833" width="430.24" height="118" as="geometry" />
+        </mxCell>
+        <mxCell id="f1-edge-4" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=block;strokeColor=#40516c;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" source="f1-1" target="f1-2">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="369.46" y="344" />
+              <mxPoint x="205.56" y="344" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f1-edge-5" parent="1" edge="1" value="" style="html=0;rounded=0;dashed=0;endArrow=block;strokeColor=#40516c;entryX=0.5;entryY=0;entryPerimeter=0;" target="f1-3">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="369.46" y="344" as="sourcePoint" />
+            <Array as="points">
+              <mxPoint x="533.36" y="344" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
