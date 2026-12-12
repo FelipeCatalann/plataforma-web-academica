@@ -20,6 +20,7 @@ class ComunicacionCorreo extends Model
         'matricula_id',
         'tipo_destinatario',
         'nombre_destino',
+        'correo_remitente',
         'correo_destino',
         'asunto',
         'cuerpo_preview',
@@ -54,14 +55,20 @@ class ComunicacionCorreo extends Model
         string $correoDestino,
         string $asunto,
         string $cuerpo,
-        ?string $cc = null
+        ?string $cc = null,
+        ?string $correoRemitente = null
     ): array {
+        $remitenteLimpio = strtolower(trim((string) $correoRemitente));
         $paramsBase = [
             'view' => 'cm',
             'fs' => '1',
             'to' => trim($correoDestino),
             'su' => trim($asunto),
         ];
+
+        if ($remitenteLimpio !== '') {
+            $paramsBase = ['authuser' => $remitenteLimpio] + $paramsBase;
+        }
 
         $ccLimpio = trim((string) $cc);
         if ($ccLimpio !== '') {
@@ -70,7 +77,7 @@ class ComunicacionCorreo extends Model
 
         $queryCompleta = http_build_query($paramsBase + ['body' => trim($cuerpo)], '', '&', PHP_QUERY_RFC3986);
         $urlCompleta = 'https://mail.google.com/mail/?'.$queryCompleta;
-        $selectorCompleta = self::construirUrlSelectorCuentaGoogle($urlCompleta);
+        $selectorCompleta = self::construirUrlSelectorCuentaGoogle($urlCompleta, $remitenteLimpio ?: null);
 
         if (strlen($urlCompleta) <= self::LIMITE_URL_GMAIL && strlen($selectorCompleta) <= self::LIMITE_URL_GMAIL) {
             return [
@@ -85,21 +92,27 @@ class ComunicacionCorreo extends Model
 
         return [
             'url' => $urlSinCuerpo,
-            'selector_url' => self::construirUrlSelectorCuentaGoogle($urlSinCuerpo),
+            'selector_url' => self::construirUrlSelectorCuentaGoogle($urlSinCuerpo, $remitenteLimpio ?: null),
             'excede_limite' => true,
         ];
     }
 
     /**
      * Envuelve el enlace de Gmail en la ventana oficial AccountChooser de Google
-     * para elegir cuenta activa o iniciar sesión con otra antes de redactar.
+     * para elegir cuenta activa o dirigir directamente a la cuenta guardada.
      */
-    public static function construirUrlSelectorCuentaGoogle(string $urlGmail): string
+    public static function construirUrlSelectorCuentaGoogle(string $urlGmail, ?string $correoRemitente = null): string
     {
-        $query = http_build_query([
-            'service' => 'mail',
-            'continue' => $urlGmail,
-        ], '', '&', PHP_QUERY_RFC3986);
+        $params = [];
+        $remitenteLimpio = strtolower(trim((string) $correoRemitente));
+        if ($remitenteLimpio !== '') {
+            $params['Email'] = $remitenteLimpio;
+        }
+
+        $params['service'] = 'mail';
+        $params['continue'] = $urlGmail;
+
+        $query = http_build_query($params, '', '&', PHP_QUERY_RFC3986);
 
         return 'https://accounts.google.com/AccountChooser?'.$query;
     }

@@ -21,6 +21,7 @@ class User extends Authenticatable
     protected $fillable = [
         'name',
         'email',
+        'correo_gmail_remitente',
         'password',
         'configuracion_ia',
     ];

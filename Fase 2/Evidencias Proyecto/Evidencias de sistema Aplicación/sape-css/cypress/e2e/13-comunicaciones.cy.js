@@ -124,4 +124,50 @@ describe('Comunicaciones académicas', () => {
         });
         state('whatsapp-count').should('eq', 1);
     });
+
+    it('CYP-COM-008 guarda la cuenta Google de envío en el panel de Gmail y persiste al recargar', () => {
+        login('jefe');
+        jefeLibro();
+        row(/Lucía/i).contains('button', /Gmail/i).click();
+
+        dialog().should('contain.text', 'Elegir al abrir en Google');
+        cy.intercept('POST', '/correos-gmail/remitente').as('guardarRemitente');
+        dialog().contains('button', /Definir cuenta/i).click();
+        dialog().find('[aria-label="Cuenta Google de envío"]').clear().type('profe.envio@gmail.com');
+        dialog().contains('button', /^Guardar$/i).click();
+        cy.wait('@guardarRemitente').its('response.statusCode').should('eq', 200);
+
+        dialog().should('contain.text', 'profe.envio@gmail.com');
+        dialog().should('contain.text', 'Guardada');
+        dialog().should('contain.text', 'Desde: profe.envio@gmail.com');
+
+        // Recarga completa para confirmar persistencia real en PostgreSQL.
+        cy.reload();
+        jefeLibro();
+        row(/Lucía/i).contains('button', /Gmail/i).click();
+        dialog().should('contain.text', 'profe.envio@gmail.com');
+        dialog().should('contain.text', 'Guardada');
+
+        cy.window().then((win) => cy.stub(win, 'open').as('external'));
+        cy.intercept('POST', '/correos-gmail').as('prepararGmail');
+        dialog().contains('button', /Abrir en Gmail/i).click();
+        cy.wait('@prepararGmail').its('response.statusCode').should('eq', 200);
+
+        dialog().contains('a', /Abrir Gmail ahora/i).should('be.visible').invoke('attr', 'href').then((href) => {
+            const url = new URL(href);
+            expect(url.hostname).to.eq('accounts.google.com');
+            expect(url.pathname).to.eq('/AccountChooser');
+            expect(url.searchParams.get('Email')).to.eq('profe.envio@gmail.com');
+            expect(url.searchParams.get('service')).to.eq('mail');
+            const destino = new URL(url.searchParams.get('continue'));
+            expect(destino.hostname).to.eq('mail.google.com');
+            expect(destino.searchParams.get('authuser')).to.eq('profe.envio@gmail.com');
+        });
+
+        // Limpiar cuenta fija devuelve al selector libre.
+        dialog().contains('button', /^Cambiar$/i).click();
+        dialog().contains('button', /Sin cuenta fija/i).click();
+        cy.wait('@guardarRemitente').its('response.statusCode').should('eq', 200);
+        dialog().should('contain.text', 'Elegir al abrir en Google');
+    });
 });

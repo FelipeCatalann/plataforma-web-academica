@@ -201,4 +201,62 @@ class CorreoGmailFeatureTest extends TestCase
         $this->assertSame('mail', $paramsLargo['service'] ?? null);
         $this->assertSame($largo['url'], $paramsLargo['continue'] ?? null);
     }
+
+    public function test_docente_guarda_cuenta_gmail_remitente_y_enlace_apunta_a_esa_cuenta(): void
+    {
+        $docente = User::factory()->create(['name' => 'Prof. Andrea Ruiz', 'email' => 'andrea@colegio.cl']);
+        $docente->assignRole(Role::findOrCreate('Profesor Jefe', 'web'));
+
+        $this->actingAs($docente)->postJson(route('correo.remitente.guardar'), [
+            'correo_gmail_remitente' => 'correo-invalido',
+        ])->assertStatus(422);
+
+        $this->actingAs($docente)->postJson(route('correo.remitente.guardar'), [
+            'correo_gmail_remitente' => '  Prof.Andrea@Gmail.com ',
+        ])->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('correo_gmail_remitente', 'prof.andrea@gmail.com');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $docente->id,
+            'correo_gmail_remitente' => 'prof.andrea@gmail.com',
+        ]);
+
+        $resp = $this->actingAs($docente->fresh())->postJson(route('correo.preparar'), [
+            'tipo_destinatario' => 'equipo_docente',
+            'correo_destino' => 'utp@colegio.cl',
+            'asunto' => 'Seguimiento semanal',
+            'cuerpo' => 'Comparto actualización del curso para reunión pedagógica.',
+        ])->assertOk()
+            ->assertJsonPath('correo_remitente', 'prof.andrea@gmail.com')
+            ->assertJsonPath('comunicacion.correo_remitente', 'prof.andrea@gmail.com');
+
+        $this->assertDatabaseHas('comunicaciones_correo', [
+            'user_id' => $docente->id,
+            'correo_remitente' => 'prof.andrea@gmail.com',
+            'correo_destino' => 'utp@colegio.cl',
+        ]);
+
+        $gmailUrl = (string) $resp->json('gmail_url');
+        $selectorUrl = (string) $resp->json('gmail_selector_url');
+
+        parse_str((string) parse_url($gmailUrl, PHP_URL_QUERY), $gmailParams);
+        parse_str((string) parse_url($selectorUrl, PHP_URL_QUERY), $selectorParams);
+
+        $this->assertSame('prof.andrea@gmail.com', $gmailParams['authuser'] ?? null);
+        $this->assertSame('prof.andrea@gmail.com', $selectorParams['Email'] ?? null);
+        $this->assertSame('mail', $selectorParams['service'] ?? null);
+        $this->assertSame($gmailUrl, $selectorParams['continue'] ?? null);
+
+        // Limpiar cuenta fija vuelve al modo selector libre.
+        $this->actingAs($docente->fresh())->postJson(route('correo.remitente.guardar'), [
+            'correo_gmail_remitente' => null,
+        ])->assertOk()
+            ->assertJsonPath('correo_gmail_remitente', null);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $docente->id,
+            'correo_gmail_remitente' => null,
+        ]);
+    }
 }

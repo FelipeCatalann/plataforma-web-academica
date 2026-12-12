@@ -78,12 +78,40 @@ class CorreoGmailController extends Controller
     }
 
     /**
+     * Guarda o limpia la cuenta Gmail remitente preferida del usuario autenticado
+     * directamente desde los paneles de correo.
+     */
+    public function guardarRemitente(Request $request): JsonResponse
+    {
+        $raw = trim((string) $request->input('correo_gmail_remitente', ''));
+        $request->merge([
+            'correo_gmail_remitente' => $raw !== '' ? strtolower($raw) : null,
+        ]);
+
+        $validated = $request->validate([
+            'correo_gmail_remitente' => ['nullable', 'string', 'email:rfc', 'max:255'],
+        ], [
+            'correo_gmail_remitente.email' => 'Ingresa una dirección de correo válida.',
+        ]);
+
+        $usuario = $request->user();
+        $usuario->correo_gmail_remitente = $validated['correo_gmail_remitente'] ?: null;
+        $usuario->save();
+
+        return response()->json([
+            'success' => true,
+            'correo_gmail_remitente' => $usuario->correo_gmail_remitente,
+        ]);
+    }
+
+    /**
      * Prepara y registra una comunicación por Gmail (hacia apoderado, docente o directivo,
      * ya sea desde correo directo o desde el borrador editable de Informe IA).
      */
     public function prepararCorreo(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'correo_remitente' => ['nullable', 'string', 'email:rfc', 'max:255'],
             'correo_destino' => ['required', 'string', 'email:rfc', 'max:255'],
             'cc' => ['nullable', 'string', 'email:rfc', 'max:255'],
             'nombre_destino' => ['nullable', 'string', 'max:150'],
@@ -95,6 +123,7 @@ class CorreoGmailController extends Controller
             'estudiante_id' => ['nullable', 'uuid'],
             'curso_id' => ['nullable', 'uuid'],
         ], [
+            'correo_remitente.email' => 'La cuenta Gmail de envío no tiene un formato válido.',
             'correo_destino.required' => 'Ingresa el correo electrónico de destino.',
             'correo_destino.email' => 'El correo electrónico de destino no tiene un formato válido.',
             'cc.email' => 'El correo en copia (CC) no tiene un formato válido.',
@@ -160,12 +189,18 @@ class CorreoGmailController extends Controller
         $origen = $validated['origen'] ?? 'correo_directo';
         $criterio = $validated['criterio'] ?? ($origen === 'informe_ia' ? 'informe_ia' : 'correo_general');
         $nombreDestino = trim((string) ($validated['nombre_destino'] ?? '')) ?: null;
+        $remitenteEnviado = array_key_exists('correo_remitente', $validated)
+            ? strtolower(trim((string) ($validated['correo_remitente'] ?? '')))
+            : '';
+        $remitenteGuardado = strtolower(trim((string) ($request->user()->correo_gmail_remitente ?? '')));
+        $correoRemitente = ($remitenteEnviado !== '' ? $remitenteEnviado : $remitenteGuardado) ?: null;
 
         $enlaceGmail = ComunicacionCorreo::construirUrlGmail(
             $correoNormalizado,
             $asuntoLimpio,
             $cuerpoLimpio,
-            $ccNormalizado
+            $ccNormalizado,
+            $correoRemitente
         );
 
         $now = now();
@@ -175,6 +210,7 @@ class CorreoGmailController extends Controller
             'matricula_id' => $matricula?->id,
             'tipo_destinatario' => $validated['tipo_destinatario'],
             'nombre_destino' => $nombreDestino,
+            'correo_remitente' => $correoRemitente,
             'correo_destino' => $correoNormalizado,
             'asunto' => $asuntoLimpio,
             'cuerpo_preview' => Str::limit($cuerpoLimpio, 4000, '...'),
@@ -190,6 +226,7 @@ class CorreoGmailController extends Controller
             'curso_id' => $cursoId,
             'estudiante_id' => $estudianteId,
             'matricula_id' => $matricula?->id,
+            'correo_remitente' => $correoRemitente,
             'correo_destino' => $correoNormalizado,
             'asunto' => $asuntoLimpio,
         ];
@@ -207,6 +244,7 @@ class CorreoGmailController extends Controller
 
         return response()->json([
             'success' => true,
+            'correo_remitente' => $correoRemitente,
             'gmail_url' => $enlaceGmail['url'],
             'gmail_selector_url' => $enlaceGmail['selector_url'],
             'excede_limite' => $enlaceGmail['excede_limite'],
@@ -214,6 +252,7 @@ class CorreoGmailController extends Controller
                 'id' => $comunicacion->id,
                 'tipo_destinatario' => $comunicacion->tipo_destinatario,
                 'nombre_destino' => $comunicacion->nombre_destino,
+                'correo_remitente' => $comunicacion->correo_remitente,
                 'correo_destino' => $comunicacion->correo_destino,
                 'asunto' => $comunicacion->asunto,
                 'origen' => $comunicacion->origen,
