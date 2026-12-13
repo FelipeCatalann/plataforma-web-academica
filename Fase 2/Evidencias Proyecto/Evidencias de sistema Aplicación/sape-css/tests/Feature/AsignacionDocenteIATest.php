@@ -752,6 +752,110 @@ class AsignacionDocenteIATest extends TestCase
             ->assertJsonCount(1, 'no_reconocidos');
     }
 
+    public function test_excel_externo_expande_formato_compacto_cursos_asignaturas_y_reintenta_si_se_trunca(): void
+    {
+        $admin = $this->crearAdministrador();
+        [$curso1A, $asigCienciasNat] = $this->crearCursoConAsignatura('1', 'A', 'Ciencias Naturales');
+        [$curso3A, $asigCienciasCiu] = $this->crearCursoConAsignatura('3', 'A', 'Ciencias para la Ciudadanía');
+
+        $archivo = $this->crearExcelTemporal([
+            'Dotacion_2026' => [
+                ['Docente', 'RUT', 'Correo Institucional', 'Jefatura', 'Asignaturas', 'Cursos'],
+                ['Diana Meneses', '17.340.521-9', 'diana.meneses@colegio.cl', '1° Medio A', 'Ciencias Naturales; Ciencias para la Ciudadanía', '1°A, 3°A'],
+            ],
+        ], 'dotacion_compacta.xlsx');
+
+        $jsonCompacto = json_encode([
+            'resumen_ia' => 'Se interpretó la dotación compacta en 1 docente.',
+            'diagnostico_excel' => [
+                'formato_detectado' => 'Planilla compacta por docente',
+                'mapeo_columnas' => [
+                    ['columna_excel' => 'Docente', 'campo_sape' => 'Nombre y apellidos'],
+                    ['columna_excel' => 'Asignaturas', 'campo_sape' => 'Asignatura'],
+                    ['columna_excel' => 'Cursos', 'campo_sape' => 'Curso'],
+                ],
+                'notas_adaptacion' => [],
+            ],
+            'docentes_nuevos' => [[
+                'temp_id' => 'nuevo_1',
+                'nombre' => 'Diana',
+                'primer_apellido' => 'Meneses',
+                'segundo_apellido' => '',
+                'correo_detectado' => 'diana.meneses@colegio.cl',
+                'rol_inicial' => 'Profesor Jefe',
+                'origen_excel' => "Hoja 'Dotacion_2026' · Fila 2",
+                'confianza' => 'alta',
+            ]],
+            'asignaciones' => [
+                [
+                    'profesor_ref' => 'nuevo_1',
+                    'profesor_nombre_detectado' => 'Diana Meneses',
+                    'curso' => '1°A',
+                    'tipo_rol' => 'jefe',
+                    'asignatura' => null,
+                    'origen_excel' => "Hoja 'Dotacion_2026' · Fila 2",
+                    'confianza' => 'alta',
+                ],
+                [
+                    'profesor_ref' => 'nuevo_1',
+                    'profesor_nombre_detectado' => 'Diana Meneses',
+                    'cursos' => ['1°A', '3°A'],
+                    'tipo_rol' => 'asignatura',
+                    'asignaturas' => ['Ciencias Naturales', 'Ciencias para la Ciudadanía'],
+                    'origen_excel' => "Hoja 'Dotacion_2026' · Fila 2",
+                    'confianza' => 'alta',
+                ],
+            ],
+            'no_reconocidos' => [],
+        ], JSON_UNESCAPED_UNICODE);
+
+        // Primer intento truncado por length -> el servicio reintenta y recupera el JSON compacto.
+        Http::fake([
+            '*' => Http::sequence()
+                ->push([
+                    'choices' => [[
+                        'message' => ['content' => '{"resumen_ia":"cortado'],
+                        'finish_reason' => 'length',
+                    ]],
+                ], 200)
+                ->push([
+                    'choices' => [[
+                        'message' => ['content' => $jsonCompacto],
+                        'finish_reason' => 'stop',
+                    ]],
+                    'usage' => ['prompt_tokens' => 300, 'completion_tokens' => 150, 'total_tokens' => 450],
+                ], 200),
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->postJson('/admin/asignacion-ia/analizar-excel', [
+                'archivo_excel' => $archivo,
+            ])
+            ->assertOk();
+
+        // Verifica que no se envía max_tokens restrictivo al proveedor OpenRouter.
+        Http::assertSentCount(2);
+        Http::assertSent(function ($request) {
+            $data = $request->data();
+
+            return ! array_key_exists('max_tokens', $data) && ! array_key_exists('max_completion_tokens', $data);
+        });
+
+        $data = $response->json();
+        $this->assertCount(1, $data['docentes_nuevos']);
+        // 1 jefatura (1°A) + 2 asignaturas emparejadas exactamente por currículo (Ciencias Naturales en 1°A y Ciencias para la Ciudadanía en 3°A).
+        $this->assertCount(3, $data['asignaciones']);
+        $this->assertCount(0, $data['no_reconocidos']);
+
+        $pares = collect($data['asignaciones'])
+            ->map(fn (array $a) => ($a['tipo_rol'] ?? '').':'.($a['curso_id'] ?? '').':'.($a['asignatura_id'] ?? ''))
+            ->all();
+
+        $this->assertContains("jefe:{$curso1A}:", $pares);
+        $this->assertContains("asignatura:{$curso1A}:{$asigCienciasNat}", $pares);
+        $this->assertContains("asignatura:{$curso3A}:{$asigCienciasCiu}", $pares);
+    }
+
     private function crearAdministrador(): User
     {
         $admin = User::factory()->create();
