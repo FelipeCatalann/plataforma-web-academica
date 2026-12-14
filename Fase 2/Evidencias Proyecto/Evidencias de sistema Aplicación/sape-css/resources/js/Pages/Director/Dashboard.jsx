@@ -102,6 +102,143 @@ const fadeInUp = {
     },
 };
 
+const identidadDeAsignatura = (nombre = '') => {
+    const nombreNormalizado = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const identidades = [
+        [/limites|derivadas|integrales/, 'calculo', '#1d4ed8'],
+        [/probabilidades|estadistica/, 'probabilidad', '#be123c'],
+        [/geometria/, 'geometria', '#6d28d9'],
+        [/matemat|algebra|calculo/, 'matematica', '#2563eb'],
+        [/lengua|castellano|literatura|lectura/, 'lenguaje', '#7e22ce'],
+        [/comprension historica/, 'historia_actual', '#b45309'],
+        [/geografia.*territorio|territorio.*geografia/, 'geografia', '#0e7490'],
+        [/historia|geografia|civica/, 'historia', '#0891b2'],
+        [/biologia/, 'biologia', '#15803d'],
+        [/ciencias de la salud/, 'salud', '#be185d'],
+        [/ciencias del ejercicio/, 'ciencias_ejercicio', '#0f766e'],
+        [/estilos de vida activos|promocion.*activos/, 'habitos', '#047857'],
+        [/quimica/, 'quimica', '#059669'],
+        [/fisica/, 'fisica', '#0369a1'],
+        [/ciencias para la ciudadania/, 'ciencias_ciudadania', '#4338ca'],
+        [/ciencias naturales|laboratorio/, 'ciencias_naturales', '#16a34a'],
+        [/ingles|idioma/, 'ingles', '#be185d'],
+        [/educacion fisica|deporte/, 'deporte', '#0369a1'],
+        [/religion/, 'religion', '#a16207'],
+        [/educacion ciudadana/, 'ciudadania', '#15803d'],
+        [/seminario de filosofia/, 'filosofia_seminario', '#7c3aed'],
+        [/filosofia politica/, 'filosofia_politica', '#4f46e5'],
+        [/filosofia/, 'filosofia', '#4338ca'],
+        [/participacion y argumentacion/, 'participacion', '#c2410c'],
+        [/artes visuales|audiovisuales|multimediales/, 'artes_multimedia', '#a21caf'],
+        [/diseño y arquitectura/, 'arquitectura', '#9a3412'],
+        [/interpretacion musical/, 'musica_interpretacion', '#c026d3'],
+        [/creacion y composicion musical/, 'musica_composicion', '#db2777'],
+        [/artes/, 'artes', '#9333ea'],
+    ];
+    const identidad = identidades.find(([patron]) => patron.test(nombreNormalizado));
+
+    if (identidad) {
+        return { icono: identidad[1], fondo: identidad[2] };
+    }
+
+    const semilla = Array.from(nombreNormalizado).reduce(
+        (total, caracter) => (total * 31 + caracter.charCodeAt(0)) >>> 0,
+        7
+    );
+    const fondos = ['#475569', '#0f766e', '#6d28d9', '#b45309', '#0369a1', '#be185d'];
+    return { icono: 'personalizado', fondo: fondos[semilla % fondos.length], semilla };
+};
+
+const IconoAsignatura = ({ tipo, semilla = 0 }) => {
+    const atributos = {
+        className: 'h-6 w-6',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: '1.8',
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        viewBox: '0 0 24 24',
+        'aria-hidden': 'true',
+    };
+
+    switch (tipo) {
+        case 'calculo':
+            return <svg {...atributos}><path d="M4 19h16M6 17l4-5 3 2 5-8" /><path d="M15 6h3v3M8 5v3m-2-2h4" /></svg>;
+        case 'probabilidad':
+            return <svg {...atributos}><path d="M5 4h14v16H5z" /><circle cx="9" cy="8" r="1" /><circle cx="15" cy="12" r="1" /><circle cx="9" cy="16" r="1" /></svg>;
+        case 'geometria':
+            return <svg {...atributos}><path d="m12 3 9 5v8l-9 5-9-5V8l9-5Z" /><path d="m3 8 9 5 9-5m-9 5v8" /></svg>;
+        case 'matematica':
+            return <svg {...atributos}><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8 7h8M8 11h2m4 0h2m-8 4h2m4 0h2m-8 3h2m4 0h2" /></svg>;
+        case 'lenguaje':
+            return <svg {...atributos}><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3H12v17H5.5A2.5 2.5 0 0 0 3 22V5.5Zm18 0A2.5 2.5 0 0 0 18.5 3H12v17h6.5A2.5 2.5 0 0 1 21 22V5.5Z" /></svg>;
+        case 'historia_actual':
+            return <svg {...atributos}><path d="M4 6h16v14H4zM7 3v6m10-6v6M4 10h16" /><path d="M8 14h3m2 0h3m-8 3h3" /></svg>;
+        case 'geografia':
+            return <svg {...atributos}><path d="M3 6 9 3l6 3 6-3v15l-6 3-6-3-6 3V6Z" /><path d="M9 3v15m6-12v15" /></svg>;
+        case 'historia':
+            return <svg {...atributos}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18m0-18a15 15 0 0 0 0 18" /></svg>;
+        case 'biologia':
+            return <svg {...atributos}><path d="M7 3c8 4 2 14 10 18M17 3C9 7 15 17 7 21" /><path d="M8 7h5m-2 5h5m-8 5h5" /></svg>;
+        case 'salud':
+            return <svg {...atributos}><path d="M12 20s-8-4.7-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6.3-8 11-8 11Z" /><path d="M6 12h3l1.5-3 2.5 6 1.5-3H18" /></svg>;
+        case 'ciencias_ejercicio':
+            return <svg {...atributos}><path d="M4 10v4m3-6v8m10-8v8m3-6v4M7 12h10" /><path d="m9 5 3-2 3 2m-6 14 3 2 3-2" /></svg>;
+        case 'habitos':
+            return <svg {...atributos}><path d="M4 14c4 0 6-2 8-6 2 4 4 6 8 6-1 5-4 7-8 7s-7-2-8-7Z" /><path d="M12 8V3m-3 2 3-2 3 2" /></svg>;
+        case 'quimica':
+            return <svg {...atributos}><path d="M9 3h6m-5 0v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8" /><circle cx="10" cy="17" r=".7" /><circle cx="14" cy="18" r=".7" /></svg>;
+        case 'fisica':
+            return <svg {...atributos}><circle cx="12" cy="12" r="2" /><ellipse cx="12" cy="12" rx="9" ry="4" /><ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(60 12 12)" /><ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(120 12 12)" /></svg>;
+        case 'ciencias_ciudadania':
+            return <svg {...atributos}><path d="M12 3 4 7v5c0 5 3.5 8 8 10 4.5-2 8-5 8-10V7l-8-4Z" /><path d="M8 12h8m-4-4v8" /></svg>;
+        case 'ciencias_naturales':
+            return <svg {...atributos}><path d="M19 4C11 4 5 7 5 13a5 5 0 0 0 5 5c6 0 9-6 9-14Z" /><path d="M4 21c2-5 5-8 11-11" /></svg>;
+        case 'ingles':
+            return <svg {...atributos}><path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 9 9 0 0 1-3-.5L4 21l1.5-4A7 7 0 0 1 4 12c0-4 3.6-7 8-7s8 2.5 8 6.5Z" /><path d="M8 12h.01M12 12h.01M16 12h.01" /></svg>;
+        case 'deporte':
+            return <svg {...atributos}><circle cx="17" cy="4.5" r="1.7" /><path d="m16 7-3 4 4 2 2-3 2 1m-4-3 2-3 3 1m-5 1-4-2-3 2m5 7-2 4-3 2m5-6 3 3 1 3M2 15h2l1.5-3 2.5 6 2-4 2 1" /></svg>;
+        case 'religion':
+            return <svg {...atributos}><path d="M12 3c2 2 3 3 3 5a3 3 0 1 1-6 0c0-2 1-3 3-5Z" /><path d="M7 11h10v9H7zM5 21h14" /></svg>;
+        case 'ciudadania':
+            return <svg {...atributos}><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6M3 9h18" /><path d="M11 9h2" /></svg>;
+        case 'filosofia_seminario':
+            return <svg {...atributos}><circle cx="8" cy="10" r="3" /><circle cx="16" cy="10" r="3" /><path d="M3 20c0-3 2-5 5-5s5 2 5 5m-2 0c0-3 2-5 5-5s5 2 5 5" /></svg>;
+        case 'filosofia_politica':
+            return <svg {...atributos}><path d="M12 4v15m-7 1h14M5 7h14M7 7l-3 6h6L7 7Zm10 0-3 6h6l-3-6Z" /><circle cx="12" cy="4" r="1" /></svg>;
+        case 'arte':
+            return <svg {...atributos}><path d="m14 4 6 6M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z" /><path d="M5 19h.01" /></svg>;
+        case 'artes':
+            return <svg {...atributos}><path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 1.4-3.4 1.8 1.8 0 0 1 1.3-3.1H19a2 2 0 0 0 2-2A9 9 0 0 0 12 3Z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10" cy="7.5" r="1" /><circle cx="15" cy="7.5" r="1" /></svg>;
+        case 'participacion':
+            return <svg {...atributos}><path d="M4 20h16M6 17h12M8 14h8M10 11h4M12 4v7m-3-4 3-3 3 3" /></svg>;
+        case 'artes_multimedia':
+            return <svg {...atributos}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m10 9 5 3-5 3V9ZM6 3h12m-9 2v14m6-14v14" /></svg>;
+        case 'arquitectura':
+            return <svg {...atributos}><path d="M4 20 20 4M6 18l-2-2m5-1-2-2m5-1-2-2m5-1-2-2m5-1-2-2M4 20h6V8" /></svg>;
+        case 'musica_interpretacion':
+            return <svg {...atributos}><path d="M14 4a4 4 0 0 0 6 5l-9 9a3 3 0 1 1-4-4l9-9a4 4 0 0 0-2-1Z" /><path d="m5 19 2 2" /></svg>;
+        case 'musica_composicion':
+            return <svg {...atributos}><path d="M3 6h18M3 10h18M3 14h18M3 18h18" /><path d="M8 14V5l8-2v9" /><circle cx="6" cy="16" r="2" /><circle cx="14" cy="14" r="2" /></svg>;
+        case 'filosofia':
+            return <svg {...atributos}><path d="M9 18h6m-5 3h4m-6-6a7 7 0 1 1 8 0c-.8.6-1 1.1-1 2H10c0-.9-.2-1.4-1-2Z" /><path d="M12 7v4m-2-2h4" /></svg>;
+        case 'personalizado': {
+            const puntos = Array.from({ length: 5 }, (_, indice) => ({
+                x: 4 + ((semilla >>> (indice * 4)) % 17),
+                y: 4 + ((semilla >>> (indice * 3 + 2)) % 17),
+            }));
+            return <svg {...atributos}>{puntos.map((punto, indice) => (
+                <g key={indice}>
+                    {indice > 0 && <path d={`M${puntos[indice - 1].x} ${puntos[indice - 1].y}L${punto.x} ${punto.y}`} />}
+                    <circle cx={punto.x} cy={punto.y} r={indice === 0 ? 2 : 1.4} />
+                </g>
+            ))}</svg>;
+        }
+        default:
+            return <svg {...atributos}><path d="M12 3 14.5 9.5 21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z" /></svg>;
+    }
+};
+
 export default function PanelDirector({
     auth,
     profesores = [],
@@ -284,6 +421,10 @@ export default function PanelDirector({
     const fileInputRef = useRef(null);
 
     const [modoAsignacion, setModoAsignacion] = useState('ia');
+    const [cursoEquipoId, setCursoEquipoId] = useState(() => String(cursos[0]?.id ?? ''));
+    const cursoEquipoIdActivo = cursos.some((curso) => String(curso.id) === cursoEquipoId)
+        ? cursoEquipoId
+        : String(cursos[0]?.id ?? '');
     const [filtroAsigMulti, setFiltroAsigMulti] = useState('');
     const { data: dataAsig, setData: setDataAsig, post: postAsig, processing: procAsig, reset: resetAsig, errors: errorsAsig } = useForm({
         profesor_id: '',
@@ -2742,10 +2883,10 @@ export default function PanelDirector({
                                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
                                             <div>
                                                 <h2 className="text-lg font-extrabold text-slate-900">
-                                                    Estado Actual de Cargas por Curso
+                                                    Equipo docente por curso
                                                 </h2>
                                                 <p className="text-xs text-slate-500">
-                                                    Haz clic en cualquier curso o asignatura pendiente para preseleccionarlo en el formulario.
+                                                    Selecciona un curso para revisar sus asignaciones.
                                                 </p>
                                             </div>
                                             <span className="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-700 self-start sm:self-auto tabular-nums">
@@ -2754,41 +2895,75 @@ export default function PanelDirector({
                                         </div>
 
                                         {cursos.length > 0 ? (
-                                            <div className="space-y-4 max-h-[640px] overflow-y-auto pr-1">
-                                                {cursos.map((curso) => {
+                                            <>
+                                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                                    {Array.from(new Set(cursos.map((curso) => String(curso.nivel))))
+                                                        .sort((a, b) => Number(a) - Number(b))
+                                                        .map((nivel) => (
+                                                            <div key={nivel} className="rounded-xl bg-slate-50 p-3">
+                                                                <p className="text-xs font-bold text-slate-600 mb-2">
+                                                                    {nivel}° Medio
+                                                                </p>
+                                                                <div className="flex flex-wrap gap-2">
+                                                                    {cursos
+                                                                        .filter((curso) => String(curso.nivel) === nivel)
+                                                                        .sort((a, b) => String(a.letra).localeCompare(String(b.letra), 'es'))
+                                                                        .map((curso) => {
+                                                                            const seleccionado = String(curso.id) === cursoEquipoIdActivo;
+
+                                                                            return (
+                                                                                <button
+                                                                                    key={curso.id}
+                                                                                    type="button"
+                                                                                    aria-label={`${curso.nivel}° Medio ${curso.letra}`}
+                                                                                    aria-pressed={seleccionado}
+                                                                                    onClick={() => setCursoEquipoId(String(curso.id))}
+                                                                                    className={`min-w-10 h-10 px-3 rounded-lg border font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sape-burdeo ${
+                                                                                        seleccionado
+                                                                                            ? 'bg-sape-burdeo border-sape-burdeo text-sape-amarillo'
+                                                                                            : 'bg-white border-slate-200 text-slate-700 hover:border-sape-burdeo hover:text-sape-burdeo'
+                                                                                    }`}
+                                                                                >
+                                                                                    {curso.letra}
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                </div>
+
+                                                <div className="space-y-4 max-h-[640px] overflow-y-auto pr-1">
+                                                {cursos.filter((curso) => String(curso.id) === cursoEquipoIdActivo).map((curso) => {
                                                     const asignaturasCurso = Array.isArray(curso.asignaturas) ? curso.asignaturas : [];
                                                     const asignadasCount = asignaturasCurso.filter((a) => a.pivot?.profesor_id).length;
-                                                    const esCursoSeleccionado = String(dataAsig.curso_id) === String(curso.id);
 
                                                     return (
-                                                        <div
-                                                            key={curso.id}
-                                                            className={`rounded-2xl border p-4 transition-all ${
-                                                                esCursoSeleccionado
-                                                                    ? 'border-sape-burdeo bg-sape-burdeo/[0.02] shadow-sm'
-                                                                    : 'border-slate-200 bg-slate-50 hover:border-slate-300'
-                                                            }`}
-                                                        >
-                                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
-                                                                <div className="flex items-center gap-3">
-                                                                    <span className="px-3 py-1 rounded-xl bg-sape-burdeo text-sape-amarillo font-extrabold text-sm">
-                                                                        {curso.nivel}° Medio {curso.letra}
-                                                                    </span>
-                                                                    <span className="text-xs font-semibold text-slate-500 tabular-nums">
-                                                                        {asignadasCount}/{asignaturasCurso.length} subsectores con docente
-                                                                    </span>
+                                                        <div key={curso.id} className="space-y-5">
+                                                            <section className="flex flex-col gap-4 rounded-2xl bg-sape-burdeo p-5 text-white sm:flex-row sm:items-center sm:justify-between">
+                                                                <div className="flex min-w-0 items-center gap-4">
+                                                                    <div className="shrink-0 border-r border-white/30 pr-4">
+                                                                        <h3 className="text-xl font-extrabold">
+                                                                            {curso.nivel}° Medio {curso.letra}
+                                                                        </h3>
+                                                                        <p className="mt-1 text-xs font-semibold text-white">
+                                                                            {asignadasCount} de {asignaturasCurso.length} asignaturas asignadas
+                                                                        </p>
+                                                                    </div>
+                                                                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-sape-amarillo text-sm font-extrabold text-sape-burdeo">
+                                                                        {curso.profesor_jefe_nombre
+                                                                            ? curso.profesor_jefe_nombre.split(/\s+/).slice(0, 2).map((parte) => parte[0]).join('').toUpperCase()
+                                                                            : '—'}
+                                                                    </div>
+                                                                    <div className="min-w-0">
+                                                                        <p className="text-xs font-bold text-sape-amarillo">Profesor jefe</p>
+                                                                        <p className="truncate text-lg font-extrabold">
+                                                                            {curso.profesor_jefe_nombre || 'Sin profesor jefe'}
+                                                                        </p>
+                                                                    </div>
                                                                 </div>
 
-                                                                <div className="flex items-center gap-2">
-                                                                    {curso.profesor_jefe_nombre ? (
-                                                                        <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                                                            <span>Jefe: {curso.profesor_jefe_nombre}</span>
-                                                                        </span>
-                                                                    ) : (
-                                                                        <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">
-                                                                            <span>Sin Profesor Jefe</span>
-                                                                        </span>
-                                                                    )}
+                                                                <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                                                                     {curso.profesor_jefe_email && (
                                                                         <button
                                                                             type="button"
@@ -2803,9 +2978,9 @@ export default function PanelDirector({
                                                                                 )
                                                                             }
                                                                             title={`Escribir correo Gmail a ${curso.profesor_jefe_nombre}`}
-                                                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:border-sape-burdeo hover:bg-slate-100 text-slate-800 text-xs font-bold transition-colors"
+                                                                            className="inline-flex items-center gap-1.5 rounded-lg border border-white bg-white px-3 py-2 text-xs font-bold text-sape-burdeo transition-colors hover:bg-slate-100"
                                                                         >
-                                                                            <IconoGmail className="w-3.5 h-3.5" />
+                                                                            <IconoGmail className="h-3.5 w-3.5" />
                                                                             <span>Gmail</span>
                                                                         </button>
                                                                     )}
@@ -2822,94 +2997,99 @@ export default function PanelDirector({
                                                                                 asignatura_nombres: [],
                                                                             }));
                                                                         }}
-                                                                        className="text-xs font-bold text-sape-burdeo hover:underline px-2 py-1"
+                                                                        className="rounded-lg bg-sape-amarillo px-3 py-2 text-xs font-extrabold text-sape-burdeo transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                                                                     >
-                                                                        {curso.profesor_jefe_nombre ? 'Cambiar' : 'Asignar Jefe'}
+                                                                        {curso.profesor_jefe_nombre ? 'Cambiar jefatura' : 'Asignar jefatura'}
                                                                     </button>
                                                                 </div>
+                                                            </section>
+
+                                                            <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                                                                <h4 className="text-base font-extrabold text-slate-900">
+                                                                    Profesores de asignatura
+                                                                </h4>
+                                                                {asignaturasCurso.length > 0 && asignadasCount < asignaturasCurso.length && (
+                                                                    <p className="text-xs font-bold text-amber-700">
+                                                                        {asignaturasCurso.length - asignadasCount} sin asignar
+                                                                    </p>
+                                                                )}
                                                             </div>
 
                                                             {asignaturasCurso.length > 0 ? (
-                                                                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                                                     {asignaturasCurso.map((asig) => {
                                                                         const profId = asig.pivot?.profesor_id;
                                                                         const nombreDocente = profId
                                                                             ? profesoresMap.get(String(profId))
                                                                             : null;
+                                                                        const identidad = identidadDeAsignatura(asig.nombre);
                                                                         const seleccionada =
-                                                                            esCursoSeleccionado &&
                                                                             dataAsig.tipo_rol === 'asignatura' &&
+                                                                            String(dataAsig.curso_id) === String(curso.id) &&
                                                                             String(dataAsig.asignatura_id) === String(asig.id);
 
                                                                         return (
-                                                                            <button
+                                                                            <div
                                                                                 key={asig.id}
-                                                                                type="button"
-                                                                                onClick={() => {
-                                                                                    setModoAsignacion('manual');
-                                                                                    setDataAsig((prev) => {
-                                                                                        const cursoIdStr = String(curso.id);
-                                                                                        const cursosPrev = prev.tipo_rol === 'asignatura' && Array.isArray(prev.curso_ids)
-                                                                                            ? prev.curso_ids.map(String)
-                                                                                            : [];
-                                                                                        const cursosNuevos = cursosPrev.includes(cursoIdStr)
-                                                                                            ? cursosPrev
-                                                                                            : [...cursosPrev, cursoIdStr];
-                                                                                        const asigsPrev = prev.tipo_rol === 'asignatura' && Array.isArray(prev.asignatura_nombres)
-                                                                                            ? prev.asignatura_nombres
-                                                                                            : [];
-                                                                                        const asigsNuevas = asigsPrev.includes(asig.nombre)
-                                                                                            ? asigsPrev
-                                                                                            : [...asigsPrev, asig.nombre];
-                                                                                        return {
-                                                                                            ...prev,
-                                                                                            curso_id: curso.id,
-                                                                                            curso_ids: cursosNuevos,
-                                                                                            tipo_rol: 'asignatura',
-                                                                                            asignatura_id: asig.id,
-                                                                                            asignatura_nombres: asigsNuevas,
-                                                                                        };
-                                                                                    });
-                                                                                }}
-                                                                                className={`text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+                                                                                className={`flex min-w-0 items-center gap-3 rounded-xl border bg-white p-3 transition-colors ${
                                                                                     seleccionada
-                                                                                        ? 'bg-white border-sape-burdeo ring-2 ring-sape-burdeo/15'
-                                                                                        : 'bg-white border-slate-200/80 hover:border-sape-burdeo/50'
+                                                                                        ? 'border-sape-burdeo ring-2 ring-sape-burdeo/15'
+                                                                                        : 'border-slate-200 hover:border-slate-300'
                                                                                 }`}
                                                                             >
-                                                                                <div className="min-w-0">
-                                                                                    <p className="text-xs font-bold text-slate-800 truncate">
+                                                                        <div
+                                                                            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
+                                                                            style={{ backgroundColor: identidad.fondo, color: '#ffffff' }}
+                                                                        >
+                                                                                    <IconoAsignatura tipo={identidad.icono} semilla={identidad.semilla} />
+                                                                                </div>
+                                                                                <div className="min-w-0 flex-1">
+                                                                                    <p className="truncate text-sm font-bold text-slate-800">
                                                                                         {asig.nombre}
                                                                                     </p>
-                                                                                    <p
-                                                                                        className={`text-[11px] truncate ${
-                                                                                            nombreDocente
-                                                                                                ? 'text-slate-600 font-medium'
-                                                                                                : 'text-amber-700 font-bold'
-                                                                                        }`}
-                                                                                    >
-                                                                                        {nombreDocente || 'Pendiente de asignar'}
+                                                                                    <p className={`mt-0.5 truncate text-sm ${
+                                                                                        nombreDocente
+                                                                                            ? 'font-semibold text-slate-600'
+                                                                                            : 'font-bold text-amber-700'
+                                                                                    }`}>
+                                                                                        {nombreDocente || 'Sin profesor'}
                                                                                     </p>
                                                                                 </div>
-                                                                                <span
-                                                                                    className={`shrink-0 w-2 h-2 rounded-full ${
-                                                                                        nombreDocente ? 'bg-emerald-500' : 'bg-amber-400'
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        setModoAsignacion('manual');
+                                                                                        setDataAsig((prev) => ({
+                                                                                            ...prev,
+                                                                                            curso_id: curso.id,
+                                                                                            curso_ids: [String(curso.id)],
+                                                                                            tipo_rol: 'asignatura',
+                                                                                            asignatura_id: asig.id,
+                                                                                            asignatura_nombres: [asig.nombre],
+                                                                                        }));
+                                                                                    }}
+                                                                                    className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sape-burdeo ${
+                                                                                        nombreDocente
+                                                                                            ? 'text-sape-burdeo hover:bg-slate-100'
+                                                                                            : 'bg-sape-burdeo text-sape-amarillo hover:bg-sape-burdeo-hover'
                                                                                     }`}
-                                                                                    aria-hidden="true"
-                                                                                />
-                                                                            </button>
+                                                                                >
+                                                                                    {nombreDocente ? 'Cambiar' : 'Asignar'}
+                                                                                </button>
+                                                                            </div>
                                                                         );
                                                                     })}
                                                                 </div>
                                                             ) : (
-                                                                <p className="text-xs text-slate-400 mt-3">
-                                                                    Este curso aún no registra subsectores asociados.
+                                                                <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-600">
+                                                                    Este curso aún no tiene asignaturas asociadas.
                                                                 </p>
                                                             )}
                                                         </div>
                                                     );
                                                 })}
                                             </div>
+                                            </>
                                         ) : (
                                             <div className="py-12 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-300">
                                                 <p className="text-sm font-bold text-slate-700">
