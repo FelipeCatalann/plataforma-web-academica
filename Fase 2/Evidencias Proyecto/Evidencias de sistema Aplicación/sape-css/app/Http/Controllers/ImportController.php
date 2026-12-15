@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Imports\ImportadorSyscol;
+use App\Models\RegistroBitacora;
 use App\Services\TemporadaEscolarService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -338,7 +339,7 @@ class ImportController extends Controller
      * huérfanos y registro de checksum de importación) para que no queden datos fantasma
      * en los gráficos ni bloqueos al volver a subir el archivo.
      */
-    public function eliminarDatosCurso(string $cursoId, TemporadaEscolarService $temporadas)
+    public function eliminarDatosCurso(Request $request, string $cursoId, TemporadaEscolarService $temporadas)
     {
         $curso = DB::table('cursos')->where('id', $cursoId)->first();
 
@@ -352,7 +353,7 @@ class ImportController extends Controller
             ]);
         }
 
-        $etiquetaCurso = "{$curso->nivel}° Medio {$curso->letra}";
+        $etiquetaCurso = "{$curso->nivel}° Medio ".strtoupper((string) $curso->letra);
 
         try {
             DB::beginTransaction();
@@ -389,6 +390,36 @@ class ImportController extends Controller
                 ->where('curso_id', $curso->id)
                 ->pluck('importacion_excel_id')
                 ->all();
+
+            $archivoEliminado = null;
+            if (! empty($importacionesVinculadas)) {
+                $archivoEliminado = DB::table('importacion_excels')
+                    ->whereIn('id', $importacionesVinculadas)
+                    ->where('estadoImportacion', 'PROCESADA')
+                    ->orderByDesc('finalizadaEn')
+                    ->orderByDesc('created_at')
+                    ->value('archivoOriginal');
+            }
+            if (! $archivoEliminado) {
+                $patronAnio1 = "{$curso->anioEscolar}_{$curso->nivel}M{$curso->letra}";
+                $patronAnio2 = "{$curso->anioEscolar}_{$curso->nivel}{$curso->letra}";
+                $patron1 = "_{$curso->nivel}M{$curso->letra}";
+                $patron2 = "_{$curso->nivel}{$curso->letra}";
+                $archivoEliminado = DB::table('importacion_excels')
+                    ->where('estadoImportacion', 'PROCESADA')
+                    ->where(function ($query) use ($patronAnio1, $patronAnio2, $patron1, $patron2) {
+                        $query->where('archivoOriginal', 'like', "%{$patronAnio1}%")
+                            ->orWhere('archivoOriginal', 'like', "%{$patronAnio2}%")
+                            ->orWhere('archivoOriginal', 'like', "%{$patron1}%")
+                            ->orWhere('archivoOriginal', 'like', "%{$patron2}%");
+                    })
+                    ->orderByDesc('finalizadaEn')
+                    ->orderByDesc('created_at')
+                    ->value('archivoOriginal');
+            }
+            $archivoEliminado = $archivoEliminado
+                ? (string) $archivoEliminado
+                : "nomina_calificaciones_{$curso->anioEscolar}_{$curso->nivel}M".strtoupper((string) $curso->letra).'.xlsx';
 
             $sesionesCursoIds = DB::table('sesion_chats')
                 ->where('curso_id', $curso->id)
@@ -461,6 +492,28 @@ class ImportController extends Controller
             if (DB::table('cursos')->count() === 0) {
                 DB::table('importacion_excels')->delete();
             }
+
+            // Registrar auditoría del borrado para el historial de subidas (sin bloquear el checksum SHA-256)
+            $ahora = now();
+            $metadatosBorrado = [
+                'anio_escolar' => (int) $curso->anioEscolar,
+                'curso_codigo' => $etiquetaCurso,
+                'nivel' => (string) $curso->nivel,
+                'letra' => strtoupper((string) $curso->letra),
+                'archivo' => $archivoEliminado,
+                'estudiantes_borrados' => $matriculas->count(),
+                'calificaciones_borradas' => $calificacionesBorradas,
+            ];
+            RegistroBitacora::create([
+                'id' => (string) Str::uuid(),
+                'user_id' => $request->user()?->id,
+                'accion' => 'ELIMINAR_EXCEL_CURSO',
+                'recursoTipo' => 'ImportacionExcel',
+                'recursoId' => (string) $curso->id,
+                'metadatos' => $metadatosBorrado,
+                'hashIntegridad' => hash('sha256', (json_encode($metadatosBorrado, JSON_UNESCAPED_UNICODE) ?: '{}').'|'.$ahora->toIso8601String()),
+                'creadoEn' => $ahora,
+            ]);
 
             DB::commit();
 

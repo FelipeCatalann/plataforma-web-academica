@@ -151,12 +151,63 @@ class DashboardController extends Controller
             ->orderByDesc('created_at')
             ->get(['id', 'archivoOriginal', 'finalizadaEn', 'created_at', 'filasProcesadas']);
 
+        // Eventos de borrado de Excel registrados en bitácora para la temporada seleccionada
+        $borradosPorCodigoCurso = [];
+        $borradosTemporada = [];
+        $registrosBorrado = DB::table('registro_bitacoras')
+            ->leftJoin('users', 'registro_bitacoras.user_id', '=', 'users.id')
+            ->where('registro_bitacoras.accion', 'ELIMINAR_EXCEL_CURSO')
+            ->orderByDesc('registro_bitacoras.creadoEn')
+            ->orderByDesc('registro_bitacoras.created_at')
+            ->get([
+                'registro_bitacoras.id',
+                'registro_bitacoras.metadatos',
+                'registro_bitacoras.creadoEn',
+                'registro_bitacoras.created_at',
+                'users.name as usuario_nombre',
+            ]);
+
+        foreach ($registrosBorrado as $regBorrado) {
+            $meta = is_string($regBorrado->metadatos)
+                ? json_decode($regBorrado->metadatos, true)
+                : (is_array($regBorrado->metadatos) ? $regBorrado->metadatos : []);
+            if (! is_array($meta) || (int) ($meta['anio_escolar'] ?? 0) !== $anioSeleccionado) {
+                continue;
+            }
+
+            $codigoCursoBorrado = trim((string) ($meta['curso_codigo'] ?? ''));
+            if ($codigoCursoBorrado === '' && isset($meta['nivel'], $meta['letra'])) {
+                $codigoCursoBorrado = "{$meta['nivel']}° Medio ".strtoupper((string) $meta['letra']);
+            }
+            if ($codigoCursoBorrado === '') {
+                continue;
+            }
+
+            $fechaCruda = $regBorrado->creadoEn ?? $regBorrado->created_at;
+            $eventoBorrado = [
+                'id' => (string) $regBorrado->id,
+                'tipo' => 'borrado',
+                'archivo' => (string) ($meta['archivo'] ?? 'Planilla Excel eliminada'),
+                'fecha' => $this->formatearFechaIso($fechaCruda ? (string) $fechaCruda : null),
+                'fecha_orden' => (string) ($fechaCruda ?? ''),
+                'filas_procesadas' => (int) ($meta['calificaciones_borradas'] ?? 0),
+                'estudiantes_afectados' => (int) ($meta['estudiantes_borrados'] ?? 0),
+                'usuario' => $regBorrado->usuario_nombre ? (string) $regBorrado->usuario_nombre : null,
+                'cursos' => [$codigoCursoBorrado],
+                'es_ultima_algun_curso' => false,
+            ];
+
+            $borradosTemporada[] = $eventoBorrado;
+            $borradosPorCodigoCurso[$codigoCursoBorrado][] = $eventoBorrado;
+        }
+
         $cursosEnriquecidos = $cursosModel->map(function (Curso $curso) use (
             $matriculasPorCurso,
             $statsCalificacionesPorCurso,
             $importacionesPorCursoId,
             $importacionesConPivote,
-            $importacionesProcesadas
+            $importacionesProcesadas,
+            $borradosPorCodigoCurso
         ) {
             $estudiantesCount = (int) ($matriculasPorCurso[$curso->id] ?? 0);
             $statCal = $statsCalificacionesPorCurso->get($curso->id);
@@ -172,10 +223,13 @@ class DashboardController extends Controller
                 $fechaCruda = $fila->finalizadaEn ?? $fila->created_at;
                 $registrosHistorial[$impId] = [
                     'id' => $impId,
+                    'tipo' => 'subida',
                     'archivo' => (string) $fila->archivoOriginal,
                     'fecha' => $this->formatearFechaIso($fechaCruda ? (string) $fechaCruda : null),
                     'fecha_orden' => (string) ($fechaCruda ?? ''),
                     'filas_procesadas' => (int) ($fila->filasProcesadas ?? 0),
+                    'estudiantes_afectados' => null,
+                    'usuario' => null,
                 ];
             }
 
@@ -221,23 +275,33 @@ class DashboardController extends Controller
                 $fechaCruda = $imp->finalizadaEn ?? $imp->created_at;
                 $registrosHistorial[$impId] = [
                     'id' => $impId,
+                    'tipo' => 'subida',
                     'archivo' => (string) $imp->archivoOriginal,
                     'fecha' => $this->formatearFechaIso($fechaCruda ? (string) $fechaCruda : null),
                     'fecha_orden' => (string) ($fechaCruda ?? ''),
                     'filas_procesadas' => (int) ($imp->filasProcesadas ?? 0),
+                    'estudiantes_afectados' => null,
+                    'usuario' => null,
                 ];
             }
 
-            $historialCurso = array_values($registrosHistorial);
-            usort($historialCurso, static fn (array $a, array $b) => strcmp($b['fecha_orden'], $a['fecha_orden']));
+            $subidasCurso = array_values($registrosHistorial);
+            usort($subidasCurso, static fn (array $a, array $b) => strcmp($b['fecha_orden'], $a['fecha_orden']));
+            $importacionReciente = $subidasCurso[0] ?? null;
+
+            $codigoCursoActual = "{$curso->nivel}° Medio ".strtoupper((string) $curso->letra);
+            $eventosCurso = array_merge($subidasCurso, $borradosPorCodigoCurso[$codigoCursoActual] ?? []);
+            usort($eventosCurso, static fn (array $a, array $b) => strcmp((string) ($b['fecha_orden'] ?? ''), (string) ($a['fecha_orden'] ?? '')));
+
             $historialCurso = array_map(static fn (array $item) => [
                 'id' => $item['id'],
+                'tipo' => $item['tipo'] ?? 'subida',
                 'archivo' => $item['archivo'],
                 'fecha' => $item['fecha'],
-                'filas_procesadas' => $item['filas_procesadas'],
-            ], $historialCurso);
-
-            $importacionReciente = $historialCurso[0] ?? null;
+                'filas_procesadas' => (int) ($item['filas_procesadas'] ?? 0),
+                'estudiantes_afectados' => $item['estudiantes_afectados'] ?? null,
+                'usuario' => $item['usuario'] ?? null,
+            ], $eventosCurso);
 
             $curso->setAttribute('estudiantes_count', $estudiantesCount);
             $curso->setAttribute('calificaciones_count', $calificacionesCount);
@@ -257,19 +321,26 @@ class DashboardController extends Controller
             ->filter(fn ($c) => $c->estudiantes_count > 0 || $c->calificaciones_count > 0)
             ->values();
 
-        // Historial consolidado de subidas del año seleccionado (ordenado de más reciente a más antiguo)
+        // Historial consolidado de subidas y borrados del año seleccionado (ordenado de más reciente a más antiguo)
         $historialConsolidadoMapa = [];
         foreach ($cursosEnriquecidos as $cursoItem) {
             $codigoCurso = "{$cursoItem->nivel}° Medio ".strtoupper((string) $cursoItem->letra);
             $listaHistorial = is_array($cursoItem->historial_importaciones) ? $cursoItem->historial_importaciones : [];
-            foreach ($listaHistorial as $indice => $reg) {
+            $marcoUltimaSubida = false;
+            foreach ($listaHistorial as $reg) {
+                if (($reg['tipo'] ?? 'subida') !== 'subida') {
+                    continue;
+                }
                 $impId = (string) $reg['id'];
                 if (! isset($historialConsolidadoMapa[$impId])) {
                     $historialConsolidadoMapa[$impId] = [
                         'id' => $impId,
+                        'tipo' => 'subida',
                         'archivo' => $reg['archivo'],
                         'fecha' => $reg['fecha'],
                         'filas_procesadas' => (int) ($reg['filas_procesadas'] ?? 0),
+                        'estudiantes_afectados' => null,
+                        'usuario' => null,
                         'cursos' => [],
                         'es_ultima_algun_curso' => false,
                     ];
@@ -277,10 +348,24 @@ class DashboardController extends Controller
                 if (! in_array($codigoCurso, $historialConsolidadoMapa[$impId]['cursos'], true)) {
                     $historialConsolidadoMapa[$impId]['cursos'][] = $codigoCurso;
                 }
-                if ($indice === 0) {
+                if (! $marcoUltimaSubida) {
                     $historialConsolidadoMapa[$impId]['es_ultima_algun_curso'] = true;
+                    $marcoUltimaSubida = true;
                 }
             }
+        }
+        foreach ($borradosTemporada as $eventoBorrado) {
+            $historialConsolidadoMapa['borrado:'.$eventoBorrado['id']] = [
+                'id' => $eventoBorrado['id'],
+                'tipo' => 'borrado',
+                'archivo' => $eventoBorrado['archivo'],
+                'fecha' => $eventoBorrado['fecha'],
+                'filas_procesadas' => $eventoBorrado['filas_procesadas'],
+                'estudiantes_afectados' => $eventoBorrado['estudiantes_afectados'],
+                'usuario' => $eventoBorrado['usuario'],
+                'cursos' => $eventoBorrado['cursos'],
+                'es_ultima_algun_curso' => false,
+            ];
         }
         $historialImportaciones = array_values($historialConsolidadoMapa);
         usort($historialImportaciones, static fn (array $a, array $b) => strcmp((string) ($b['fecha'] ?? ''), (string) ($a['fecha'] ?? '')));

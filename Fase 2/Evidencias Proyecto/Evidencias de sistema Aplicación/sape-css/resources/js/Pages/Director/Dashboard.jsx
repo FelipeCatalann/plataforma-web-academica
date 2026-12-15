@@ -397,6 +397,7 @@ export default function PanelDirector({
     const [borrandoCursoId, setBorrandoCursoId] = useState(null);
     const [modalHistorialOpen, setModalHistorialOpen] = useState(false);
     const [filtroHistorialCurso, setFiltroHistorialCurso] = useState('TODOS');
+    const [filtroHistorialTipo, setFiltroHistorialTipo] = useState('TODOS');
     const [cursoSugeridoImportacion, setCursoSugeridoImportacion] = useState(null);
     const [modalCorreoOpen, setModalCorreoOpen] = useState(false);
     const [destinatarioCorreoDirector, setDestinatarioCorreoDirector] = useState(null);
@@ -404,6 +405,7 @@ export default function PanelDirector({
 
     const abrirHistorialSubidas = (codigoCurso = 'TODOS') => {
         setFiltroHistorialCurso(codigoCurso || 'TODOS');
+        setFiltroHistorialTipo('TODOS');
         setModalHistorialOpen(true);
     };
 
@@ -1046,12 +1048,16 @@ export default function PanelDirector({
 
     const historialConsolidado = useMemo(() => {
         if (Array.isArray(historialImportaciones) && historialImportaciones.length > 0) {
-            return historialImportaciones;
+            return historialImportaciones.map((item) => ({
+                ...item,
+                tipo: item.tipo || 'subida',
+            }));
         }
         return cursosSubidos
             .filter((item) => item.archivo_excel || item.fecha_importacion)
             .map((item) => ({
                 id: `${item.curso_id || item.codigo}-actual`,
+                tipo: 'subida',
                 archivo:
                     item.archivo_excel ||
                     `nomina_calificaciones_${item.anioEscolar}_${item.nivel}M${item.letra}.xlsx`,
@@ -1063,49 +1069,94 @@ export default function PanelDirector({
             .sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
     }, [historialImportaciones, cursosSubidos]);
 
+    const opcionesCursosHistorial = useMemo(() => {
+        const mapa = new Map();
+        cursosSubidos.forEach((cursoItem) => {
+            const lista = Array.isArray(cursoItem.historial_importaciones)
+                ? cursoItem.historial_importaciones
+                : [];
+            mapa.set(cursoItem.codigo, lista.length);
+        });
+        historialConsolidado.forEach((item) => {
+            (item.cursos || []).forEach((codigo) => {
+                if (!mapa.has(codigo)) {
+                    const conteo = historialConsolidado.filter(
+                        (r) => Array.isArray(r.cursos) && r.cursos.includes(codigo)
+                    ).length;
+                    mapa.set(codigo, conteo);
+                }
+            });
+        });
+
+        return Array.from(mapa.entries())
+            .sort(([a], [b]) => a.localeCompare(b, 'es', { numeric: true }))
+            .map(([codigo, total]) => ({ codigo, total }));
+    }, [cursosSubidos, historialConsolidado]);
+
     const registrosHistorialFiltrados = useMemo(() => {
+        let base = [];
+
         if (filtroHistorialCurso === 'TODOS') {
-            return historialConsolidado.map((item) => ({
+            base = historialConsolidado.map((item) => ({
                 ...item,
-                es_mas_reciente: Boolean(item.es_ultima_algun_curso),
+                tipo: item.tipo || 'subida',
+                es_mas_reciente: (item.tipo || 'subida') === 'subida' && Boolean(item.es_ultima_algun_curso),
             }));
+        } else {
+            const cursoObjetivo = cursosSubidos.find((item) => item.codigo === filtroHistorialCurso);
+            const historialCurso = Array.isArray(cursoObjetivo?.historial_importaciones)
+                ? cursoObjetivo.historial_importaciones
+                : [];
+
+            if (historialCurso.length > 0) {
+                let marcoMasReciente = false;
+                base = historialCurso.map((reg) => {
+                    const tipo = reg.tipo || 'subida';
+                    const esReciente = tipo === 'subida' && !marcoMasReciente;
+                    if (esReciente) marcoMasReciente = true;
+                    return {
+                        ...reg,
+                        tipo,
+                        cursos: [cursoObjetivo.codigo],
+                        es_mas_reciente: esReciente,
+                    };
+                });
+            } else if (cursoObjetivo && (cursoObjetivo.archivo_excel || cursoObjetivo.fecha_importacion)) {
+                base = [
+                    {
+                        id: `${cursoObjetivo.curso_id || cursoObjetivo.codigo}-actual`,
+                        tipo: 'subida',
+                        archivo:
+                            cursoObjetivo.archivo_excel ||
+                            `nomina_calificaciones_${cursoObjetivo.anioEscolar}_${cursoObjetivo.nivel}M${cursoObjetivo.letra}.xlsx`,
+                        fecha: cursoObjetivo.fecha_importacion || null,
+                        filas_procesadas: Number(cursoObjetivo.calificaciones_count || 0),
+                        cursos: [cursoObjetivo.codigo],
+                        es_mas_reciente: true,
+                    },
+                ];
+            } else {
+                let marcoMasReciente = false;
+                base = historialConsolidado
+                    .filter((item) => Array.isArray(item.cursos) && item.cursos.includes(filtroHistorialCurso))
+                    .map((item) => {
+                        const tipo = item.tipo || 'subida';
+                        const esReciente = tipo === 'subida' && !marcoMasReciente;
+                        if (esReciente) marcoMasReciente = true;
+                        return {
+                            ...item,
+                            tipo,
+                            es_mas_reciente: esReciente,
+                        };
+                    });
+            }
         }
 
-        const cursoObjetivo = cursosSubidos.find((item) => item.codigo === filtroHistorialCurso);
-        const historialCurso = Array.isArray(cursoObjetivo?.historial_importaciones)
-            ? cursoObjetivo.historial_importaciones
-            : [];
-
-        if (historialCurso.length > 0) {
-            return historialCurso.map((reg, indice) => ({
-                ...reg,
-                cursos: [cursoObjetivo.codigo],
-                es_mas_reciente: indice === 0,
-            }));
+        if (filtroHistorialTipo === 'TODOS') {
+            return base;
         }
-
-        if (cursoObjetivo && (cursoObjetivo.archivo_excel || cursoObjetivo.fecha_importacion)) {
-            return [
-                {
-                    id: `${cursoObjetivo.curso_id || cursoObjetivo.codigo}-actual`,
-                    archivo:
-                        cursoObjetivo.archivo_excel ||
-                        `nomina_calificaciones_${cursoObjetivo.anioEscolar}_${cursoObjetivo.nivel}M${cursoObjetivo.letra}.xlsx`,
-                    fecha: cursoObjetivo.fecha_importacion || null,
-                    filas_procesadas: Number(cursoObjetivo.calificaciones_count || 0),
-                    cursos: [cursoObjetivo.codigo],
-                    es_mas_reciente: true,
-                },
-            ];
-        }
-
-        return historialConsolidado
-            .filter((item) => Array.isArray(item.cursos) && item.cursos.includes(filtroHistorialCurso))
-            .map((item, indice) => ({
-                ...item,
-                es_mas_reciente: indice === 0,
-            }));
-    }, [filtroHistorialCurso, historialConsolidado, cursosSubidos]);
+        return base.filter((item) => (item.tipo || 'subida') === filtroHistorialTipo);
+    }, [filtroHistorialCurso, filtroHistorialTipo, historialConsolidado, cursosSubidos]);
 
     const confirmarBorradoCurso = () => {
         if (!cursoPorBorrar || !cursoPorBorrar.curso_id) return;
@@ -3968,7 +4019,7 @@ export default function PanelDirector({
                                         Historial de Subidas
                                     </h3>
                                     <p className="text-xs text-sape-amarillo font-semibold mt-0.5">
-                                        Temporada {anioSeleccionado} · Registro cronológico de planillas
+                                        Temporada {anioSeleccionado} · Subidas y eliminaciones de planillas
                                     </p>
                                 </div>
                                 <button
@@ -3984,84 +4035,138 @@ export default function PanelDirector({
                             </div>
 
                             <div className="px-6 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-                                <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
-                                    <span>Filtrar por curso:</span>
-                                    <select
-                                        value={filtroHistorialCurso}
-                                        onChange={(e) => setFiltroHistorialCurso(e.target.value)}
-                                        className="rounded-xl border-slate-300 bg-white text-xs font-bold text-slate-800 py-1.5 pl-3 pr-8 focus:border-sape-burdeo focus:ring-sape-burdeo"
-                                    >
-                                        <option value="TODOS">Todos los cursos ({historialConsolidado.length})</option>
-                                        {cursosSubidos.map((cursoItem) => (
-                                            <option key={cursoItem.curso_id || cursoItem.codigo} value={cursoItem.codigo}>
-                                                {cursoItem.codigo} ({Array.isArray(cursoItem.historial_importaciones) ? cursoItem.historial_importaciones.length : 0})
-                                            </option>
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                                        <span>Curso:</span>
+                                        <select
+                                            value={filtroHistorialCurso}
+                                            onChange={(e) => setFiltroHistorialCurso(e.target.value)}
+                                            className="rounded-xl border-slate-300 bg-white text-xs font-bold text-slate-800 py-1.5 pl-3 pr-8 focus:border-sape-burdeo focus:ring-sape-burdeo"
+                                        >
+                                            <option value="TODOS">Todos los cursos ({historialConsolidado.length})</option>
+                                            {opcionesCursosHistorial.map((op) => (
+                                                <option key={op.codigo} value={op.codigo}>
+                                                    {op.codigo} ({op.total})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+
+                                    <div className="inline-flex items-center rounded-xl border border-slate-300 bg-white p-0.5">
+                                        {[
+                                            { id: 'TODOS', etiqueta: 'Todos' },
+                                            { id: 'subida', etiqueta: 'Subidas' },
+                                            { id: 'borrado', etiqueta: 'Borrados' },
+                                        ].map((opcion) => (
+                                            <button
+                                                key={opcion.id}
+                                                type="button"
+                                                onClick={() => setFiltroHistorialTipo(opcion.id)}
+                                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                                                    filtroHistorialTipo === opcion.id
+                                                        ? 'bg-sape-burdeo text-sape-amarillo'
+                                                        : 'text-slate-600 hover:bg-slate-100'
+                                                }`}
+                                            >
+                                                {opcion.etiqueta}
+                                            </button>
                                         ))}
-                                    </select>
-                                </label>
+                                    </div>
+                                </div>
                                 <span className="text-xs font-semibold text-slate-500 tabular-nums">
                                     {registrosHistorialFiltrados.length}{' '}
-                                    {registrosHistorialFiltrados.length === 1 ? 'subida registrada' : 'subidas registradas'}
+                                    {registrosHistorialFiltrados.length === 1 ? 'movimiento' : 'movimientos'}
                                 </span>
                             </div>
 
                             <div className="p-6 overflow-y-auto flex-1 space-y-3 bg-white">
                                 {registrosHistorialFiltrados.length > 0 ? (
-                                    registrosHistorialFiltrados.map((registro) => (
-                                        <div
-                                            key={`${registro.id}-${(registro.cursos || []).join('-')}`}
-                                            className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                                        >
-                                            <div className="min-w-0 space-y-1.5">
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <span
-                                                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
-                                                            registro.es_mas_reciente
-                                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                                : 'bg-slate-100 text-slate-600 border-slate-200'
-                                                        }`}
-                                                    >
-                                                        {registro.es_mas_reciente ? 'Más reciente' : 'Subida anterior'}
-                                                    </span>
-                                                    {(registro.cursos || []).map((codigoCurso) => (
+                                    registrosHistorialFiltrados.map((registro) => {
+                                        const esBorrado = (registro.tipo || 'subida') === 'borrado';
+                                        return (
+                                            <div
+                                                key={`${registro.tipo || 'subida'}-${registro.id}-${(registro.cursos || []).join('-')}`}
+                                                className={`bg-slate-50 border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                                                    esBorrado ? 'border-red-200' : 'border-slate-200'
+                                                }`}
+                                            >
+                                                <div className="min-w-0 space-y-1.5">
+                                                    <div className="flex flex-wrap items-center gap-2">
                                                         <span
-                                                            key={codigoCurso}
-                                                            className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-white text-sape-burdeo border border-slate-200"
+                                                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                                                                esBorrado
+                                                                    ? 'bg-red-50 text-red-700 border-red-200'
+                                                                    : registro.es_mas_reciente
+                                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                                                            }`}
                                                         >
-                                                            {codigoCurso}
+                                                            {esBorrado
+                                                                ? 'Eliminado'
+                                                                : registro.es_mas_reciente
+                                                                    ? 'Más reciente'
+                                                                    : 'Subida anterior'}
                                                         </span>
-                                                    ))}
-                                                    {Number(registro.filas_procesadas || 0) > 0 && (
-                                                        <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white text-slate-600 border border-slate-200 tabular-nums">
-                                                            +{Number(registro.filas_procesadas).toLocaleString('es-CL')} notas
-                                                        </span>
+                                                        {(registro.cursos || []).map((codigoCurso) => (
+                                                            <span
+                                                                key={codigoCurso}
+                                                                className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-white text-sape-burdeo border border-slate-200"
+                                                            >
+                                                                {codigoCurso}
+                                                            </span>
+                                                        ))}
+                                                        {esBorrado ? (
+                                                            <>
+                                                                {Number(registro.estudiantes_afectados || 0) > 0 && (
+                                                                    <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white text-red-700 border border-red-200 tabular-nums">
+                                                                        {Number(registro.estudiantes_afectados).toLocaleString('es-CL')} alumnos
+                                                                    </span>
+                                                                )}
+                                                                {Number(registro.filas_procesadas || 0) > 0 && (
+                                                                    <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white text-red-700 border border-red-200 tabular-nums">
+                                                                        -{Number(registro.filas_procesadas).toLocaleString('es-CL')} notas
+                                                                    </span>
+                                                                )}
+                                                            </>
+                                                        ) : (
+                                                            Number(registro.filas_procesadas || 0) > 0 && (
+                                                                <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white text-slate-600 border border-slate-200 tabular-nums">
+                                                                    +{Number(registro.filas_procesadas).toLocaleString('es-CL')} notas
+                                                                </span>
+                                                            )
+                                                        )}
+                                                    </div>
+                                                    <p
+                                                        className="font-mono text-xs font-bold text-slate-800 break-all"
+                                                        title={registro.archivo}
+                                                    >
+                                                        {registro.archivo}
+                                                    </p>
+                                                    {esBorrado && registro.usuario && (
+                                                        <p className="text-[11px] text-slate-500">
+                                                            Eliminado por <span className="font-semibold text-slate-700">{registro.usuario}</span>
+                                                        </p>
                                                     )}
                                                 </div>
-                                                <p
-                                                    className="font-mono text-xs font-bold text-slate-800 break-all"
-                                                    title={registro.archivo}
-                                                >
-                                                    {registro.archivo}
-                                                </p>
-                                            </div>
 
-                                            <div className="shrink-0 sm:text-right">
-                                                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                                    Fecha y hora
-                                                </span>
-                                                <span className="text-xs font-extrabold text-slate-800 tabular-nums">
-                                                    {formatearFechaImportacion(registro.fecha)}
-                                                </span>
+                                                <div className="shrink-0 sm:text-right">
+                                                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                        Fecha y hora
+                                                    </span>
+                                                    <span className="text-xs font-extrabold text-slate-800 tabular-nums">
+                                                        {formatearFechaImportacion(registro.fecha)}
+                                                    </span>
+                                                </div>
                                             </div>
-                                        </div>
-                                    ))
+                                        );
+                                    })
                                 ) : (
                                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-8 text-center">
                                         <p className="text-sm font-bold text-slate-700">
-                                            No hay subidas registradas para esta selección.
+                                            No hay movimientos registrados para esta selección.
                                         </p>
                                         <p className="text-xs text-slate-500 mt-1">
-                                            Cada planilla Excel procesada aparecerá aquí con su fecha y hora exacta.
+                                            Cada planilla Excel subida o eliminada aparecerá aquí con su fecha y hora exacta.
                                         </p>
                                     </div>
                                 )}

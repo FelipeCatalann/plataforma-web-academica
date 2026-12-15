@@ -107,6 +107,13 @@ class AsignacionDocenteIAController extends Controller
         }
 
         $instrucciones = (string) $validado['instrucciones'];
+        $marcadoresPlantilla = $agente->detectarMarcadoresPlantilla($instrucciones);
+        if ($marcadoresPlantilla !== []) {
+            throw ValidationException::withMessages([
+                'instrucciones' => 'Reemplaza los textos de ejemplo entre corchetes ('.implode(', ', $marcadoresPlantilla).') por nombres reales antes de analizar.',
+            ]);
+        }
+
         $propuestaActual = $validado['propuesta_actual'] ?? null;
         $solicitaIdentidad = empty($validado['reanalizar_excel'])
             && $propuestaActual === null
