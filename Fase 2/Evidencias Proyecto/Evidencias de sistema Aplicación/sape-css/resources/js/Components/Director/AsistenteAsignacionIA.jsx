@@ -41,7 +41,29 @@ const EJEMPLOS_TEXTO = [
         titulo: 'Cubrir materias sin profesor',
         texto: 'Revisa las materias que aún no tienen profesor en 1° Medio y propón docentes para cubrirlas.',
     },
+    {
+        id: 'jefaturas_vacantes',
+        titulo: 'Asignar jefaturas vacantes',
+        texto: 'Revisa los cursos que aún no tienen Profesor Jefe y propón docentes existentes sin jefatura actual para asumirlos.',
+    },
 ];
+
+const PATRON_MARCADOR_PLANTILLA = /\[([^\[\]\r\n]{2,60})\]/g;
+const PALABRAS_MARCADOR_PLANTILLA = /(docente|profesor|profesora|nombre|apellido|curso|asignatura|materia|reemplazo|nuevo|nueva|actual|existente)/i;
+
+function detectarMarcadoresPlantilla(texto) {
+    const encontrados = [];
+    const fuente = String(texto || '');
+    PATRON_MARCADOR_PLANTILLA.lastIndex = 0;
+    let coincidencia = PATRON_MARCADOR_PLANTILLA.exec(fuente);
+    while (coincidencia !== null) {
+        if (PALABRAS_MARCADOR_PLANTILLA.test(coincidencia[1]) && !encontrados.includes(coincidencia[0])) {
+            encontrados.push(coincidencia[0]);
+        }
+        coincidencia = PATRON_MARCADOR_PLANTILLA.exec(fuente);
+    }
+    return encontrados;
+}
 
 function extraerMensajeError(err, respaldo) {
     const data = err?.response?.data;
@@ -81,11 +103,33 @@ export default function AsistenteAsignacionIA({
     const [copiadoId, setCopiadoId] = useState('');
 
     const fileInputRef = useRef(null);
+    const textareaInstruccionesRef = useRef(null);
     const propuestaRef = useRef(null);
     const credencialesRef = useRef(null);
     const nombreDocenteRef = useRef(null);
     const apellidoDocenteRef = useRef(null);
     const muestraIdentidad = canalActivo === 'texto' && identidadDocente !== null;
+    const marcadoresPendientes = canalActivo === 'texto' ? detectarMarcadoresPlantilla(instruccionesTexto) : [];
+
+    const seleccionarMarcadorEnTextarea = (marcador, textoBase = instruccionesTexto) => {
+        const el = textareaInstruccionesRef.current;
+        if (!el || !marcador) return;
+        const inicio = String(textoBase || '').indexOf(marcador);
+        if (inicio === -1) return;
+        el.focus();
+        el.setSelectionRange(inicio, inicio + marcador.length);
+    };
+
+    const aplicarEjemploTexto = (textoEjemplo) => {
+        actualizarInstrucciones(textoEjemplo);
+        setErrorAnalisis('');
+        const marcadores = detectarMarcadoresPlantilla(textoEjemplo);
+        if (marcadores.length > 0) {
+            setTimeout(() => seleccionarMarcadorEnTextarea(marcadores[0], textoEjemplo), 0);
+        } else {
+            setTimeout(() => textareaInstruccionesRef.current?.focus(), 0);
+        }
+    };
 
     useEffect(() => {
         if (muestraIdentidad) nombreDocenteRef.current?.focus();
@@ -187,6 +231,17 @@ export default function AsistenteAsignacionIA({
         e.preventDefault();
         const texto = (esRefinamiento ? ajusteTexto : instruccionesTexto).trim();
         if (!texto || analizando) return;
+
+        const marcadores = detectarMarcadoresPlantilla(texto);
+        if (marcadores.length > 0) {
+            setErrorAnalisis(
+                `Reemplaza ${marcadores.length === 1 ? 'el texto de ejemplo' : 'los textos de ejemplo'} (${marcadores.join(', ')}) por nombres reales antes de analizar.`
+            );
+            if (!esRefinamiento) {
+                seleccionarMarcadorEnTextarea(marcadores[0], instruccionesTexto);
+            }
+            return;
+        }
 
         let docenteNuevo;
         if (!esRefinamiento && identidadDocente) {
@@ -612,7 +667,7 @@ export default function AsistenteAsignacionIA({
                                     key={ej.id}
                                     type="button"
                                     disabled={analizando}
-                                    onClick={() => actualizarInstrucciones(ej.texto)}
+                                    onClick={() => aplicarEjemploTexto(ej.texto)}
                                     className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-sape-burdeo transition-colors disabled:opacity-50"
                                 >
                                     {ej.titulo}
@@ -628,11 +683,15 @@ export default function AsistenteAsignacionIA({
                                 Instrucción o lista de profesores
                             </label>
                             <textarea
+                                ref={textareaInstruccionesRef}
                                 id="instrucciones-agente-ia"
                                 rows={4}
                                 value={instruccionesTexto}
                                 disabled={analizando}
-                                onChange={(e) => actualizarInstrucciones(e.target.value)}
+                                onChange={(e) => {
+                                    actualizarInstrucciones(e.target.value);
+                                    if (errorAnalisis) setErrorAnalisis('');
+                                }}
                                 onKeyDown={(e) => {
                                     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && instruccionesTexto.trim() && !analizando) {
                                         e.preventDefault();
@@ -642,6 +701,21 @@ export default function AsistenteAsignacionIA({
                                 placeholder="Escribe órdenes directas o pega una tabla/lista de profesores, cursos y asignaturas..."
                                 className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-sape-burdeo focus:ring-sape-burdeo/20"
                             />
+                            {marcadoresPendientes.length > 0 && (
+                                <div className="mt-2 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center gap-2 text-xs text-amber-900">
+                                    <span className="font-bold">Reemplaza por nombres reales:</span>
+                                    {marcadoresPendientes.map((marcador) => (
+                                        <button
+                                            key={marcador}
+                                            type="button"
+                                            onClick={() => seleccionarMarcadorEnTextarea(marcador)}
+                                            className="px-2 py-0.5 rounded-md font-mono text-[11px] font-bold bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 transition-colors"
+                                        >
+                                            {marcador}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                         </div>
 
                         {muestraIdentidad && (

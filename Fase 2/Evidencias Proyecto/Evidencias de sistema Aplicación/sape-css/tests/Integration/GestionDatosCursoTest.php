@@ -464,4 +464,62 @@ class GestionDatosCursoTest extends TestCase
             @unlink($rutaActualizada);
         }
     }
+
+    public function test_cp_016_borrado_de_excel_queda_auditado_en_historial_sin_bloquear_reimportacion(): void
+    {
+        $admin = User::factory()->create(['name' => 'Directora Auditora']);
+        $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
+        $this->actingAs($admin);
+
+        // 1. Subir 1° Medio B
+        $archivo1B = fn () => [
+            'archivo_excel' => new UploadedFile($this->excel1B, 'nomina_2026_1MB_original.xlsx', null, null, true),
+        ];
+        $this->postJson(route('admin.importar.revisar'), $archivo1B())->assertOk();
+        $this->post(route('admin.importar.store'), $archivo1B())->assertRedirect()->assertSessionHasNoErrors();
+
+        $curso1B = DB::table('cursos')->where('nivel', '1')->where('letra', 'B')->first();
+        $this->assertNotNull($curso1B);
+
+        // 2. Borrar el Excel del curso
+        $this->delete(route('admin.cursos.eliminarExcel', $curso1B->id))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('registro_bitacoras', [
+            'accion' => 'ELIMINAR_EXCEL_CURSO',
+            'user_id' => $admin->id,
+        ]);
+
+        // 3. Aunque 1° Medio B ya no está en cursos subidos, el borrado sí aparece en historialImportaciones
+        $propsDespuesBorrar = $this->get(route('admin.director'))->assertOk()->viewData('page')['props'];
+        $borrado = collect($propsDespuesBorrar['historialImportaciones'])->firstWhere('tipo', 'borrado');
+        $this->assertNotNull($borrado);
+        $this->assertSame('nomina_2026_1MB_original.xlsx', $borrado['archivo']);
+        $this->assertSame('Directora Auditora', $borrado['usuario']);
+        $this->assertContains('1° Medio B', $borrado['cursos']);
+        $this->assertGreaterThan(0, $borrado['filas_procesadas']);
+        $this->assertGreaterThan(0, $borrado['estudiantes_afectados']);
+
+        // Mover ligeramente atrás el borrado para orden cronológico determinista al reimportar
+        DB::table('registro_bitacoras')
+            ->where('accion', 'ELIMINAR_EXCEL_CURSO')
+            ->update([
+                'creadoEn' => now()->subMinutes(5),
+                'created_at' => now()->subMinutes(5),
+            ]);
+
+        // 4. Reimportar el mismo archivo (el SHA-256 quedó libre) y comprobar que ambos eventos conviven en el historial del curso
+        $this->postJson(route('admin.importar.revisar'), $archivo1B())->assertOk();
+        $this->post(route('admin.importar.store'), $archivo1B())->assertRedirect()->assertSessionHasNoErrors();
+
+        $propsReimport = $this->get(route('admin.director'))->assertOk()->viewData('page')['props'];
+        $item1B = collect($propsReimport['catalogoCursos'])->firstWhere('codigo', '1° Medio B');
+        $this->assertNotNull($item1B);
+        $this->assertTrue($item1B['subido']);
+        $this->assertSame('nomina_2026_1MB_original.xlsx', $item1B['archivo_excel']);
+        $this->assertCount(2, $item1B['historial_importaciones']);
+        $this->assertSame('subida', $item1B['historial_importaciones'][0]['tipo']);
+        $this->assertSame('borrado', $item1B['historial_importaciones'][1]['tipo']);
+    }
 }

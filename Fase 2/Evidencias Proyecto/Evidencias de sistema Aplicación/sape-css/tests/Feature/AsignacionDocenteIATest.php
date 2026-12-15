@@ -887,6 +887,177 @@ class AsignacionDocenteIATest extends TestCase
         $this->assertContains("asignatura:{$curso3A}:{$asigCienciasCiu}", $pares);
     }
 
+    public function test_rechaza_instruccion_con_marcadores_de_plantilla_entre_corchetes_sin_llamar_ia(): void
+    {
+        $admin = $this->crearAdministrador();
+        $this->crearCursoConAsignatura('1', 'A', 'Inglés');
+
+        Http::fake();
+
+        $this->actingAs($admin)
+            ->postJson('/admin/asignacion-ia/analizar', [
+                'instrucciones' => 'Reemplaza a Blanca High por [Docente nuevo o existente] en todas sus asignaturas y cursos actuales.',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['instrucciones']);
+
+        Http::assertNothingSent();
+    }
+
+    public function test_descarta_docente_con_nombre_de_marcador_de_plantilla_si_el_llm_lo_devuelve(): void
+    {
+        $admin = $this->crearAdministrador();
+        [$cursoId, $asigId] = $this->crearCursoConAsignatura('1', 'A', 'Inglés');
+
+        $jsonConMarcador = json_encode([
+            'resumen_ia' => 'Propuesta de reemplazo.',
+            'docentes_nuevos' => [
+                [
+                    'temp_id' => 'nuevo_1',
+                    'nombre' => 'Docente nuevo',
+                    'primer_apellido' => 'o existente',
+                    'segundo_apellido' => '',
+                    'correo_detectado' => '',
+                    'rol_inicial' => 'Profesor de Asignatura',
+                    'origen_excel' => '',
+                    'confianza' => 'media',
+                ],
+                [
+                    'temp_id' => 'nuevo_2',
+                    'nombre' => 'Nuevo',
+                    'primer_apellido' => 'Jefe',
+                    'segundo_apellido' => '1°A',
+                    'correo_detectado' => '',
+                    'rol_inicial' => 'Profesor Jefe',
+                    'origen_excel' => '',
+                    'confianza' => 'media',
+                ],
+            ],
+            'asignaciones' => [
+                [
+                    'profesor_ref' => 'nuevo_1',
+                    'profesor_nombre_detectado' => 'Docente nuevo o existente',
+                    'curso_id' => $cursoId,
+                    'tipo_rol' => 'asignatura',
+                    'asignatura_id' => $asigId,
+                    'confianza' => 'media',
+                ],
+                [
+                    'profesor_ref' => 'nuevo_2',
+                    'profesor_nombre_detectado' => 'Nuevo Jefe 1°A',
+                    'curso_id' => $cursoId,
+                    'tipo_rol' => 'jefe',
+                    'asignatura_id' => null,
+                    'confianza' => 'media',
+                ],
+            ],
+            'no_reconocidos' => [],
+        ], JSON_UNESCAPED_UNICODE);
+
+        Http::fake([
+            '*' => Http::response([
+                'choices' => [[
+                    'message' => ['content' => $jsonConMarcador],
+                    'finish_reason' => 'stop',
+                ]],
+                'usage' => ['prompt_tokens' => 100, 'completion_tokens' => 80, 'total_tokens' => 180],
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->postJson('/admin/asignacion-ia/analizar', [
+                'instrucciones' => 'Reemplaza a Blanca High en Inglés de 1° Medio A.',
+            ])
+            ->assertOk();
+
+        $data = $response->json();
+        $this->assertCount(0, $data['docentes_nuevos']);
+        $this->assertCount(0, $data['asignaciones']);
+        $this->assertCount(2, $data['no_reconocidos']);
+    }
+
+    public function test_asignar_jefaturas_vacantes_envia_vacantes_y_devuelve_sin_cambios_cuando_esta_cubierto(): void
+    {
+        $admin = $this->crearAdministrador();
+        $docenteConJefatura = $this->crearDocente('Elías Soto Carrasco', 'elias.soto@colegio.cl', 'Profesor Jefe');
+        $docenteSinJefatura = $this->crearDocente('Camila Rojas Medina', 'camila.rojas@colegio.cl', 'Profesor de Asignatura');
+
+        [$curso1A] = $this->crearCursoConAsignatura('1', 'A', 'Matemática');
+        [$curso1B] = $this->crearCursoConAsignatura('1', 'B', 'Matemática');
+        DB::table('cursos')->where('id', $curso1B)->update(['profesor_jefe_id' => $docenteConJefatura->id]);
+
+        $jsonPropuesta = json_encode([
+            'resumen_ia' => 'Se propuso a Camila Rojas Medina como Profesor Jefe de 1°A.',
+            'docentes_nuevos' => [],
+            'asignaciones' => [
+                [
+                    'profesor_ref' => (string) $docenteSinJefatura->id,
+                    'profesor_nombre_detectado' => 'Camila Rojas Medina',
+                    'curso' => '1°A',
+                    'tipo_rol' => 'jefe',
+                    'asignatura' => null,
+                    'confianza' => 'alta',
+                ],
+            ],
+            'no_reconocidos' => [],
+        ], JSON_UNESCAPED_UNICODE);
+
+        $jsonSinVacantes = json_encode([
+            'resumen_ia' => 'Todos los cursos del año ya tienen Profesor Jefe asignado.',
+            'docentes_nuevos' => [],
+            'asignaciones' => [],
+            'no_reconocidos' => [],
+        ], JSON_UNESCAPED_UNICODE);
+
+        Http::fake([
+            '*' => Http::sequence()
+                ->push([
+                    'choices' => [[
+                        'message' => ['content' => $jsonPropuesta],
+                        'finish_reason' => 'stop',
+                    ]],
+                    'usage' => ['prompt_tokens' => 120, 'completion_tokens' => 60, 'total_tokens' => 180],
+                ], 200)
+                ->push([
+                    'choices' => [[
+                        'message' => ['content' => $jsonSinVacantes],
+                        'finish_reason' => 'stop',
+                    ]],
+                    'usage' => ['prompt_tokens' => 120, 'completion_tokens' => 40, 'total_tokens' => 160],
+                ], 200),
+        ]);
+
+        $prompt = 'Revisa los cursos que aún no tienen Profesor Jefe y propón docentes existentes sin jefatura actual para asumirlos.';
+
+        $res1 = $this->actingAs($admin)
+            ->postJson('/admin/asignacion-ia/analizar', ['instrucciones' => $prompt])
+            ->assertOk()
+            ->json();
+
+        $this->assertCount(0, $res1['docentes_nuevos']);
+        $this->assertCount(1, $res1['asignaciones']);
+        $this->assertSame((string) $docenteSinJefatura->id, $res1['asignaciones'][0]['profesor_ref']);
+        $this->assertSame($curso1A, $res1['asignaciones'][0]['curso_id']);
+        $this->assertSame('jefe', $res1['asignaciones'][0]['tipo_rol']);
+        $this->assertSame([], $res1['asignaciones'][0]['conflictos']);
+
+        // Cubrir 1°A y verificar que el prompt informa "Cursos sin Profesor Jefe: ninguno"
+        DB::table('cursos')->where('id', $curso1A)->update(['profesor_jefe_id' => $docenteSinJefatura->id]);
+
+        $res2 = $this->actingAs($admin)
+            ->postJson('/admin/asignacion-ia/analizar', ['instrucciones' => $prompt])
+            ->assertOk()
+            ->json();
+
+        $this->assertCount(0, $res2['docentes_nuevos']);
+        $this->assertCount(0, $res2['asignaciones']);
+        Http::assertSent(function ($request) {
+            $sys = (string) ($request->data()['messages'][0]['content'] ?? '');
+
+            return str_contains($sys, 'Cursos sin Profesor Jefe: ninguno');
+        });
+    }
+
     private function crearAdministrador(): User
     {
         $admin = User::factory()->create();

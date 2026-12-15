@@ -68,6 +68,74 @@ class AgenteAsignacionIAService
         private readonly ExtractorExcelDocenteService $extractorExcel
     ) {}
 
+    public function detectarMarcadoresPlantilla(string $instrucciones): array
+    {
+        if (! preg_match_all('/\[([^\[\]\r\n]{2,60})\]/u', $instrucciones, $coincidencias)) {
+            return [];
+        }
+
+        $encontrados = [];
+        foreach ($coincidencias[0] as $indice => $completo) {
+            $interior = $this->asignacionService->normalizarTexto((string) $coincidencias[1][$indice]);
+            if ($interior === '') {
+                continue;
+            }
+            if (preg_match('/\b(docente|profesor|profesora|nombre|apellido|curso|asignatura|materia|reemplazo|nuevo|nueva|actual|existente)\b/', $interior) === 1) {
+                $encontrados[$completo] = true;
+            }
+        }
+
+        return array_keys($encontrados);
+    }
+
+    public function esNombreMarcadorPlantilla(string $nombreCompleto): bool
+    {
+        $limpio = trim($nombreCompleto);
+        if ($limpio === '') {
+            return false;
+        }
+        if (str_contains($limpio, '[') || str_contains($limpio, ']')) {
+            return true;
+        }
+
+        $norm = $this->asignacionService->normalizarTexto($limpio);
+        $frasesPlantilla = [
+            'docente nuevo o existente',
+            'docente nuevo',
+            'docente existente',
+            'docente actual',
+            'nombre del docente',
+            'nombre docente',
+            'nombre del profesor',
+            'nombre profesor',
+            'profesor nuevo o existente',
+            'profesor nuevo',
+            'profesor existente',
+            'profesor actual',
+            'nuevo o existente',
+            'nuevo docente',
+            'nuevo profesor',
+            'nuevo jefe',
+            'docente reemplazo',
+            'profesor reemplazo',
+            'reemplazo',
+            'por definir',
+            'sin asignar',
+            'vacante',
+            'pendiente',
+        ];
+
+        if (in_array($norm, $frasesPlantilla, true)) {
+            return true;
+        }
+
+        // Detecta nombres ficticios genéricos como "Nuevo Jefe 1°A", "Docente 1", "Profesor Vacante"
+        return preg_match(
+            '/^(?:nuevo|nueva|docente|profesor|profesora|jefe|reemplazo|vacante)\s+(?:jefe|docente|profesor|profesora|reemplazo|vacante|asignatura|pendiente|por definir|[1-4]\s*(?:°|º|m)?\s*[a-f]\b|[0-9]+\b)/u',
+            $norm
+        ) === 1;
+    }
+
     public function requiereIdentidadDocente(string $instrucciones): bool
     {
         $texto = Str::lower(Str::ascii(trim($instrucciones)));
@@ -453,6 +521,7 @@ class AgenteAsignacionIAService
 
         $gruposCurriculares = [];
         $cursosSinJefe = [];
+        $vacantesPorCurso = [];
         $subsectoresPendientes = 0;
 
         foreach ($catalogo['cursos'] as $curso) {
@@ -469,9 +538,20 @@ class AgenteAsignacionIAService
                 ->values()
                 ->all();
 
-            $subsectoresPendientes += $curso->asignaturas
+            $sinDocente = $curso->asignaturas
                 ->filter(static fn ($a) => empty($a->pivot?->profesor_id))
-                ->count();
+                ->pluck('nombre')
+                ->map(static fn ($n) => trim((string) $n))
+                ->filter()
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+
+            $subsectoresPendientes += count($sinDocente);
+            if ($sinDocente !== []) {
+                $vacantesPorCurso[] = "{$etq} (".implode(', ', $sinDocente).')';
+            }
 
             $claveGrupo = implode('|', $nombresAsig);
             if (! isset($gruposCurriculares[$claveGrupo])) {
@@ -490,8 +570,9 @@ class AgenteAsignacionIAService
             $lineasCurriculo[] = "- Cursos [{$cursosTxt}] imparten: {$asigTxt}";
         }
         $bloqueCurriculo = $lineasCurriculo !== [] ? implode("\n", $lineasCurriculo) : '(sin cursos cargados)';
+        $detalleVacantes = $vacantesPorCurso !== [] ? implode('; ', $vacantesPorCurso) : 'ninguno';
         $resumenVacantes = 'Cursos sin Profesor Jefe: '.($cursosSinJefe !== [] ? implode(', ', $cursosSinJefe) : 'ninguno')
-            ." | Subsectores sin docente asignado: {$subsectoresPendientes}";
+            ." | Subsectores sin docente asignado ({$subsectoresPendientes}): {$detalleVacantes}";
 
         $anioCatalogo = (int) ($catalogo['anio_escolar'] ?? now()->year);
 
@@ -502,8 +583,8 @@ AÑO ESCOLAR ACTIVO DE TRABAJO: {$anioCatalogo} (todas las asignaciones se aplic
 REGLAS:
 1. Solo JSON válido (sin markdown ni texto fuera del JSON).
 2. Si un docente ya existe en PROFESORES (por correo o nombre), usa su ID numérico en `profesor_ref` y NO lo pongas en `docentes_nuevos`.
-3. Si NO existe, agrégalo en `docentes_nuevos` con `temp_id` (`nuevo_1`, `nuevo_2`...), separando `nombre`, `primer_apellido`, `segundo_apellido` (vacío si falta) y `correo_detectado` (correo real del texto/Excel o `""`). Usa ese `temp_id` en `asignaciones[].profesor_ref`.
-4. MUY IMPORTANTE: Si el Director pide crear o asignar profesores DE ASIGNATURA / DE MATERIAS (incluso pidiendo materias "al azar" o "las que estimes pertinentes" sin especificar cursos), DEBES crear al menos una fila real en `asignaciones[]` para cada docente eligiendo un curso del GRUPO CURRICULAR que SÍ imparta esa asignatura exacta. Solo deja `asignaciones: []` si el usuario entrega una lista pura de nombres/correos sin pedir materias ni jefaturas.
+3. Si NO existe en PROFESORES, agrégalo en `docentes_nuevos` con `temp_id` (`nuevo_1`, `nuevo_2`...), separando `nombre`, `primer_apellido`, `segundo_apellido` (vacío si falta) y `correo_detectado` (correo real del texto/Excel o `""`). Usa ese `temp_id` en `asignaciones[].profesor_ref`. NUNCA inventes nombres genéricos de relleno como "Nuevo Jefe 1°A", "Docente Nuevo", "Profesor 1", "Vacante" o "Por definir": para cubrir vacantes o proponer reemplazos/jefaturas, elige SIEMPRE docentes reales de PROFESORES EXISTENTES (para Profesor Jefe, elige docentes distintos que aún no tengan `Jefe:` en su carga actual, máximo 1 jefatura por docente en el mismo año). Solo crea entradas en `docentes_nuevos` cuando el Director o el Excel entreguen nombres y apellidos reales (o pidan explícitamente crear docentes nuevos).
+4. MUY IMPORTANTE: Si el Director pide crear o asignar profesores DE ASIGNATURA / DE MATERIAS (incluso pidiendo materias "al azar" o "las que estimes pertinentes" sin especificar cursos), DEBES crear al menos una fila real en `asignaciones[]` para cada docente eligiendo un curso del GRUPO CURRICULAR que SÍ imparta esa asignatura exacta. Cuando pida cubrir vacantes, materias sin profesor o jefaturas vacantes, propone ÚNICAMENTE los cursos/subsectores listados en VACANTES ACTUALES sin sobrescribir cursos o jefaturas que ya tienen docente asignado (salvo que pida explícitamente reemplazar a alguien); si en VACANTES ACTUALES figura `ninguno` para lo solicitado, responde con `docentes_nuevos: []` y `asignaciones: []` explicándolo en `resumen_ia`. Solo deja `asignaciones: []` si ya no hay vacantes o si el usuario entrega una lista pura de nombres/correos sin pedir materias ni jefaturas.
 5. Usa EXCLUSIVAMENTE asignaturas que pertenezcan al grupo curricular del curso elegido: NUNCA asignes electivos o ramos de 3°/4° Medio (Filosofía, Filosofía Política, Física, Química, Biología Celular, Ciencias del Ejercicio, Ciencias de la Salud, Límites, Probabilidades, Geometría 3D, Diseño, etc.) a cursos de 1° o 2° Medio. Verifica que la asignatura figure en el mismo bloque del curso en CURSOS Y ASIGNATURAS.
 6. Cuando un docente tenga varios cursos y/o asignaturas, agrúpalos en formato compacto usando `cursos: ["1°A","1°B",...]` y/o `asignaturas: ["..."]` con códigos cortos de curso y nombres exactos de asignatura (el sistema expandirá automáticamente cada combinación válida del currículo); usa `curso` y `asignatura` simples cuando sea un único elemento.
 7. Si mencionan explícitamente un curso o asignatura que NO existe en el catálogo, colócalo en `no_reconocidos` con `origen_excel` y `motivo`.
@@ -779,6 +860,8 @@ PROMPT;
         // 1. Resolver docentes nuevos y deduplicar contra BD
         $docentesNuevosValidados = [];
         $mapaTempARefReal = [];
+        $tempsDescartadosPorPlantilla = [];
+        $noReconocidosPlantilla = [];
         $correosReservados = [];
         $dedupNuevosPorClave = [];
         $contadorLimpio = 0;
@@ -806,6 +889,19 @@ PROMPT;
             $nombreNorm = $this->asignacionService->normalizarTexto($nombreCompleto);
 
             if ($nombreNorm === '' && $correoDetectado === '') {
+                continue;
+            }
+
+            if ($this->esNombreMarcadorPlantilla($nombreCompleto)) {
+                if ($origTemp !== '') {
+                    $tempsDescartadosPorPlantilla[$origTemp] = $nombreCompleto;
+                }
+                $noReconocidosPlantilla[] = [
+                    'origen_excel' => $origen,
+                    'fragmento' => $nombreCompleto,
+                    'motivo' => 'Corresponde a un texto de ejemplo de plantilla y no a un docente real.',
+                ];
+
                 continue;
             }
 
@@ -883,7 +979,7 @@ PROMPT;
         }
 
         // 2. Resolver y validar asignaciones propuestas
-        $noReconocidos = [];
+        $noReconocidos = $noReconocidosPlantilla;
         foreach (($cruda['no_reconocidos'] ?? []) as $nr) {
             if (! is_array($nr)) {
                 continue;
@@ -919,6 +1015,12 @@ PROMPT;
             // Resolver docente
             $profRefRaw = trim((string) ($item['profesor_ref'] ?? ''));
             $profNombreDet = trim((string) ($item['profesor_nombre_detectado'] ?? ''));
+            if (
+                ($profRefRaw !== '' && isset($tempsDescartadosPorPlantilla[$profRefRaw]))
+                || $this->esNombreMarcadorPlantilla($profNombreDet)
+            ) {
+                continue;
+            }
             $profRef = $mapaTempARefReal[$profRefRaw] ?? $profRefRaw;
 
             $profEsNuevo = isset($docentesNuevosValidados[$profRef]);
