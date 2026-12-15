@@ -7,6 +7,7 @@ use App\Models\Curso;
 use App\Models\User;
 use App\Services\AsignacionDocenteService;
 use App\Services\TemporadaEscolarService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -119,27 +120,42 @@ class DashboardController extends Controller
             $estudiantesResumenPorCurso[$cursoId] = array_values($mapaEstudiantes);
         }
 
-        // Vínculo exacto de archivo Excel por curso mediante tabla pivote (con respaldo por nombre + año)
-        $importacionPorCursoId = $cursoIds !== []
+        // Vínculo exacto de archivos Excel por curso mediante tabla pivote (con respaldo para cargas heredadas)
+        $importacionesPorCursoId = $cursoIds !== []
             ? DB::table('importacion_excel_curso')
                 ->join('importacion_excels', 'importacion_excel_curso.importacion_excel_id', '=', 'importacion_excels.id')
                 ->whereIn('importacion_excel_curso.curso_id', $cursoIds)
                 ->where('importacion_excels.estadoImportacion', 'PROCESADA')
                 ->orderByDesc('importacion_excels.finalizadaEn')
-                ->get(['importacion_excel_curso.curso_id', 'importacion_excels.archivoOriginal', 'importacion_excels.finalizadaEn'])
-                ->unique('curso_id')
-                ->keyBy('curso_id')
+                ->orderByDesc('importacion_excels.created_at')
+                ->get([
+                    'importacion_excel_curso.curso_id',
+                    'importacion_excels.id as importacion_id',
+                    'importacion_excels.archivoOriginal',
+                    'importacion_excels.finalizadaEn',
+                    'importacion_excels.created_at',
+                    'importacion_excels.filasProcesadas',
+                ])
+                ->groupBy('curso_id')
             : collect();
+
+        $importacionesConPivote = DB::table('importacion_excel_curso')
+            ->distinct()
+            ->pluck('importacion_excel_id')
+            ->map(static fn ($id) => (string) $id)
+            ->flip();
 
         $importacionesProcesadas = DB::table('importacion_excels')
             ->where('estadoImportacion', 'PROCESADA')
             ->orderByDesc('finalizadaEn')
-            ->get();
+            ->orderByDesc('created_at')
+            ->get(['id', 'archivoOriginal', 'finalizadaEn', 'created_at', 'filasProcesadas']);
 
         $cursosEnriquecidos = $cursosModel->map(function (Curso $curso) use (
             $matriculasPorCurso,
             $statsCalificacionesPorCurso,
-            $importacionPorCursoId,
+            $importacionesPorCursoId,
+            $importacionesConPivote,
             $importacionesProcesadas
         ) {
             $estudiantesCount = (int) ($matriculasPorCurso[$curso->id] ?? 0);
@@ -149,37 +165,125 @@ class DashboardController extends Controller
                 ? round((float) $statCal->promedio_curso, 1)
                 : null;
 
-            $importacionAsociada = $importacionPorCursoId->get($curso->id);
-            if (! $importacionAsociada) {
-                $patronAnio1 = "{$curso->anioEscolar}_{$curso->nivel}M{$curso->letra}";
-                $patronAnio2 = "{$curso->anioEscolar}_{$curso->nivel}{$curso->letra}";
-                $patron1 = "_{$curso->nivel}M{$curso->letra}";
-                $patron2 = "_{$curso->nivel}{$curso->letra}";
+            $registrosHistorial = [];
+            $filasPivote = $importacionesPorCursoId->get($curso->id, collect());
+            foreach ($filasPivote as $fila) {
+                $impId = (string) $fila->importacion_id;
+                $fechaCruda = $fila->finalizadaEn ?? $fila->created_at;
+                $registrosHistorial[$impId] = [
+                    'id' => $impId,
+                    'archivo' => (string) $fila->archivoOriginal,
+                    'fecha' => $this->formatearFechaIso($fechaCruda ? (string) $fechaCruda : null),
+                    'fecha_orden' => (string) ($fechaCruda ?? ''),
+                    'filas_procesadas' => (int) ($fila->filasProcesadas ?? 0),
+                ];
+            }
 
-                $importacionAsociada = $importacionesProcesadas->first(function ($imp) use ($patronAnio1, $patronAnio2) {
+            // Respaldo para importaciones heredadas sin registro en tabla pivote
+            $patronAnio1 = strtoupper("{$curso->anioEscolar}_{$curso->nivel}M{$curso->letra}");
+            $patronAnio2 = strtoupper("{$curso->anioEscolar}_{$curso->nivel}{$curso->letra}");
+            $patron1 = strtoupper("_{$curso->nivel}M{$curso->letra}");
+            $patron2 = strtoupper("_{$curso->nivel}{$curso->letra}");
+
+            $coincidenciasHeredadas = $importacionesProcesadas->filter(function ($imp) use (
+                $importacionesConPivote,
+                $patronAnio1,
+                $patronAnio2
+            ) {
+                if ($importacionesConPivote->has((string) $imp->id)) {
+                    return false;
+                }
+                $nombre = strtoupper((string) $imp->archivoOriginal);
+
+                return str_contains($nombre, $patronAnio1) || str_contains($nombre, $patronAnio2);
+            });
+
+            if ($registrosHistorial === [] && $coincidenciasHeredadas->isEmpty()) {
+                $coincidenciasHeredadas = $importacionesProcesadas->filter(function ($imp) use (
+                    $importacionesConPivote,
+                    $patron1,
+                    $patron2
+                ) {
+                    if ($importacionesConPivote->has((string) $imp->id)) {
+                        return false;
+                    }
                     $nombre = strtoupper((string) $imp->archivoOriginal);
 
-                    return str_contains($nombre, strtoupper($patronAnio1)) || str_contains($nombre, strtoupper($patronAnio2));
-                }) ?? $importacionesProcesadas->first(function ($imp) use ($patron1, $patron2) {
-                    $nombre = strtoupper((string) $imp->archivoOriginal);
-
-                    return str_contains($nombre, strtoupper($patron1)) || str_contains($nombre, strtoupper($patron2));
+                    return str_contains($nombre, $patron1) || str_contains($nombre, $patron2);
                 });
             }
+
+            foreach ($coincidenciasHeredadas as $imp) {
+                $impId = (string) $imp->id;
+                if (isset($registrosHistorial[$impId])) {
+                    continue;
+                }
+                $fechaCruda = $imp->finalizadaEn ?? $imp->created_at;
+                $registrosHistorial[$impId] = [
+                    'id' => $impId,
+                    'archivo' => (string) $imp->archivoOriginal,
+                    'fecha' => $this->formatearFechaIso($fechaCruda ? (string) $fechaCruda : null),
+                    'fecha_orden' => (string) ($fechaCruda ?? ''),
+                    'filas_procesadas' => (int) ($imp->filasProcesadas ?? 0),
+                ];
+            }
+
+            $historialCurso = array_values($registrosHistorial);
+            usort($historialCurso, static fn (array $a, array $b) => strcmp($b['fecha_orden'], $a['fecha_orden']));
+            $historialCurso = array_map(static fn (array $item) => [
+                'id' => $item['id'],
+                'archivo' => $item['archivo'],
+                'fecha' => $item['fecha'],
+                'filas_procesadas' => $item['filas_procesadas'],
+            ], $historialCurso);
+
+            $importacionReciente = $historialCurso[0] ?? null;
 
             $curso->setAttribute('estudiantes_count', $estudiantesCount);
             $curso->setAttribute('calificaciones_count', $calificacionesCount);
             $curso->setAttribute('promedio_curso', $promedio);
             $curso->setAttribute('profesor_jefe_nombre', $curso->profesorJefe?->name);
             $curso->setAttribute('profesor_jefe_email', $curso->profesorJefe?->email);
-            $curso->setAttribute('archivo_excel', $importacionAsociada?->archivoOriginal);
-            $curso->setAttribute('fecha_importacion', $importacionAsociada?->finalizadaEn ?? $curso->updated_at?->toDateTimeString());
+            $curso->setAttribute('archivo_excel', $importacionReciente['archivo'] ?? null);
+            $curso->setAttribute(
+                'fecha_importacion',
+                $importacionReciente['fecha'] ?? $this->formatearFechaIso($curso->updated_at?->toDateTimeString())
+            );
+            $curso->setAttribute('historial_importaciones', $historialCurso);
 
             return $curso;
         })
             // Solo considerar cursos que realmente tienen datos cargados como "subidos"
             ->filter(fn ($c) => $c->estudiantes_count > 0 || $c->calificaciones_count > 0)
             ->values();
+
+        // Historial consolidado de subidas del año seleccionado (ordenado de más reciente a más antiguo)
+        $historialConsolidadoMapa = [];
+        foreach ($cursosEnriquecidos as $cursoItem) {
+            $codigoCurso = "{$cursoItem->nivel}° Medio ".strtoupper((string) $cursoItem->letra);
+            $listaHistorial = is_array($cursoItem->historial_importaciones) ? $cursoItem->historial_importaciones : [];
+            foreach ($listaHistorial as $indice => $reg) {
+                $impId = (string) $reg['id'];
+                if (! isset($historialConsolidadoMapa[$impId])) {
+                    $historialConsolidadoMapa[$impId] = [
+                        'id' => $impId,
+                        'archivo' => $reg['archivo'],
+                        'fecha' => $reg['fecha'],
+                        'filas_procesadas' => (int) ($reg['filas_procesadas'] ?? 0),
+                        'cursos' => [],
+                        'es_ultima_algun_curso' => false,
+                    ];
+                }
+                if (! in_array($codigoCurso, $historialConsolidadoMapa[$impId]['cursos'], true)) {
+                    $historialConsolidadoMapa[$impId]['cursos'][] = $codigoCurso;
+                }
+                if ($indice === 0) {
+                    $historialConsolidadoMapa[$impId]['es_ultima_algun_curso'] = true;
+                }
+            }
+        }
+        $historialImportaciones = array_values($historialConsolidadoMapa);
+        usort($historialImportaciones, static fn (array $a, array $b) => strcmp((string) ($b['fecha'] ?? ''), (string) ($a['fecha'] ?? '')));
 
         // Catálogo oficial de los 12 cursos de Enseñanza Media (1° a 4° Medio, letras A, B, C) para el año seleccionado
         $catalogoCursos = [];
@@ -208,6 +312,7 @@ class DashboardController extends Controller
                     'profesor_jefe_email' => $cursoSubido?->profesor_jefe_email,
                     'archivo_excel' => $cursoSubido?->archivo_excel,
                     'fecha_importacion' => $cursoSubido?->fecha_importacion,
+                    'historial_importaciones' => $cursoSubido?->historial_importaciones ?? [],
                     'estudiantes' => $cursoSubido ? ($estudiantesResumenPorCurso[$cursoSubido->id] ?? []) : [],
                 ];
             }
@@ -234,6 +339,7 @@ class DashboardController extends Controller
                     'profesor_jefe_email' => $cursoExtra->profesor_jefe_email,
                     'archivo_excel' => $cursoExtra->archivo_excel,
                     'fecha_importacion' => $cursoExtra->fecha_importacion,
+                    'historial_importaciones' => $cursoExtra->historial_importaciones ?? [],
                     'estudiantes' => $estudiantesResumenPorCurso[$cursoExtra->id] ?? [],
                 ];
             }
@@ -243,6 +349,7 @@ class DashboardController extends Controller
             'profesores' => $this->obtenerProfesores(),
             'cursos' => $cursosEnriquecidos,
             'catalogoCursos' => $catalogoCursos,
+            'historialImportaciones' => $historialImportaciones,
             'asignaturas' => Asignatura::all(),
             'temporadaActual' => [
                 'anio' => $anioSeleccionado,
@@ -571,5 +678,14 @@ class DashboardController extends Controller
         }
 
         return back()->with('success', '¡Asignación de carga académica guardada correctamente!');
+    }
+
+    private function formatearFechaIso(?string $valor): ?string
+    {
+        if ($valor === null || trim($valor) === '') {
+            return null;
+        }
+
+        return Carbon::parse($valor, config('app.timezone'))->toIso8601String();
     }
 }

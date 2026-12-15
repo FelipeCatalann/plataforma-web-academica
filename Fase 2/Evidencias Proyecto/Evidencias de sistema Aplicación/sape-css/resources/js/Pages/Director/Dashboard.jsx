@@ -321,11 +321,30 @@ const IconoAsignatura = ({ tipo, semilla = 0 }) => {
     }
 };
 
+const formatearFechaImportacion = (valor) => {
+    if (!valor) return 'Sin registro';
+    const texto = String(valor).trim();
+    const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(texto)
+        ? `${texto.replace(' ', 'T')}Z`
+        : texto;
+    const fecha = new Date(iso);
+    if (Number.isNaN(fecha.getTime())) return texto;
+
+    return new Intl.DateTimeFormat('es-CL', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    }).format(fecha);
+};
+
 export default function PanelDirector({
     auth,
     profesores = [],
     cursos = [],
     catalogoCursos = [],
+    historialImportaciones = [],
     asignaturas = [],
     temporadaActual = null,
     aniosDisponibles = [],
@@ -376,10 +395,28 @@ export default function PanelDirector({
     const [errorGlobal, setErrorGlobal] = useState('');
     const [cursoPorBorrar, setCursoPorBorrar] = useState(null);
     const [borrandoCursoId, setBorrandoCursoId] = useState(null);
+    const [modalHistorialOpen, setModalHistorialOpen] = useState(false);
+    const [filtroHistorialCurso, setFiltroHistorialCurso] = useState('TODOS');
     const [cursoSugeridoImportacion, setCursoSugeridoImportacion] = useState(null);
     const [modalCorreoOpen, setModalCorreoOpen] = useState(false);
     const [destinatarioCorreoDirector, setDestinatarioCorreoDirector] = useState(null);
     const [cursoCorreoDirector, setCursoCorreoDirector] = useState(null);
+
+    const abrirHistorialSubidas = (codigoCurso = 'TODOS') => {
+        setFiltroHistorialCurso(codigoCurso || 'TODOS');
+        setModalHistorialOpen(true);
+    };
+
+    useEffect(() => {
+        if (!modalHistorialOpen) return undefined;
+        const onKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                setModalHistorialOpen(false);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [modalHistorialOpen]);
 
     const abrirCorreoDirector = (destinatario = null, cursoCtx = null) => {
         setDestinatarioCorreoDirector(destinatario || { tipo: 'equipo_docente' });
@@ -868,6 +905,8 @@ export default function PanelDirector({
                 promedio_curso: c.promedio_curso ?? null,
                 profesor_jefe_nombre: c.profesor_jefe_nombre ?? null,
                 archivo_excel: c.archivo_excel ?? null,
+                fecha_importacion: c.fecha_importacion ?? null,
+                historial_importaciones: Array.isArray(c.historial_importaciones) ? c.historial_importaciones : [],
                 estudiantes: c.estudiantes || [] 
             }));
 
@@ -1004,6 +1043,69 @@ export default function PanelDirector({
             ].filter(d => d.value > 0),
         };
     }, [catalogoCursos, cursos]);
+
+    const historialConsolidado = useMemo(() => {
+        if (Array.isArray(historialImportaciones) && historialImportaciones.length > 0) {
+            return historialImportaciones;
+        }
+        return cursosSubidos
+            .filter((item) => item.archivo_excel || item.fecha_importacion)
+            .map((item) => ({
+                id: `${item.curso_id || item.codigo}-actual`,
+                archivo:
+                    item.archivo_excel ||
+                    `nomina_calificaciones_${item.anioEscolar}_${item.nivel}M${item.letra}.xlsx`,
+                fecha: item.fecha_importacion || null,
+                filas_procesadas: Number(item.calificaciones_count || 0),
+                cursos: [item.codigo],
+                es_ultima_algun_curso: true,
+            }))
+            .sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+    }, [historialImportaciones, cursosSubidos]);
+
+    const registrosHistorialFiltrados = useMemo(() => {
+        if (filtroHistorialCurso === 'TODOS') {
+            return historialConsolidado.map((item) => ({
+                ...item,
+                es_mas_reciente: Boolean(item.es_ultima_algun_curso),
+            }));
+        }
+
+        const cursoObjetivo = cursosSubidos.find((item) => item.codigo === filtroHistorialCurso);
+        const historialCurso = Array.isArray(cursoObjetivo?.historial_importaciones)
+            ? cursoObjetivo.historial_importaciones
+            : [];
+
+        if (historialCurso.length > 0) {
+            return historialCurso.map((reg, indice) => ({
+                ...reg,
+                cursos: [cursoObjetivo.codigo],
+                es_mas_reciente: indice === 0,
+            }));
+        }
+
+        if (cursoObjetivo && (cursoObjetivo.archivo_excel || cursoObjetivo.fecha_importacion)) {
+            return [
+                {
+                    id: `${cursoObjetivo.curso_id || cursoObjetivo.codigo}-actual`,
+                    archivo:
+                        cursoObjetivo.archivo_excel ||
+                        `nomina_calificaciones_${cursoObjetivo.anioEscolar}_${cursoObjetivo.nivel}M${cursoObjetivo.letra}.xlsx`,
+                    fecha: cursoObjetivo.fecha_importacion || null,
+                    filas_procesadas: Number(cursoObjetivo.calificaciones_count || 0),
+                    cursos: [cursoObjetivo.codigo],
+                    es_mas_reciente: true,
+                },
+            ];
+        }
+
+        return historialConsolidado
+            .filter((item) => Array.isArray(item.cursos) && item.cursos.includes(filtroHistorialCurso))
+            .map((item, indice) => ({
+                ...item,
+                es_mas_reciente: indice === 0,
+            }));
+    }, [filtroHistorialCurso, historialConsolidado, cursosSubidos]);
 
     const confirmarBorradoCurso = () => {
         if (!cursoPorBorrar || !cursoPorBorrar.curso_id) return;
@@ -3313,16 +3415,33 @@ export default function PanelDirector({
                                             Visualiza qué cursos tienen su archivo Excel cargado actualmente, cuáles están disponibles para subir y elimina datos de cursos cuando necesites reiniciar su carga.
                                         </p>
                                     </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setCursoSugeridoImportacion(null);
-                                            setVistaActiva('importar');
-                                        }}
-                                        className="bg-sape-burdeo text-sape-amarillo px-5 py-2.5 rounded-xl text-sm font-bold shadow-sm hover:bg-sape-burdeo-hover transition-all hover:-translate-y-0.5 whitespace-nowrap self-start sm:self-auto"
-                                    >
-                                        Subir Nuevo Excel
-                                    </button>
+                                    <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+                                        <button
+                                            type="button"
+                                            onClick={() => abrirHistorialSubidas('TODOS')}
+                                            className="inline-flex items-center gap-2 bg-white border border-slate-300 text-slate-800 hover:bg-slate-100 px-4 py-2.5 rounded-xl text-sm font-bold shadow-sm transition-colors whitespace-nowrap"
+                                        >
+                                            <svg className="w-4 h-4 text-sape-burdeo shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                            </svg>
+                                            <span>Historial de Subidas</span>
+                                            {historialConsolidado.length > 0 && (
+                                                <span className="px-1.5 py-0.5 rounded-md text-[11px] font-extrabold bg-slate-100 text-slate-700 tabular-nums">
+                                                    {historialConsolidado.length}
+                                                </span>
+                                            )}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setCursoSugeridoImportacion(null);
+                                                setVistaActiva('importar');
+                                            }}
+                                            className="bg-sape-burdeo text-sape-amarillo px-5 py-2.5 rounded-xl text-sm font-bold shadow-sm hover:bg-sape-burdeo-hover transition-all hover:-translate-y-0.5 whitespace-nowrap"
+                                        >
+                                            Subir Nuevo Excel
+                                        </button>
+                                    </div>
                                 </motion.div>
 
                                 {/* BARRA DE ESTADO RÁPIDO */}
@@ -3503,20 +3622,41 @@ export default function PanelDirector({
                                                                         `nomina_calificaciones_${item.anioEscolar}_${item.nivel}M${item.letra}.xlsx`}
                                                                 </span>
                                                             </p>
+                                                            <p className="flex justify-between items-center">
+                                                                <span className="text-slate-400 font-semibold">Última subida:</span>
+                                                                <span className="font-semibold text-slate-700 tabular-nums">
+                                                                    {formatearFechaImportacion(item.fecha_importacion)}
+                                                                </span>
+                                                            </p>
                                                         </div>
                                                     </div>
 
-                                                    <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+                                                    <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => abrirHistorialSubidas(item.codigo)}
+                                                            className="inline-flex items-center justify-center gap-1.5 bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 font-bold text-xs px-3 py-2 rounded-xl transition-colors shrink-0"
+                                                        >
+                                                            <svg className="w-3.5 h-3.5 text-sape-burdeo shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                            </svg>
+                                                            <span>
+                                                                Historial
+                                                                {Array.isArray(item.historial_importaciones) && item.historial_importaciones.length > 0
+                                                                    ? ` (${item.historial_importaciones.length})`
+                                                                    : ''}
+                                                            </span>
+                                                        </button>
                                                         {esTemporadaCerrada ? (
-                                                            <span className="text-xs font-bold text-slate-500">
-                                                                Temporada cerrada (protegido)
+                                                            <span className="flex-1 text-right text-xs font-bold text-slate-500">
+                                                                Temporada cerrada
                                                             </span>
                                                         ) : (
                                                             <button
                                                                 type="button"
                                                                 onClick={() => setCursoPorBorrar(item)}
                                                                 disabled={borrandoCursoId === item.curso_id}
-                                                                className="w-full inline-flex items-center justify-center gap-2 bg-white border border-red-300 text-red-700 hover:bg-red-600 hover:text-white hover:border-red-600 font-bold text-xs px-4 py-2 rounded-xl transition-colors disabled:opacity-50"
+                                                                className="flex-1 inline-flex items-center justify-center gap-2 bg-white border border-red-300 text-red-700 hover:bg-red-600 hover:text-white hover:border-red-600 font-bold text-xs px-3 py-2 rounded-xl transition-colors disabled:opacity-50"
                                                             >
                                                                 <span>Borrar Excel del Curso</span>
                                                             </button>
@@ -3798,6 +3938,142 @@ export default function PanelDirector({
                                     className="px-5 py-2 rounded-xl bg-red-600 text-white font-bold text-sm hover:bg-red-700 shadow-sm disabled:opacity-50"
                                 >
                                     {borrandoCursoId ? 'Eliminando...' : 'Sí, Borrar Excel del Curso'}
+                                </button>
+                            </div>
+                        </motion.div>
+                    </div>
+                )}
+
+                {modalHistorialOpen && (
+                    <div
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+                        onClick={(e) => {
+                            if (e.target === e.currentTarget) {
+                                setModalHistorialOpen(false);
+                            }
+                        }}
+                    >
+                        <motion.div
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="modal-historial-subidas-titulo"
+                            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.96, y: 10 }}
+                            className="bg-white w-full max-w-2xl max-h-[85vh] rounded-2xl shadow-2xl overflow-hidden border border-slate-200 flex flex-col"
+                        >
+                            <div className="bg-sape-burdeo px-6 py-4 flex justify-between items-center gap-4 shrink-0">
+                                <div>
+                                    <h3 id="modal-historial-subidas-titulo" className="text-white font-bold text-lg">
+                                        Historial de Subidas
+                                    </h3>
+                                    <p className="text-xs text-sape-amarillo font-semibold mt-0.5">
+                                        Temporada {anioSeleccionado} · Registro cronológico de planillas
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setModalHistorialOpen(false)}
+                                    aria-label="Cerrar historial de subidas"
+                                    className="text-white hover:text-sape-amarillo p-1.5 rounded-lg bg-sape-burdeo-hover transition-colors"
+                                >
+                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                                    </svg>
+                                </button>
+                            </div>
+
+                            <div className="px-6 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                                <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                                    <span>Filtrar por curso:</span>
+                                    <select
+                                        value={filtroHistorialCurso}
+                                        onChange={(e) => setFiltroHistorialCurso(e.target.value)}
+                                        className="rounded-xl border-slate-300 bg-white text-xs font-bold text-slate-800 py-1.5 pl-3 pr-8 focus:border-sape-burdeo focus:ring-sape-burdeo"
+                                    >
+                                        <option value="TODOS">Todos los cursos ({historialConsolidado.length})</option>
+                                        {cursosSubidos.map((cursoItem) => (
+                                            <option key={cursoItem.curso_id || cursoItem.codigo} value={cursoItem.codigo}>
+                                                {cursoItem.codigo} ({Array.isArray(cursoItem.historial_importaciones) ? cursoItem.historial_importaciones.length : 0})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                                    {registrosHistorialFiltrados.length}{' '}
+                                    {registrosHistorialFiltrados.length === 1 ? 'subida registrada' : 'subidas registradas'}
+                                </span>
+                            </div>
+
+                            <div className="p-6 overflow-y-auto flex-1 space-y-3 bg-white">
+                                {registrosHistorialFiltrados.length > 0 ? (
+                                    registrosHistorialFiltrados.map((registro) => (
+                                        <div
+                                            key={`${registro.id}-${(registro.cursos || []).join('-')}`}
+                                            className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                        >
+                                            <div className="min-w-0 space-y-1.5">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span
+                                                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                                                            registro.es_mas_reciente
+                                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                                                        }`}
+                                                    >
+                                                        {registro.es_mas_reciente ? 'Más reciente' : 'Subida anterior'}
+                                                    </span>
+                                                    {(registro.cursos || []).map((codigoCurso) => (
+                                                        <span
+                                                            key={codigoCurso}
+                                                            className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-white text-sape-burdeo border border-slate-200"
+                                                        >
+                                                            {codigoCurso}
+                                                        </span>
+                                                    ))}
+                                                    {Number(registro.filas_procesadas || 0) > 0 && (
+                                                        <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white text-slate-600 border border-slate-200 tabular-nums">
+                                                            +{Number(registro.filas_procesadas).toLocaleString('es-CL')} notas
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p
+                                                    className="font-mono text-xs font-bold text-slate-800 break-all"
+                                                    title={registro.archivo}
+                                                >
+                                                    {registro.archivo}
+                                                </p>
+                                            </div>
+
+                                            <div className="shrink-0 sm:text-right">
+                                                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                    Fecha y hora
+                                                </span>
+                                                <span className="text-xs font-extrabold text-slate-800 tabular-nums">
+                                                    {formatearFechaImportacion(registro.fecha)}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    ))
+                                ) : (
+                                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-8 text-center">
+                                        <p className="text-sm font-bold text-slate-700">
+                                            No hay subidas registradas para esta selección.
+                                        </p>
+                                        <p className="text-xs text-slate-500 mt-1">
+                                            Cada planilla Excel procesada aparecerá aquí con su fecha y hora exacta.
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="bg-slate-50 px-6 py-3.5 flex justify-end border-t border-slate-200 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setModalHistorialOpen(false)}
+                                    className="px-5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 font-bold text-sm hover:bg-slate-100 transition-colors"
+                                >
+                                    Cerrar
                                 </button>
                             </div>
                         </motion.div>

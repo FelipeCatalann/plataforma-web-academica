@@ -405,4 +405,63 @@ class GestionDatosCursoTest extends TestCase
         $migracionAsignaturaCurso->up();
         $migracionCalificaciones->up();
     }
+
+    public function test_cp_015_panel_director_expone_fecha_reciente_e_historial_de_subidas_por_curso(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
+
+        $this->actingAs($admin);
+
+        // 1. Primera subida de 1° Medio A
+        $archivoInicial = fn () => [
+            'archivo_excel' => new UploadedFile($this->excel1A, 'nomina_2026_1MA_inicial.xlsx', null, null, true),
+        ];
+        $this->postJson(route('admin.importar.revisar'), $archivoInicial())->assertOk();
+        $this->post(route('admin.importar.store'), $archivoInicial())->assertRedirect()->assertSessionHasNoErrors();
+
+        // Mover ligeramente atrás la primera carga para asegurar orden cronológico determinista
+        DB::table('importacion_excels')
+            ->where('archivoOriginal', 'nomina_2026_1MA_inicial.xlsx')
+            ->update([
+                'finalizadaEn' => now()->subMinutes(10),
+                'created_at' => now()->subMinutes(10),
+            ]);
+
+        // 2. Segunda subida (actualización) de 1° Medio A con una nota adicional
+        $rutaActualizada = sys_get_temp_dir().DIRECTORY_SEPARATOR.'sape_test_1ma_act_'.uniqid().'.xlsx';
+        $libro = IOFactory::load($this->excel1A);
+        $hojaCal = $libro->getSheetByName('CALIFICACIONES');
+        $nuevaFila = $hojaCal->getHighestRow() + 1;
+        $filaBase = $hojaCal->rangeToArray('A2:L2', null, true, false)[0];
+        $filaBase[8] = '6,4';
+        $filaBase[11] = 2;
+        $hojaCal->fromArray([$filaBase], null, "A{$nuevaFila}");
+        (new Xlsx($libro))->save($rutaActualizada);
+
+        try {
+            $archivoActualizado = fn () => [
+                'archivo_excel' => new UploadedFile($rutaActualizada, 'nomina_2026_1MA_actualizacion.xlsx', null, null, true),
+            ];
+            $this->postJson(route('admin.importar.revisar'), $archivoActualizado())->assertOk();
+            $this->post(route('admin.importar.store'), $archivoActualizado())->assertRedirect()->assertSessionHasNoErrors();
+
+            $respuesta = $this->get(route('admin.director'))->assertOk();
+            $props = $respuesta->viewData('page')['props'];
+
+            $item1A = collect($props['catalogoCursos'])->firstWhere('codigo', '1° Medio A');
+            $this->assertNotNull($item1A);
+            $this->assertSame('nomina_2026_1MA_actualizacion.xlsx', $item1A['archivo_excel']);
+            $this->assertNotEmpty($item1A['fecha_importacion']);
+            $this->assertCount(2, $item1A['historial_importaciones']);
+            $this->assertSame('nomina_2026_1MA_actualizacion.xlsx', $item1A['historial_importaciones'][0]['archivo']);
+            $this->assertSame('nomina_2026_1MA_inicial.xlsx', $item1A['historial_importaciones'][1]['archivo']);
+
+            $this->assertCount(2, $props['historialImportaciones']);
+            $this->assertSame('nomina_2026_1MA_actualizacion.xlsx', $props['historialImportaciones'][0]['archivo']);
+            $this->assertContains('1° Medio A', $props['historialImportaciones'][0]['cursos']);
+        } finally {
+            @unlink($rutaActualizada);
+        }
+    }
 }
