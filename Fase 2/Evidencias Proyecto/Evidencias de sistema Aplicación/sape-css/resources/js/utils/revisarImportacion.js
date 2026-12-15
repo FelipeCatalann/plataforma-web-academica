@@ -9,14 +9,32 @@ export function revisarImportacion(archivo, { onUploadProgress } = {}) {
     });
 }
 
-export function subirImportacion(archivo, { onUploadProgress } = {}) {
+export async function subirImportacion(archivo, { revisionToken = null, onUploadProgress } = {}) {
+    const headers = {
+        Accept: 'application/json',
+        'X-SAPE-Import-Async': '1',
+    };
+
+    if (revisionToken) {
+        try {
+            const respuesta = await axios.post(
+                route('admin.importar.store'),
+                { revision_token: revisionToken },
+                { headers }
+            );
+            onUploadProgress?.({ loaded: 1, total: 1 });
+            return respuesta;
+        } catch (error) {
+            if (error?.response?.status !== 409 || error?.response?.data?.code !== 'temporal_expirado' || !archivo) {
+                throw error;
+            }
+        }
+    }
+
     const datos = new FormData();
     datos.append('archivo_excel', archivo);
     return axios.post(route('admin.importar.store'), datos, {
-        headers: {
-            Accept: 'application/json',
-            'X-SAPE-Import-Async': '1',
-        },
+        headers,
         onUploadProgress,
     });
 }

@@ -102,6 +102,44 @@ const fadeInUp = {
     },
 };
 
+const PREFIJOS_PLAN_COMUN_34 = new Set(['LEN', 'MAT', 'ECI', 'FIL', 'ING', 'CCI']);
+const NOMBRES_PLAN_COMUN_34 = new Set([
+    'lengua y literatura',
+    'matematica',
+    'educacion ciudadana',
+    'filosofia',
+    'ingles',
+    'idioma extranjero: ingles',
+    'ciencias para la ciudadania',
+]);
+const PREFIJOS_ELECTIVO_34 = new Set(['HIS', 'ART', 'EFI', 'REL']);
+const NOMBRES_ELECTIVO_34 = new Set([
+    'historia, geografia y ciencias sociales',
+    'artes',
+    'educacion fisica y salud',
+    'religion',
+]);
+
+const clasificarAsignaturaCurso = (asig, nivel) => {
+    if (Number(nivel) < 3) {
+        return 'plan_comun';
+    }
+    const prefijo = String(asig?.codigo || '').toUpperCase().split('-')[0].trim();
+    const nombreNorm = String(asig?.nombre || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+
+    if (PREFIJOS_PLAN_COMUN_34.has(prefijo) || NOMBRES_PLAN_COMUN_34.has(nombreNorm)) {
+        return 'plan_comun';
+    }
+    if (PREFIJOS_ELECTIVO_34.has(prefijo) || NOMBRES_ELECTIVO_34.has(nombreNorm)) {
+        return 'electivo';
+    }
+    return 'diferenciado';
+};
+
 const identidadDeAsignatura = (nombre = '') => {
     const nombreNormalizado = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const identidades = [
@@ -163,9 +201,19 @@ const IconoAsignatura = ({ tipo, semilla = 0 }) => {
 
     switch (tipo) {
         case 'calculo':
-            return <svg {...atributos}><path d="M4 19h16M6 17l4-5 3 2 5-8" /><path d="M15 6h3v3M8 5v3m-2-2h4" /></svg>;
+            return (
+                <svg {...atributos}>
+                    <path d="M12 12c-1.8-2.8-3.6-4-5.5-4a4 4 0 0 0 0 8c1.9 0 3.7-1.2 5.5-4Zm0 0c1.8 2.8 3.6 4 5.5 4a4 4 0 0 0 0-8c-1.9 0-3.7 1.2-5.5 4Z" />
+                </svg>
+            );
         case 'probabilidad':
-            return <svg {...atributos}><path d="M5 4h14v16H5z" /><circle cx="9" cy="8" r="1" /><circle cx="15" cy="12" r="1" /><circle cx="9" cy="16" r="1" /></svg>;
+            return (
+                <svg {...atributos}>
+                    <path d="M3 19h18" />
+                    <path d="M4 19c3.5 0 4.5-14 8-14s4.5 14 8 14" />
+                    <path d="M12 5v14M8 12v7M16 12v7" />
+                </svg>
+            );
         case 'geometria':
             return <svg {...atributos}><path d="m12 3 9 5v8l-9 5-9-5V8l9-5Z" /><path d="m3 8 9 5 9-5m-9 5v8" /></svg>;
         case 'matematica':
@@ -179,13 +227,24 @@ const IconoAsignatura = ({ tipo, semilla = 0 }) => {
         case 'historia':
             return <svg {...atributos}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18m0-18a15 15 0 0 0 0 18" /></svg>;
         case 'biologia':
-            return <svg {...atributos}><path d="M7 3c8 4 2 14 10 18M17 3C9 7 15 17 7 21" /><path d="M8 7h5m-2 5h5m-8 5h5" /></svg>;
+            return (
+                <svg {...atributos}>
+                    <path d="M7 3c0 5.5 10 12.5 10 18M17 3c0 5.5-10 12.5-10 18" />
+                    <path d="M7.5 5h9M9.2 8.5h5.6M9.2 15.5h5.6M7.5 19h9" />
+                </svg>
+            );
         case 'salud':
             return <svg {...atributos}><path d="M12 20s-8-4.7-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6.3-8 11-8 11Z" /><path d="M6 12h3l1.5-3 2.5 6 1.5-3H18" /></svg>;
         case 'ciencias_ejercicio':
             return <svg {...atributos}><path d="M4 10v4m3-6v8m10-8v8m3-6v4M7 12h10" /><path d="m9 5 3-2 3 2m-6 14 3 2 3-2" /></svg>;
         case 'habitos':
-            return <svg {...atributos}><path d="M4 14c4 0 6-2 8-6 2 4 4 6 8 6-1 5-4 7-8 7s-7-2-8-7Z" /><path d="M12 8V3m-3 2 3-2 3 2" /></svg>;
+            return (
+                <svg {...atributos}>
+                    <path d="M12 7.5c-1.8-1.2-4.8-1.2-6.2 1-1.6 2.5-1.4 7 .8 10 1.1 1.5 2.4 2.5 3.9 2.5.8 0 1.1-.4 1.5-.4s.7.4 1.5.4c1.5 0 2.8-1 3.9-2.5 2.2-3 2.4-7.5.8-10-1.4-2.2-4.4-2.2-6.2-1Z" />
+                    <path d="M12 7.5c0-2 .8-3.5 2-4.5" />
+                    <path d="M12.3 5.5C11 3.8 9 3.3 7.5 3.8c.2 1.8 1.5 3 3.5 3" />
+                </svg>
+            );
         case 'quimica':
             return <svg {...atributos}><path d="M9 3h6m-5 0v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8" /><circle cx="10" cy="17" r=".7" /><circle cx="14" cy="18" r=".7" /></svg>;
         case 'fisica':
@@ -213,13 +272,36 @@ const IconoAsignatura = ({ tipo, semilla = 0 }) => {
         case 'participacion':
             return <svg {...atributos}><path d="M4 20h16M6 17h12M8 14h8M10 11h4M12 4v7m-3-4 3-3 3 3" /></svg>;
         case 'artes_multimedia':
-            return <svg {...atributos}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m10 9 5 3-5 3V9ZM6 3h12m-9 2v14m6-14v14" /></svg>;
+            return (
+                <svg {...atributos}>
+                    <rect x="3" y="4" width="18" height="16" rx="2" />
+                    <path d="M7 4v16M17 4v16M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4" />
+                    <path d="m10.5 9.5 4.5 2.5-4.5 2.5v-5Z" />
+                </svg>
+            );
         case 'arquitectura':
-            return <svg {...atributos}><path d="M4 20 20 4M6 18l-2-2m5-1-2-2m5-1-2-2m5-1-2-2m5-1-2-2M4 20h6V8" /></svg>;
+            return (
+                <svg {...atributos}>
+                    <path d="M4 4v16h16L4 4Z" />
+                    <path d="M7.5 11.5v5h5l-5-5Z" />
+                    <path d="M8 20v-1.8M11.5 20v-1.8M15 20v-1.8" />
+                </svg>
+            );
         case 'musica_interpretacion':
-            return <svg {...atributos}><path d="M14 4a4 4 0 0 0 6 5l-9 9a3 3 0 1 1-4-4l9-9a4 4 0 0 0-2-1Z" /><path d="m5 19 2 2" /></svg>;
+            return (
+                <svg {...atributos}>
+                    <rect x="9" y="3" width="6" height="11" rx="3" />
+                    <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" />
+                </svg>
+            );
         case 'musica_composicion':
-            return <svg {...atributos}><path d="M3 6h18M3 10h18M3 14h18M3 18h18" /><path d="M8 14V5l8-2v9" /><circle cx="6" cy="16" r="2" /><circle cx="14" cy="14" r="2" /></svg>;
+            return (
+                <svg {...atributos}>
+                    <path d="M9.5 18V6.5l10-2V16M9.5 10.5l10-2" />
+                    <circle cx="7" cy="18" r="2.5" />
+                    <circle cx="17" cy="16" r="2.5" />
+                </svg>
+            );
         case 'filosofia':
             return <svg {...atributos}><path d="M9 18h6m-5 3h4m-6-6a7 7 0 1 1 8 0c-.8.6-1 1.1-1 2H10c0-.9-.2-1.4-1-2Z" /><path d="M12 7v4m-2-2h4" /></svg>;
         case 'personalizado': {
@@ -422,6 +504,7 @@ export default function PanelDirector({
 
     const [modoAsignacion, setModoAsignacion] = useState('ia');
     const [cursoEquipoId, setCursoEquipoId] = useState(() => String(cursos[0]?.id ?? ''));
+    const [mostrarElectivosEquipo, setMostrarElectivosEquipo] = useState(false);
     const cursoEquipoIdActivo = cursos.some((curso) => String(curso.id) === cursoEquipoId)
         ? cursoEquipoId
         : String(cursos[0]?.id ?? '');
@@ -948,12 +1031,12 @@ export default function PanelDirector({
             ),
         },
         {
-            id: 'profesores',
+            id: 'importar',
             seccion: 'Administración',
-            titulo: 'Asignar Profesores',
+            titulo: 'Importar Datos',
             icono: (
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                 </svg>
             ),
         },
@@ -969,12 +1052,12 @@ export default function PanelDirector({
             ),
         },
         {
-            id: 'importar',
+            id: 'profesores',
             seccion: 'Administración',
-            titulo: 'Importar Datos',
+            titulo: 'Asignar Profesores',
             icono: (
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                 </svg>
             ),
         },
@@ -2330,7 +2413,7 @@ export default function PanelDirector({
 
                                                             <div>
                                                                 <label htmlFor="nuevo-prof-segundo-apellido" className="block text-xs font-bold text-slate-700 mb-1.5">
-                                                                    4. Segundo Apellido <span className="font-normal text-slate-400">(solo letras)</span>
+                                                                    4. Segundo Apellido <span className="font-normal text-slate-400">(opcional)</span>
                                                                 </label>
                                                                 <input
                                                                     id="nuevo-prof-segundo-apellido"
@@ -2340,10 +2423,9 @@ export default function PanelDirector({
                                                                     onChange={(e) => manejarCambioCampoNombreNuevoProf('segundo_apellido', e.target.value)}
                                                                     placeholder={
                                                                         dataNuevoProf.rol_inicial
-                                                                            ? 'Ingresa el segundo apellido'
+                                                                            ? 'Opcional'
                                                                             : 'Elige primero el rol arriba'
                                                                     }
-                                                                    required
                                                                     className={`w-full rounded-xl px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-all shadow-sm disabled:cursor-not-allowed ${
                                                                         errorsNuevoProf.segundo_apellido
                                                                             ? 'border-red-400 bg-red-50/40 focus:border-red-600 focus:ring-red-600/20'
@@ -2502,7 +2584,6 @@ export default function PanelDirector({
                                                                 !dataNuevoProf.rol_inicial ||
                                                                 !dataNuevoProf.nombre.trim() ||
                                                                 !dataNuevoProf.primer_apellido.trim() ||
-                                                                !dataNuevoProf.segundo_apellido.trim() ||
                                                                 !passwordNuevoProfEsSegura
                                                             }
                                                             className="inline-flex items-center justify-center gap-2 bg-sape-burdeo text-sape-amarillo px-6 py-2.5 rounded-xl text-xs font-bold shadow-sm hover:bg-sape-burdeo-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed"
@@ -2917,7 +2998,10 @@ export default function PanelDirector({
                                                                                     type="button"
                                                                                     aria-label={`${curso.nivel}° Medio ${curso.letra}`}
                                                                                     aria-pressed={seleccionado}
-                                                                                    onClick={() => setCursoEquipoId(String(curso.id))}
+                                                                                    onClick={() => {
+                                                                                        setCursoEquipoId(String(curso.id));
+                                                                                        setMostrarElectivosEquipo(false);
+                                                                                    }}
                                                                                     className={`min-w-10 h-10 px-3 rounded-lg border font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sape-burdeo ${
                                                                                         seleccionado
                                                                                             ? 'bg-sape-burdeo border-sape-burdeo text-sape-amarillo'
@@ -2933,10 +3017,93 @@ export default function PanelDirector({
                                                         ))}
                                                 </div>
 
-                                                <div className="space-y-4 max-h-[640px] overflow-y-auto pr-1">
+                                                <div className="space-y-4">
                                                 {cursos.filter((curso) => String(curso.id) === cursoEquipoIdActivo).map((curso) => {
                                                     const asignaturasCurso = Array.isArray(curso.asignaturas) ? curso.asignaturas : [];
                                                     const asignadasCount = asignaturasCurso.filter((a) => a.pivot?.profesor_id).length;
+                                                    const asignaturasPlanComun = asignaturasCurso.filter(
+                                                        (a) => clasificarAsignaturaCurso(a, curso.nivel) === 'plan_comun'
+                                                    );
+                                                    const asignaturasElectivas = asignaturasCurso.filter(
+                                                        (a) => clasificarAsignaturaCurso(a, curso.nivel) === 'electivo'
+                                                    );
+                                                    const asignaturasDiferenciadas = asignaturasCurso.filter(
+                                                        (a) => clasificarAsignaturaCurso(a, curso.nivel) === 'diferenciado'
+                                                    );
+                                                    const asignaturasSecundarias = [...asignaturasElectivas, ...asignaturasDiferenciadas];
+                                                    const hayElectivos = asignaturasSecundarias.length > 0;
+                                                    const asignaturasPrincipales = hayElectivos ? asignaturasPlanComun : asignaturasCurso;
+                                                    const electivosSinAsignar = asignaturasSecundarias.filter((a) => !a.pivot?.profesor_id).length;
+                                                    const electivoSeleccionado = asignaturasSecundarias.some(
+                                                        (a) =>
+                                                            dataAsig.tipo_rol === 'asignatura' &&
+                                                            String(dataAsig.curso_id) === String(curso.id) &&
+                                                            String(dataAsig.asignatura_id) === String(a.id)
+                                                    );
+                                                    const electivosVisibles = mostrarElectivosEquipo || electivoSeleccionado;
+
+                                                    const renderTarjetaAsignatura = (asig) => {
+                                                        const profId = asig.pivot?.profesor_id;
+                                                        const nombreDocente = profId
+                                                            ? profesoresMap.get(String(profId))
+                                                            : null;
+                                                        const identidad = identidadDeAsignatura(asig.nombre);
+                                                        const seleccionada =
+                                                            dataAsig.tipo_rol === 'asignatura' &&
+                                                            String(dataAsig.curso_id) === String(curso.id) &&
+                                                            String(dataAsig.asignatura_id) === String(asig.id);
+
+                                                        return (
+                                                            <div
+                                                                key={asig.id}
+                                                                className={`flex min-w-0 items-center gap-3 rounded-xl border bg-white p-3 transition-colors ${
+                                                                    seleccionada
+                                                                        ? 'border-sape-burdeo ring-2 ring-sape-burdeo/15'
+                                                                        : 'border-slate-200 hover:border-slate-300'
+                                                                }`}
+                                                            >
+                                                                <div
+                                                                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
+                                                                    style={{ backgroundColor: identidad.fondo, color: '#ffffff' }}
+                                                                >
+                                                                    <IconoAsignatura tipo={identidad.icono} semilla={identidad.semilla} />
+                                                                </div>
+                                                                <div className="min-w-0 flex-1">
+                                                                    <p className="truncate text-sm font-bold text-slate-800" title={asig.nombre}>
+                                                                        {asig.nombre}
+                                                                    </p>
+                                                                    <p className={`mt-0.5 truncate text-sm ${
+                                                                        nombreDocente
+                                                                            ? 'font-semibold text-slate-600'
+                                                                            : 'font-bold text-amber-700'
+                                                                    }`}>
+                                                                        {nombreDocente || 'Sin profesor'}
+                                                                    </p>
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setModoAsignacion('manual');
+                                                                        setDataAsig((prev) => ({
+                                                                            ...prev,
+                                                                            curso_id: curso.id,
+                                                                            curso_ids: [String(curso.id)],
+                                                                            tipo_rol: 'asignatura',
+                                                                            asignatura_id: asig.id,
+                                                                            asignatura_nombres: [asig.nombre],
+                                                                        }));
+                                                                    }}
+                                                                    className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sape-burdeo ${
+                                                                        nombreDocente
+                                                                            ? 'text-sape-burdeo hover:bg-slate-100'
+                                                                            : 'bg-sape-burdeo text-sape-amarillo hover:bg-sape-burdeo-hover'
+                                                                    }`}
+                                                                >
+                                                                    {nombreDocente ? 'Cambiar' : 'Asignar'}
+                                                                </button>
+                                                            </div>
+                                                        );
+                                                    };
 
                                                     return (
                                                         <div key={curso.id} className="space-y-5">
@@ -3005,9 +3172,16 @@ export default function PanelDirector({
                                                             </section>
 
                                                             <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-                                                                <h4 className="text-base font-extrabold text-slate-900">
-                                                                    Profesores de asignatura
-                                                                </h4>
+                                                                <div className="flex items-center gap-2">
+                                                                    <h4 className="text-base font-extrabold text-slate-900">
+                                                                        Profesores de asignatura
+                                                                    </h4>
+                                                                    {hayElectivos && (
+                                                                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 tabular-nums">
+                                                                            Plan común · {asignaturasPrincipales.length}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                                 {asignaturasCurso.length > 0 && asignadasCount < asignaturasCurso.length && (
                                                                     <p className="text-xs font-bold text-amber-700">
                                                                         {asignaturasCurso.length - asignadasCount} sin asignar
@@ -3016,69 +3190,75 @@ export default function PanelDirector({
                                                             </div>
 
                                                             {asignaturasCurso.length > 0 ? (
-                                                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                                                    {asignaturasCurso.map((asig) => {
-                                                                        const profId = asig.pivot?.profesor_id;
-                                                                        const nombreDocente = profId
-                                                                            ? profesoresMap.get(String(profId))
-                                                                            : null;
-                                                                        const identidad = identidadDeAsignatura(asig.nombre);
-                                                                        const seleccionada =
-                                                                            dataAsig.tipo_rol === 'asignatura' &&
-                                                                            String(dataAsig.curso_id) === String(curso.id) &&
-                                                                            String(dataAsig.asignatura_id) === String(asig.id);
+                                                                <div className="space-y-4">
+                                                                    {asignaturasPrincipales.length > 0 && (
+                                                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                                                            {asignaturasPrincipales.map(renderTarjetaAsignatura)}
+                                                                        </div>
+                                                                    )}
 
-                                                                        return (
-                                                                            <div
-                                                                                key={asig.id}
-                                                                                className={`flex min-w-0 items-center gap-3 rounded-xl border bg-white p-3 transition-colors ${
-                                                                                    seleccionada
-                                                                                        ? 'border-sape-burdeo ring-2 ring-sape-burdeo/15'
-                                                                                        : 'border-slate-200 hover:border-slate-300'
-                                                                                }`}
+                                                                    {hayElectivos && (
+                                                                        <div className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
+                                                                            <button
+                                                                                type="button"
+                                                                                aria-expanded={electivosVisibles}
+                                                                                onClick={() => setMostrarElectivosEquipo((prev) => !prev)}
+                                                                                className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-100 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sape-burdeo"
                                                                             >
-                                                                        <div
-                                                                            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
-                                                                            style={{ backgroundColor: identidad.fondo, color: '#ffffff' }}
-                                                                        >
-                                                                                    <IconoAsignatura tipo={identidad.icono} semilla={identidad.semilla} />
+                                                                                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                                                                    <span className="text-xs sm:text-sm font-bold text-slate-700">
+                                                                                        Electivos y diferenciados
+                                                                                    </span>
+                                                                                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 tabular-nums">
+                                                                                        {asignaturasSecundarias.length}
+                                                                                    </span>
+                                                                                    {electivosSinAsignar > 0 && (
+                                                                                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 tabular-nums">
+                                                                                            {electivosSinAsignar} sin asignar
+                                                                                        </span>
+                                                                                    )}
                                                                                 </div>
-                                                                                <div className="min-w-0 flex-1">
-                                                                                    <p className="truncate text-sm font-bold text-slate-800">
-                                                                                        {asig.nombre}
-                                                                                    </p>
-                                                                                    <p className={`mt-0.5 truncate text-sm ${
-                                                                                        nombreDocente
-                                                                                            ? 'font-semibold text-slate-600'
-                                                                                            : 'font-bold text-amber-700'
-                                                                                    }`}>
-                                                                                        {nombreDocente || 'Sin profesor'}
-                                                                                    </p>
+                                                                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 shrink-0">
+                                                                                    <span>{electivosVisibles ? 'Ocultar' : 'Ver'}</span>
+                                                                                    <svg
+                                                                                        className={`w-4 h-4 transition-transform duration-200 ${electivosVisibles ? 'rotate-180' : ''}`}
+                                                                                        fill="none"
+                                                                                        stroke="currentColor"
+                                                                                        viewBox="0 0 24 24"
+                                                                                        aria-hidden="true"
+                                                                                    >
+                                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                                                                                    </svg>
+                                                                                </span>
+                                                                            </button>
+
+                                                                            {electivosVisibles && (
+                                                                                <div className="p-3.5 pt-1 border-t border-slate-200 space-y-4">
+                                                                                    {asignaturasElectivas.length > 0 && (
+                                                                                        <div className="space-y-2 pt-2">
+                                                                                            <p className="text-xs font-bold text-slate-500">
+                                                                                                Electivos ({asignaturasElectivas.length})
+                                                                                            </p>
+                                                                                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                                                                                {asignaturasElectivas.map(renderTarjetaAsignatura)}
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    )}
+
+                                                                                    {asignaturasDiferenciadas.length > 0 && (
+                                                                                        <div className="space-y-2 pt-1">
+                                                                                            <p className="text-xs font-bold text-slate-500">
+                                                                                                Diferenciados ({asignaturasDiferenciadas.length})
+                                                                                            </p>
+                                                                                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                                                                                {asignaturasDiferenciadas.map(renderTarjetaAsignatura)}
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    )}
                                                                                 </div>
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={() => {
-                                                                                        setModoAsignacion('manual');
-                                                                                        setDataAsig((prev) => ({
-                                                                                            ...prev,
-                                                                                            curso_id: curso.id,
-                                                                                            curso_ids: [String(curso.id)],
-                                                                                            tipo_rol: 'asignatura',
-                                                                                            asignatura_id: asig.id,
-                                                                                            asignatura_nombres: [asig.nombre],
-                                                                                        }));
-                                                                                    }}
-                                                                                    className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sape-burdeo ${
-                                                                                        nombreDocente
-                                                                                            ? 'text-sape-burdeo hover:bg-slate-100'
-                                                                                            : 'bg-sape-burdeo text-sape-amarillo hover:bg-sape-burdeo-hover'
-                                                                                    }`}
-                                                                                >
-                                                                                    {nombreDocente ? 'Cambiar' : 'Asignar'}
-                                                                                </button>
-                                                                            </div>
-                                                                        );
-                                                                    })}
+                                                                            )}
+                                                                        </div>
+                                                                    )}
                                                                 </div>
                                                             ) : (
                                                                 <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-600">

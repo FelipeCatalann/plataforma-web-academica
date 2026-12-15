@@ -19,7 +19,9 @@ const PASOS_PROCESO = {
         'Recalculando cursos, materias y conflictos...',
     ],
     confirmar: [
-        'Creando cuentas docentes y guardando asignaciones...',
+        'Creando cuentas y roles docentes...',
+        'Guardando jefaturas y asignaturas por curso...',
+        'Actualizando el panel de Dirección...',
     ],
 };
 
@@ -60,7 +62,6 @@ export default function AsistenteAsignacionIA({
     const [canalActivo, setCanalActivo] = useState('excel'); // 'excel' | 'texto'
     const [archivoExcel, setArchivoExcel] = useState(null);
     const [arrastrando, setArrastrando] = useState(false);
-    const [notaExcel, setNotaExcel] = useState('');
     const [instruccionesTexto, setInstruccionesTexto] = useState('');
     const [identidadDocente, setIdentidadDocente] = useState(null);
     const [erroresIdentidad, setErroresIdentidad] = useState({});
@@ -155,9 +156,6 @@ export default function AsistenteAsignacionIA({
         try {
             const formData = new FormData();
             formData.append('archivo_excel', archivoExcel);
-            if (notaExcel.trim()) {
-                formData.append('nota_contexto', notaExcel.trim());
-            }
             if (anioEscolar) {
                 formData.append('anio_escolar', String(anioEscolar));
             }
@@ -402,7 +400,6 @@ export default function AsistenteAsignacionIA({
             setResultadoConfirmado(data);
             setPropuesta(null);
             setArchivoExcel(null);
-            setNotaExcel('');
             setAjusteTexto('');
             if (fileInputRef.current) fileInputRef.current.value = '';
 
@@ -585,41 +582,23 @@ export default function AsistenteAsignacionIA({
                             )}
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                            <div className="sm:col-span-8">
-                                <label
-                                    htmlFor="nota-contexto-excel"
-                                    className="block text-xs font-bold text-slate-700 mb-1"
-                                >
-                                    Indicación opcional para la IA
-                                </label>
-                                <input
-                                    id="nota-contexto-excel"
-                                    type="text"
-                                    value={notaExcel}
-                                    onChange={(e) => setNotaExcel(e.target.value)}
-                                    placeholder="Ej. Usa solo la hoja Media o la columna C indica jefatura"
-                                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-sape-burdeo focus:ring-sape-burdeo/20"
-                                />
-                            </div>
-                            <div className="sm:col-span-4 flex flex-wrap sm:justify-end gap-2">
-                                <a
-                                    href={route('admin.asignacion-ia.plantilla', anioEscolar ? { anio: anioEscolar } : {})}
-                                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors"
-                                >
-                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                                    </svg>
-                                    <span>Plantilla Excel</span>
-                                </a>
-                                <button
-                                    type="submit"
-                                    disabled={!archivoExcel || analizando}
-                                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-sape-burdeo text-sape-amarillo hover:bg-sape-burdeo-hover shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                                >
-                                    <span>{analizando ? 'Analizando Excel...' : 'Analizar Excel'}</span>
-                                </button>
-                            </div>
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                            <a
+                                href={route('admin.asignacion-ia.plantilla', anioEscolar ? { anio: anioEscolar } : {})}
+                                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors"
+                            >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                </svg>
+                                <span>Plantilla Excel</span>
+                            </a>
+                            <button
+                                type="submit"
+                                disabled={!archivoExcel || analizando}
+                                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-sape-burdeo text-sape-amarillo hover:bg-sape-burdeo-hover shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                <span>{analizando ? 'Analizando Excel...' : 'Analizar Excel'}</span>
+                            </button>
                         </div>
                     </form>
                 )}
@@ -743,7 +722,9 @@ export default function AsistenteAsignacionIA({
                                     {(PASOS_PROCESO[tipoProceso] || [])[indicePasoProceso] || 'Procesando solicitud...'}
                                 </p>
                                 <p className="text-[11px] text-slate-600 mt-0.5">
-                                    Espera un momento; al terminar te llevaremos directo al resultado abajo.
+                                    {tipoProceso === 'confirmar'
+                                        ? 'No cierres esta ventana mientras se guardan los cambios.'
+                                        : 'Espera un momento; al terminar te llevaremos directo al resultado abajo.'}
                                 </p>
                             </div>
                         </div>

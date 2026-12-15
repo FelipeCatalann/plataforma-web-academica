@@ -149,7 +149,7 @@ class AsignacionDocenteService
     public function crearDocente(
         string $nombre,
         string $primerApellido,
-        string $segundoApellido,
+        ?string $segundoApellido,
         string $email,
         string $passwordPlano,
         string $rolInicial
@@ -157,7 +157,7 @@ class AsignacionDocenteService
         $nombreCompleto = collect([
             trim($nombre),
             trim($primerApellido),
-            trim($segundoApellido),
+            trim((string) $segundoApellido),
         ])->filter(static fn ($parte) => $parte !== '')->implode(' ');
 
         $profesor = new User([

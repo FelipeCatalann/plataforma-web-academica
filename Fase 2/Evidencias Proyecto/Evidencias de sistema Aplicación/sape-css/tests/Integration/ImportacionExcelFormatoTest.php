@@ -175,6 +175,82 @@ class ImportacionExcelFormatoTest extends TestCase
         }
     }
 
+    public function test_confirmacion_por_token_importa_sin_reenviar_archivo_y_respalda_si_temporal_expira(): void
+    {
+        $ruta = $this->libroSintetico('xlsx');
+        $archivo = fn () => ['archivo_excel' => new UploadedFile($ruta, 'nomina_token.xlsx', null, null, true)];
+
+        $respRevision = $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk();
+        $token = $respRevision->json('revision_token');
+        $this->assertIsString($token);
+        $this->assertNotEmpty($token);
+
+        $rutaTemporal = session('importacion_revisada.archivo_temporal');
+        $this->assertIsString($rutaTemporal);
+        $this->assertFileExists($rutaTemporal);
+
+        $this->postJson(
+            route('admin.importar.store'),
+            ['revision_token' => $token],
+            ['X-SAPE-Import-Async' => '1']
+        )
+            ->assertOk()
+            ->assertJsonStructure(['message']);
+
+        $this->assertFileDoesNotExist($rutaTemporal);
+        $this->assertDatabaseCount('cursos', 1);
+        $this->assertDatabaseHas('importacion_excels', [
+            'archivoOriginal' => 'nomina_token.xlsx',
+            'estadoImportacion' => 'PROCESADA',
+        ]);
+
+        // Si el archivo temporal desaparece antes de confirmar, devuelve 409 conservando la sesión para reenvío con archivo
+        $respSegunda = $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk();
+        $segundoToken = $respSegunda->json('revision_token');
+        $segundaRuta = session('importacion_revisada.archivo_temporal');
+        @unlink($segundaRuta);
+
+        $this->postJson(
+            route('admin.importar.store'),
+            ['revision_token' => $segundoToken],
+            ['X-SAPE-Import-Async' => '1']
+        )
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'temporal_expirado');
+
+        $this->postJson(route('admin.importar.store'), $archivo(), ['X-SAPE-Import-Async' => '1'])
+            ->assertOk();
+    }
+
+    public function test_importacion_por_lotes_mantiene_consultas_sql_acotadas(): void
+    {
+        $ruta = $this->archivoExcelTemporal();
+        $this->artisan('sape:generar-sinteticos', [
+            'grado' => '2', 'letra' => 'A', 'ano' => '2026', '--alumnos' => '20', '--seed' => '2201', '--salida' => $ruta,
+        ])->assertSuccessful();
+
+        $archivo = fn () => ['archivo_excel' => new UploadedFile($ruta, 'curso_20_alumnos.xlsx', null, null, true)];
+        $respRevision = $this->postJson(route('admin.importar.revisar'), $archivo())->assertOk();
+        $token = $respRevision->json('revision_token');
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $this->postJson(
+                route('admin.importar.store'),
+                ['revision_token' => $token],
+                ['X-SAPE-Import-Async' => '1']
+            )->assertOk();
+            $totalConsultas = count(DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->assertDatabaseCount('matriculas', 20);
+        $this->assertGreaterThan(100, DB::table('calificaciones')->count());
+        $this->assertLessThan(60, $totalConsultas, "Se esperaban menos de 60 consultas SQL en la importación por lotes, se ejecutaron {$totalConsultas}.");
+    }
+
     private function libroSintetico(string $formato, bool $incompleto = false): string
     {
         $ruta = $this->archivoExcelTemporal();

@@ -331,6 +331,22 @@ html[data-theme="dark"] button.bg-white:hover {
     color: #ffffff !important;
 }
 
+html[data-theme="dark"] .border-sape-burdeo:not(.bg-sape-burdeo),
+html[data-theme="dark"] button.bg-white.border-sape-burdeo,
+html[data-theme="dark"] button.bg-slate-50.border-sape-burdeo {
+    border-color: #E5E632 !important;
+    box-shadow: 0 0 0 2px rgba(229, 230, 50, 0.25) !important;
+}
+
+html[data-theme="dark"] button.bg-white.border-sape-burdeo:hover,
+html[data-theme="dark"] button.bg-slate-50.border-sape-burdeo:hover {
+    border-color: #F4C430 !important;
+}
+
+html[data-theme="dark"] .hover\:border-sape-burdeo:hover:not(.bg-sape-burdeo) {
+    border-color: rgba(229, 230, 50, 0.65) !important;
+}
+
 html[data-theme="dark"] button.bg-slate-100,
 html[data-theme="dark"] button.text-red-700,
 html[data-theme="dark"] button.text-red-600,

@@ -18,8 +18,8 @@ const PASOS_REVISION = [
 ];
 
 const PASOS_IMPORTACION = [
-    'Enviando planilla confirmada',
-    'Guardando nómina y calificaciones',
+    'Confirmando planilla revisada',
+    'Guardando nómina y calificaciones por lotes',
     'Actualizando indicadores del panel',
 ];
 
@@ -78,6 +78,7 @@ export default function SubidaExcelDirector({
     const [pasoActivoServidor, setPasoActivoServidor] = useState(1);
 
     const [resumenRevision, setResumenRevision] = useState(null);
+    const [revisionToken, setRevisionToken] = useState(null);
     const [duracionRevisionMs, setDuracionRevisionMs] = useState(null);
     const [resultadoFinal, setResultadoFinal] = useState(null);
     const [detalleError, setDetalleError] = useState(null);
@@ -186,6 +187,7 @@ export default function SubidaExcelDirector({
         const extensionValida = nombre.endsWith('.xlsx') || nombre.endsWith('.xls');
 
         setResumenRevision(null);
+        setRevisionToken(null);
         setDuracionRevisionMs(null);
         setResultadoFinal(null);
 
@@ -247,6 +249,7 @@ export default function SubidaExcelDirector({
         setArchivoExcel(null);
         limpiarInputNativo();
         setResumenRevision(null);
+        setRevisionToken(null);
         setDuracionRevisionMs(null);
         setResultadoFinal(null);
         setDetalleError(null);
@@ -263,6 +266,7 @@ export default function SubidaExcelDirector({
         setDetalleError(null);
         setResultadoFinal(null);
         setResumenRevision(null);
+        setRevisionToken(null);
         setDuracionRevisionMs(null);
         setPorcentajeEnvio(0);
         setEstado('revisando');
@@ -282,6 +286,7 @@ export default function SubidaExcelDirector({
             setPorcentajeEnvio(100);
             setDuracionRevisionMs(duracionMs);
             setResumenRevision(respuesta?.data?.resumen || null);
+            setRevisionToken(respuesta?.data?.revision_token || null);
             setEstado('revisado');
         } catch (error) {
             const duracionMs = Math.max(1, Math.round(performance.now() - inicioRevision));
@@ -313,6 +318,7 @@ export default function SubidaExcelDirector({
 
         const archivoActual = archivoExcel;
         const resumenActual = resumenRevision;
+        const tokenActual = revisionToken;
         const duracionRevisionActual = duracionRevisionMs;
 
         setDetalleError(null);
@@ -323,6 +329,7 @@ export default function SubidaExcelDirector({
 
         try {
             const respuesta = await subirImportacion(archivoActual, {
+                revisionToken: tokenActual,
                 onUploadProgress: (evento) => {
                     if (evento.total) {
                         const pct = Math.min(100, Math.round((evento.loaded * 100) / evento.total));
@@ -330,6 +337,7 @@ export default function SubidaExcelDirector({
                     }
                 },
             });
+            setRevisionToken(null);
 
             const duracionSubidaMs = Math.max(1, Math.round(performance.now() - inicioSubida));
             const duracionTotalMs = (duracionRevisionActual ?? 0) + duracionSubidaMs;

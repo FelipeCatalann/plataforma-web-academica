@@ -9,7 +9,10 @@ use Illuminate\Validation\ValidationException;
 
 class IdentidadSyscol
 {
-    public static function datos(Collection $fila, string $hoja, int $numero): array
+    /**
+     * @param  array{min: int, max: int}|null  $rangoPermitido
+     */
+    public static function datos(Collection $fila, string $hoja, int $numero, ?array $rangoPermitido = null): array
     {
         $anio = trim((string) ($fila['ano'] ?? ''));
         $nivel = trim((string) ($fila['grado'] ?? ''));
@@ -22,7 +25,7 @@ class IdentidadSyscol
         }
 
         $anioInt = (int) $anio;
-        $rango = app(TemporadaEscolarService::class)->rangoAniosPermitidos();
+        $rango = $rangoPermitido ?? app(TemporadaEscolarService::class)->rangoAniosPermitidos();
         if ($anioInt < $rango['min'] || $anioInt > $rango['max']) {
             self::rechazar(
                 $hoja,
@@ -35,6 +38,14 @@ class IdentidadSyscol
             'curso' => ['anioEscolar' => $anioInt, 'nivel' => $nivel, 'letra' => $letra],
             'run' => $run,
         ];
+    }
+
+    /**
+     * @param  array{anioEscolar: int, nivel: string, letra: string}  $curso
+     */
+    public static function claveCurso(array $curso): string
+    {
+        return $curso['anioEscolar'].':'.$curso['nivel'].':'.$curso['letra'];
     }
 
     public static function curso(array $identidad, string $hoja, int $numero): ?object
