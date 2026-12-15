@@ -175,6 +175,37 @@ class AsignacionDocenteIATest extends TestCase
         $this->actingAs($docente)->get('/dashboard')->assertOk();
     }
 
+    public function test_crear_profesor_manual_permite_omitir_segundo_apellido(): void
+    {
+        $admin = $this->crearAdministrador();
+
+        $this->actingAs($admin)
+            ->post('/admin/profesores', [
+                'rol_inicial' => 'Profesor de Asignatura',
+                'nombre' => 'Elena',
+                'primer_apellido' => 'Vargas',
+                'segundo_apellido' => '',
+                'email' => 'elvargas.asig@colegio.cl',
+                'password' => 'ClaveSegura123!',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $docente = User::where('email', 'elvargas.asig@colegio.cl')->firstOrFail();
+        $this->assertSame('Elena Vargas', $docente->name);
+
+        $this->actingAs($admin)
+            ->post('/admin/profesores', [
+                'rol_inicial' => 'Profesor de Asignatura',
+                'nombre' => 'Carlos',
+                'primer_apellido' => 'Soto',
+                'segundo_apellido' => '123',
+                'email' => 'casoto.asig@colegio.cl',
+                'password' => 'ClaveSegura123!',
+            ])
+            ->assertSessionHasErrors('segundo_apellido');
+    }
+
     public function test_analizar_excel_rechaza_archivos_que_no_son_excel(): void
     {
         Http::preventStrayRequests();

@@ -481,7 +481,7 @@ class DashboardController extends Controller
                 'rol_inicial' => ['required', 'in:Profesor Jefe,Profesor de Asignatura'],
                 'nombre' => ['required', 'string', 'max:60', 'regex:/^[\pL\s]+$/u'],
                 'primer_apellido' => ['required', 'string', 'max:60', 'regex:/^[\pL\s]+$/u'],
-                'segundo_apellido' => ['required', 'string', 'max:60', 'regex:/^[\pL\s]+$/u'],
+                'segundo_apellido' => ['nullable', 'string', 'max:60', 'regex:/^[\pL\s]+$/u'],
                 'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email'],
                 'password' => [
                     'required',
@@ -501,9 +501,8 @@ class DashboardController extends Controller
                 'nombre.regex' => 'El nombre solo puede contener letras.',
                 'primer_apellido.required' => 'Ingresa el primer apellido del profesor.',
                 'primer_apellido.regex' => 'El primer apellido solo puede contener letras.',
-                'segundo_apellido.required' => 'Ingresa el segundo apellido del profesor.',
                 'segundo_apellido.regex' => 'El segundo apellido solo puede contener letras.',
-                'email.required' => 'Completa el nombre y apellidos para generar el correo electrónico.',
+                'email.required' => 'Completa el nombre y primer apellido para generar el correo electrónico.',
                 'email.email' => 'El formato del correo electrónico generado no es válido.',
                 'email.unique' => 'Ya existe un usuario registrado con este correo electrónico.',
                 'password.required' => 'Ingresa una contraseña de acceso para el profesor.',
@@ -515,7 +514,7 @@ class DashboardController extends Controller
         $profesor = $asignacionService->crearDocente(
             $validated['nombre'],
             $validated['primer_apellido'],
-            $validated['segundo_apellido'],
+            (string) ($validated['segundo_apellido'] ?? ''),
             $validated['email'],
             $validated['password'],
             $validated['rol_inicial']

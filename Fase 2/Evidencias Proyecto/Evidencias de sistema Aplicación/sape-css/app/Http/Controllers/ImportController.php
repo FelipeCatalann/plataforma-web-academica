@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Imports\ImportadorSyscol;
 use App\Services\TemporadaEscolarService;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -16,6 +17,10 @@ class ImportController extends Controller
 {
     private const REGLAS_ARCHIVO = ['archivo_excel' => 'required|file|mimes:xlsx,xls|max:10240'];
 
+    private const DIR_TEMPORALES_REVISION = 'app/private/importaciones_revisadas';
+
+    private const EXPIRACION_TEMPORALES_SEGUNDOS = 1800;
+
     // Muestra el formulario de importación (GET).
     public function index()
     {
@@ -24,7 +29,7 @@ class ImportController extends Controller
 
     public function revisar(Request $request, TemporadaEscolarService $temporadas)
     {
-        $request->session()->forget('importacion_revisada');
+        $this->limpiarArchivoTemporal($request->session()->pull('importacion_revisada'));
         $request->validate(self::REGLAS_ARCHIVO);
         $archivo = $request->file('archivo_excel');
         $hash = hash_file('sha256', $archivo->getRealPath());
@@ -124,16 +129,23 @@ class ImportController extends Controller
         $resumen['ya_procesada'] = $registroPrevio !== null
             && $this->todosLosCursosEsperadosPresentes($cursosEsperados);
 
+        $tokenRevision = (string) Str::uuid();
+        $rutaTemporal = $this->guardarArchivoTemporalRevision($archivo, $tokenRevision);
+
         $request->session()->put('importacion_revisada', [
             'hash' => $hash,
             'anio' => $anioDetectado,
             'cursos_esperados' => $cursosEsperados,
             'expira' => now()->addMinutes(15)->timestamp,
+            'token' => $tokenRevision,
+            'archivo_temporal' => $rutaTemporal,
+            'nombre_original' => $archivo->getClientOriginalName(),
         ]);
 
         return response()->json([
             'message' => 'Planilla revisada. Puedes confirmar la importación.',
             'resumen' => $resumen,
+            'revision_token' => $rutaTemporal !== null ? $tokenRevision : null,
         ]);
     }
 
@@ -142,133 +154,181 @@ class ImportController extends Controller
         // 1. AUMENTAR EL TIEMPO LÍMITE A 5 MINUTOS (300 segundos)
         set_time_limit(300);
 
-        $request->validate(self::REGLAS_ARCHIVO);
-
-        $archivo = $request->file('archivo_excel');
-        $hash = hash_file('sha256', $archivo->getRealPath());
-        $revision = $request->session()->pull('importacion_revisada');
-        if (! $revision || $revision['hash'] !== $hash || $revision['expira'] <= now()->timestamp) {
-            throw ValidationException::withMessages([
-                'archivo_excel' => 'Revisa esta planilla antes de confirmar la importación.',
-            ]);
-        }
-
-        $temporadas->sincronizarDesdeCursos();
-        $anioRevision = isset($revision['anio']) ? (int) $revision['anio'] : null;
-        if ($anioRevision !== null) {
-            $temporadas->validarTemporadaHabilitadaParaImportacion($anioRevision);
-        }
-
-        // CA-2 (INDG-15/INDG-16), hash idempotencia: la re-carga idéntica no duplica
-        // siempre y cuando todos los cursos de la planilla sigan existiendo con calificaciones.
-        $registroPrevio = DB::table('importacion_excels')
-            ->where('checksum', $hash)
-            ->where('estadoImportacion', 'PROCESADA')
-            ->first();
-        $cursosEsperados = is_array($revision['cursos_esperados'] ?? null) ? $revision['cursos_esperados'] : [];
-        $yaProcesadaCompleta = $registroPrevio !== null
-            && $this->todosLosCursosEsperadosPresentes($cursosEsperados);
-
-        // Limpiar cualquier registro previo con el mismo checksum (ej. REPETIDO o curso borrado previamente)
-        $importacionId = $registroPrevio ? (string) $registroPrevio->id : (string) Str::uuid();
-        $calificacionesAntes = DB::table('calificaciones')->count();
-
         $responderJson = $request->header('X-SAPE-Import-Async') === '1';
+        $usarToken = ! $request->hasFile('archivo_excel') && $request->filled('revision_token');
+        $revision = null;
+
+        if ($usarToken) {
+            $request->validate(['revision_token' => ['required', 'uuid']]);
+            $revisionCandidata = $request->session()->get('importacion_revisada');
+            $tokenRecibido = (string) $request->input('revision_token');
+
+            if (
+                ! is_array($revisionCandidata)
+                || ($revisionCandidata['expira'] ?? 0) <= now()->timestamp
+                || ! is_string($revisionCandidata['token'] ?? null)
+                || ! hash_equals($revisionCandidata['token'], $tokenRecibido)
+            ) {
+                $this->limpiarArchivoTemporal($request->session()->pull('importacion_revisada'));
+                throw ValidationException::withMessages([
+                    'archivo_excel' => 'Revisa esta planilla antes de confirmar la importación.',
+                ]);
+            }
+
+            $rutaTemporal = (string) ($revisionCandidata['archivo_temporal'] ?? '');
+            if ($rutaTemporal === '' || ! is_file($rutaTemporal)) {
+                return response()->json([
+                    'code' => 'temporal_expirado',
+                    'message' => 'La copia temporal ya no está disponible. Reenviando planilla para confirmar.',
+                ], 409);
+            }
+
+            $hash = hash_file('sha256', $rutaTemporal);
+            if ($hash !== ($revisionCandidata['hash'] ?? null)) {
+                $this->limpiarArchivoTemporal($request->session()->pull('importacion_revisada'));
+                throw ValidationException::withMessages([
+                    'archivo_excel' => 'Revisa esta planilla antes de confirmar la importación.',
+                ]);
+            }
+
+            $revision = $request->session()->pull('importacion_revisada');
+            $origenExcel = $rutaTemporal;
+            $nombreOriginal = (string) ($revision['nombre_original'] ?? 'planilla.xlsx');
+        } else {
+            $request->validate(self::REGLAS_ARCHIVO);
+
+            $archivo = $request->file('archivo_excel');
+            $hash = hash_file('sha256', $archivo->getRealPath());
+            $revision = $request->session()->pull('importacion_revisada');
+            if (! $revision || $revision['hash'] !== $hash || $revision['expira'] <= now()->timestamp) {
+                $this->limpiarArchivoTemporal($revision);
+                throw ValidationException::withMessages([
+                    'archivo_excel' => 'Revisa esta planilla antes de confirmar la importación.',
+                ]);
+            }
+
+            $origenExcel = $archivo;
+            $nombreOriginal = $archivo->getClientOriginalName();
+        }
 
         try {
-            DB::beginTransaction();
+            $temporadas->sincronizarDesdeCursos();
+            $anioRevision = isset($revision['anio']) ? (int) $revision['anio'] : null;
+            if ($anioRevision !== null) {
+                $temporadas->validarTemporadaHabilitadaParaImportacion($anioRevision);
+            }
 
-            if ($yaProcesadaCompleta) {
-                Excel::import(new ImportadorSyscol(soloCompletarAsistencia: true), $archivo);
+            // CA-2 (INDG-15/INDG-16), hash idempotencia: la re-carga idéntica no duplica
+            // siempre y cuando todos los cursos de la planilla sigan existiendo con calificaciones.
+            $registroPrevio = DB::table('importacion_excels')
+                ->where('checksum', $hash)
+                ->where('estadoImportacion', 'PROCESADA')
+                ->first();
+            $cursosEsperados = is_array($revision['cursos_esperados'] ?? null) ? $revision['cursos_esperados'] : [];
+            $yaProcesadaCompleta = $registroPrevio !== null
+                && $this->todosLosCursosEsperadosPresentes($cursosEsperados);
+
+            // Limpiar cualquier registro previo con el mismo checksum (ej. REPETIDO o curso borrado previamente)
+            $importacionId = $registroPrevio ? (string) $registroPrevio->id : (string) Str::uuid();
+            $calificacionesAntes = DB::table('calificaciones')->count();
+
+            try {
+                DB::beginTransaction();
+
+                if ($yaProcesadaCompleta) {
+                    Excel::import(new ImportadorSyscol(soloCompletarAsistencia: true), $origenExcel);
+                    DB::commit();
+
+                    $mensaje = 'El archivo ya fue importado anteriormente. Se completaron los datos de asistencia disponibles.';
+
+                    return $responderJson
+                        ? response()->json(['message' => $mensaje])
+                        : back()->with('success', $mensaje);
+                }
+
+                if ($registroPrevio) {
+                    DB::table('importacion_excels')->where('id', $importacionId)->update([
+                        'archivoOriginal' => $nombreOriginal,
+                        'iniciadaEn' => now(),
+                        'estadoImportacion' => 'PROCESANDO',
+                        'updated_at' => now(),
+                    ]);
+                } else {
+                    DB::table('importacion_excels')->where('checksum', $hash)
+                        ->where('estadoImportacion', '!=', 'PROCESADA')->delete();
+
+                    DB::table('importacion_excels')->insert([
+                        'id' => $importacionId,
+                        'archivoOriginal' => $nombreOriginal,
+                        'checksum' => $hash,
+                        'iniciadaEn' => now(),
+                        'estadoImportacion' => 'PROCESANDO',
+                        'filasProcesadas' => 0,
+                        'filasRechazadas' => 0,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+
+                $importador = new ImportadorSyscol;
+                Excel::import($importador, $origenExcel);
+
+                $cursosProcesados = $importador->cursosProcesados();
+                $aniosProcesados = DB::table('cursos')
+                    ->whereIn('id', $cursosProcesados)
+                    ->distinct()
+                    ->pluck('anioEscolar')
+                    ->map(static fn ($a) => (int) $a)
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                if (count($aniosProcesados) !== 1) {
+                    throw ValidationException::withMessages([
+                        'archivo_excel' => 'No se pudo identificar un único año escolar en la planilla.',
+                    ]);
+                }
+
+                $anioImportado = (int) $aniosProcesados[0];
+                $temporadas->validarTemporadaHabilitadaParaImportacion($anioImportado);
+
+                foreach ($cursosProcesados as $cursoProcesadoId) {
+                    DB::table('importacion_excel_curso')->insertOrIgnore([
+                        'importacion_excel_id' => $importacionId,
+                        'curso_id' => $cursoProcesadoId,
+                    ]);
+                }
+
+                DB::table('importacion_excels')->where('id', $importacionId)->update([
+                    'estadoImportacion' => 'PROCESADA',
+                    'finalizadaEn' => now(),
+                    'filasProcesadas' => max(0, DB::table('calificaciones')->count() - $calificacionesAntes),
+                    'updated_at' => now(),
+                ]);
+
                 DB::commit();
 
-                $mensaje = 'El archivo ya fue importado anteriormente. Se completaron los datos de asistencia disponibles.';
+                $mensaje = "El archivo ha sido procesado e importado exitosamente en la temporada {$anioImportado}.";
 
                 return $responderJson
                     ? response()->json(['message' => $mensaje])
                     : back()->with('success', $mensaje);
+            } catch (ValidationException $e) {
+                DB::rollBack();
+
+                throw $e;
+            } catch (\Throwable $e) {
+                DB::rollBack();
+                Log::warning('Falló la importación de calificaciones.', ['tipo' => $e::class]);
+
+                $mensaje = 'No se pudo importar el archivo. Revisa el formato y las calificaciones.';
+
+                return $responderJson
+                    ? response()->json(['message' => $mensaje, 'errors' => ['archivo_excel' => [$mensaje]]], 422)
+                    : back()->withErrors(['archivo_excel' => $mensaje]);
             }
-
-            if ($registroPrevio) {
-                DB::table('importacion_excels')->where('id', $importacionId)->update([
-                    'archivoOriginal' => $archivo->getClientOriginalName(),
-                    'iniciadaEn' => now(),
-                    'estadoImportacion' => 'PROCESANDO',
-                    'updated_at' => now(),
-                ]);
-            } else {
-                DB::table('importacion_excels')->where('checksum', $hash)
-                    ->where('estadoImportacion', '!=', 'PROCESADA')->delete();
-
-                DB::table('importacion_excels')->insert([
-                    'id' => $importacionId,
-                    'archivoOriginal' => $archivo->getClientOriginalName(),
-                    'checksum' => $hash,
-                    'iniciadaEn' => now(),
-                    'estadoImportacion' => 'PROCESANDO',
-                    'filasProcesadas' => 0,
-                    'filasRechazadas' => 0,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
-
-            $importador = new ImportadorSyscol;
-            Excel::import($importador, $archivo);
-
-            $cursosProcesados = $importador->cursosProcesados();
-            $aniosProcesados = DB::table('cursos')
-                ->whereIn('id', $cursosProcesados)
-                ->distinct()
-                ->pluck('anioEscolar')
-                ->map(static fn ($a) => (int) $a)
-                ->unique()
-                ->values()
-                ->all();
-
-            if (count($aniosProcesados) !== 1) {
-                throw ValidationException::withMessages([
-                    'archivo_excel' => 'No se pudo identificar un único año escolar en la planilla.',
-                ]);
-            }
-
-            $anioImportado = (int) $aniosProcesados[0];
-            $temporadas->validarTemporadaHabilitadaParaImportacion($anioImportado);
-
-            foreach ($cursosProcesados as $cursoProcesadoId) {
-                DB::table('importacion_excel_curso')->insertOrIgnore([
-                    'importacion_excel_id' => $importacionId,
-                    'curso_id' => $cursoProcesadoId,
-                ]);
-            }
-
-            DB::table('importacion_excels')->where('id', $importacionId)->update([
-                'estadoImportacion' => 'PROCESADA',
-                'finalizadaEn' => now(),
-                'filasProcesadas' => max(0, DB::table('calificaciones')->count() - $calificacionesAntes),
-                'updated_at' => now(),
-            ]);
-
-            DB::commit();
-
-            $mensaje = "El archivo ha sido procesado e importado exitosamente en la temporada {$anioImportado}.";
-
-            return $responderJson
-                ? response()->json(['message' => $mensaje])
-                : back()->with('success', $mensaje);
-        } catch (ValidationException $e) {
-            DB::rollBack();
-
-            throw $e;
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            Log::warning('Falló la importación de calificaciones.', ['tipo' => $e::class]);
-
-            $mensaje = 'No se pudo importar el archivo. Revisa el formato y las calificaciones.';
-
-            return $responderJson
-                ? response()->json(['message' => $mensaje, 'errors' => ['archivo_excel' => [$mensaje]]], 422)
-                : back()->withErrors(['archivo_excel' => $mensaje]);
+        } finally {
+            $this->limpiarArchivoTemporal($revision);
         }
     }
 
@@ -447,5 +507,53 @@ class ImportController extends Controller
         }
 
         return true;
+    }
+
+    private function guardarArchivoTemporalRevision(UploadedFile $archivo, string $token): ?string
+    {
+        try {
+            $directorio = storage_path(self::DIR_TEMPORALES_REVISION);
+            if (! is_dir($directorio) && ! @mkdir($directorio, 0775, true) && ! is_dir($directorio)) {
+                return null;
+            }
+
+            $this->limpiarArchivosTemporalesExpirados($directorio);
+
+            $extension = strtolower($archivo->getClientOriginalExtension()) === 'xls' ? 'xls' : 'xlsx';
+            $destino = $directorio.DIRECTORY_SEPARATOR."{$token}.{$extension}";
+
+            return @copy($archivo->getRealPath(), $destino) ? $destino : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function limpiarArchivoTemporal(mixed $revision): void
+    {
+        if (! is_array($revision)) {
+            return;
+        }
+
+        $ruta = $revision['archivo_temporal'] ?? null;
+        if (! is_string($ruta) || $ruta === '' || ! is_file($ruta)) {
+            return;
+        }
+
+        $directorioBase = realpath(storage_path(self::DIR_TEMPORALES_REVISION));
+        $rutaReal = realpath($ruta);
+        if ($directorioBase !== false && $rutaReal !== false && str_starts_with($rutaReal, $directorioBase.DIRECTORY_SEPARATOR)) {
+            @unlink($rutaReal);
+        }
+    }
+
+    private function limpiarArchivosTemporalesExpirados(string $directorio): void
+    {
+        $limite = time() - self::EXPIRACION_TEMPORALES_SEGUNDOS;
+        foreach (glob($directorio.DIRECTORY_SEPARATOR.'*.{xlsx,xls}', GLOB_BRACE) ?: [] as $ruta) {
+            $mtime = @filemtime($ruta);
+            if ($mtime !== false && $mtime < $limite) {
+                @unlink($ruta);
+            }
+        }
     }
 }

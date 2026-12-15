@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use App\Services\TemporadaEscolarService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -12,8 +13,16 @@ use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 class NominaSheetImport implements ToCollection, WithHeadingRow
 {
+    private const TAMANO_LOTE = 500;
+
+    /**
+     * @var array<string, array{curso_id: string, estudiante_id: string, matricula_id: string}|bool>
+     */
     private array $matriculasPlanilla = [];
 
+    /**
+     * @var array<string, bool>
+     */
     private array $cursosProcesados = [];
 
     public function __construct(private bool $soloCompletarAsistencia = false) {}
@@ -21,6 +30,16 @@ class NominaSheetImport implements ToCollection, WithHeadingRow
     public function incluyeMatricula(array $identidad): bool
     {
         return isset($this->matriculasPlanilla[$this->clave($identidad)]);
+    }
+
+    /**
+     * @return array{curso_id: string, estudiante_id: string, matricula_id: string}|null
+     */
+    public function matriculaImportada(array $identidad): ?array
+    {
+        $registro = $this->matriculasPlanilla[$this->clave($identidad)] ?? null;
+
+        return is_array($registro) ? $registro : null;
     }
 
     /**
@@ -40,26 +59,34 @@ class NominaSheetImport implements ToCollection, WithHeadingRow
     {
         $this->matriculasPlanilla = [];
         $this->cursosProcesados = [];
+
+        $rangoPermitido = app(TemporadaEscolarService::class)->rangoAniosPermitidos();
+        $filasValidas = [];
+        $clavesVistas = [];
+        $cursosIdentidades = [];
+        $runsUnicos = [];
+        $correosUnicos = [];
+        $telefonosUnicos = [];
+
+        // 1. Validación y normalización en memoria respetando el orden exacto de las filas
         foreach ($rows as $indice => $row) {
             if ($row->filter(fn ($valor) => $valor !== null && $valor !== '')->isEmpty()) {
                 continue;
             }
 
             $numero = $indice + 2;
-            $identidad = IdentidadSyscol::datos($row, 'NOMINA', $numero);
+            $identidad = IdentidadSyscol::datos($row, 'NOMINA', $numero, $rangoPermitido);
             $runToken = $identidad['run'];
             $asistencia = $this->asistencia($row['asistencia_pct'] ?? null);
-            if (
-                $this->incluyeMatricula($identidad)
-                || trim((string) ($row['nombres'] ?? '')) === ''
-                || trim((string) ($row['apellidos'] ?? '')) === ''
-            ) {
+            $claveMatricula = $this->clave($identidad);
+            $nombres = trim((string) ($row['nombres'] ?? ''));
+            $apellidos = trim((string) ($row['apellidos'] ?? ''));
+
+            if (isset($clavesVistas[$claveMatricula]) || $nombres === '' || $apellidos === '') {
                 IdentidadSyscol::rechazar('NOMINA', $numero, 'Falta el nombre, el apellido o la matrícula está repetida en la planilla.');
             }
-            $this->matriculasPlanilla[$this->clave($identidad)] = true;
-            $now = now();
+            $clavesVistas[$claveMatricula] = true;
 
-            // Limpieza básica de texto
             $telefonoApoderado = ! empty($row['telefono_apoderado']) ? trim((string) $row['telefono_apoderado']) : null;
             $correoApoderadoRaw = $row['correo_apoderado'] ?? $row['email_apoderado'] ?? null;
             $correoApoderado = ! empty($correoApoderadoRaw)
@@ -69,109 +96,260 @@ class NominaSheetImport implements ToCollection, WithHeadingRow
                 $correoApoderado = null;
             }
 
-            // 1. Buscar o crear el Curso
-            $curso = IdentidadSyscol::curso($identidad['curso'], 'NOMINA', $numero);
-
-            if ($this->soloCompletarAsistencia) {
-                if ($curso && $asistencia !== null) {
-                    DB::table('matriculas')->where('curso_id', $curso->id)
-                        ->whereIn('estudiante_id', DB::table('estudiantes')->where('identificadorInterno', $runToken)->select('id'))
-                        ->whereNull('asistencia_pct')
-                        ->update(['asistencia_pct' => $asistencia, 'updated_at' => $now]);
-                }
-
-                continue;
+            $claveCurso = IdentidadSyscol::claveCurso($identidad['curso']);
+            $cursosIdentidades[$claveCurso] = $identidad['curso'];
+            $runsUnicos[$runToken] = true;
+            if ($correoApoderado !== null) {
+                $correosUnicos[$correoApoderado] = true;
+            }
+            if ($telefonoApoderado !== null) {
+                $telefonosUnicos[$telefonoApoderado] = true;
             }
 
-            $cursoId = $curso ? $curso->id : (string) Str::uuid();
+            $filasValidas[] = [
+                'numero' => $numero,
+                'clave_matricula' => $claveMatricula,
+                'clave_curso' => $claveCurso,
+                'curso' => $identidad['curso'],
+                'run' => $runToken,
+                'nombres' => $nombres,
+                'apellidos' => $apellidos,
+                'asistencia' => $asistencia,
+                'telefono_apoderado' => $telefonoApoderado,
+                'correo_apoderado' => $correoApoderado,
+                'retirado' => ! empty($row['fecha_retiro']),
+                'fecha_incorporacion' => $row['fecha_incorporacion'] ?? null,
+            ];
+        }
 
-            if (! $curso) {
-                DB::table('cursos')->insert([
+        if ($filasValidas === []) {
+            return;
+        }
+
+        $now = now();
+
+        // 2. Precarga en lote de cursos existentes
+        $cursosExistentes = [];
+        $cursosDuplicados = [];
+        $cursosEnBd = DB::table('cursos')
+            ->where(function ($query) use ($cursosIdentidades) {
+                foreach ($cursosIdentidades as $cursoIdData) {
+                    $query->orWhere(function ($sub) use ($cursoIdData) {
+                        $sub->where('anioEscolar', $cursoIdData['anioEscolar'])
+                            ->where('nivel', $cursoIdData['nivel'])
+                            ->where('letra', $cursoIdData['letra']);
+                    });
+                }
+            })
+            ->get(['id', 'anioEscolar', 'nivel', 'letra']);
+
+        foreach ($cursosEnBd as $cursoBd) {
+            $claveCurso = IdentidadSyscol::claveCurso([
+                'anioEscolar' => (int) $cursoBd->anioEscolar,
+                'nivel' => (string) $cursoBd->nivel,
+                'letra' => (string) $cursoBd->letra,
+            ]);
+            if (isset($cursosExistentes[$claveCurso])) {
+                $cursosDuplicados[$claveCurso] = true;
+            } else {
+                $cursosExistentes[$claveCurso] = (string) $cursoBd->id;
+            }
+        }
+
+        // Modo solo completar asistencia (reimportación de archivo ya procesado)
+        if ($this->soloCompletarAsistencia) {
+            $this->completarAsistenciasEnLote($filasValidas, $cursosExistentes, $cursosDuplicados, array_keys($runsUnicos), $now);
+
+            return;
+        }
+
+        // 3. Precarga en lote de estudiantes, apoderados y matrículas existentes
+        $estudiantesPorRun = [];
+        foreach (array_chunk(array_keys($runsUnicos), self::TAMANO_LOTE) as $loteRuns) {
+            $encontrados = DB::table('estudiantes')
+                ->whereIn('identificadorInterno', $loteRuns)
+                ->get(['id', 'identificadorInterno']);
+            foreach ($encontrados as $est) {
+                $estudiantesPorRun[(string) $est->identificadorInterno] = (string) $est->id;
+            }
+        }
+
+        $apoderadosPorCorreo = [];
+        $apoderadosPorTelefono = [];
+        if ($correosUnicos !== [] || $telefonosUnicos !== []) {
+            $listaCorreos = array_keys($correosUnicos);
+            $listaTelefonos = array_keys($telefonosUnicos);
+            $apoderadosVistos = [];
+
+            foreach (array_chunk($listaCorreos, self::TAMANO_LOTE) as $loteCorreos) {
+                $filasAp = DB::table('apoderados')
+                    ->whereIn('correo', $loteCorreos)
+                    ->get(['id', 'correo', 'telefono']);
+                foreach ($filasAp as $ap) {
+                    $apoderadosVistos[(string) $ap->id] = $ap;
+                }
+            }
+            foreach (array_chunk($listaTelefonos, self::TAMANO_LOTE) as $loteTelefonos) {
+                $filasAp = DB::table('apoderados')
+                    ->whereIn('telefono', $loteTelefonos)
+                    ->get(['id', 'correo', 'telefono']);
+                foreach ($filasAp as $ap) {
+                    $apoderadosVistos[(string) $ap->id] = $ap;
+                }
+            }
+
+            foreach ($apoderadosVistos as $ap) {
+                $registro = (object) [
+                    'id' => (string) $ap->id,
+                    'correo' => $ap->correo !== null ? strtolower(trim((string) $ap->correo)) : null,
+                    'telefono' => $ap->telefono !== null ? trim((string) $ap->telefono) : null,
+                    'es_nuevo' => false,
+                ];
+                if ($registro->correo !== null && $registro->correo !== '' && ! isset($apoderadosPorCorreo[$registro->correo])) {
+                    $apoderadosPorCorreo[$registro->correo] = $registro;
+                }
+                if ($registro->telefono !== null && $registro->telefono !== '') {
+                    $apoderadosPorTelefono[$registro->telefono][] = $registro;
+                }
+            }
+        }
+
+        $matriculasPorPar = [];
+        $matriculasDuplicadas = [];
+        $cursoIdsExistentes = array_values($cursosExistentes);
+        $estudianteIdsExistentes = array_values($estudiantesPorRun);
+        if ($cursoIdsExistentes !== [] && $estudianteIdsExistentes !== []) {
+            foreach (array_chunk($estudianteIdsExistentes, self::TAMANO_LOTE) as $loteEstIds) {
+                $filasMat = DB::table('matriculas')
+                    ->whereIn('curso_id', $cursoIdsExistentes)
+                    ->whereIn('estudiante_id', $loteEstIds)
+                    ->get(['id', 'curso_id', 'estudiante_id', 'apoderado_id', 'vigente', 'asistencia_pct']);
+
+                foreach ($filasMat as $mat) {
+                    $par = "{$mat->curso_id}:{$mat->estudiante_id}";
+                    if (isset($matriculasPorPar[$par])) {
+                        $matriculasDuplicadas[$par] = true;
+                    } else {
+                        $matriculasPorPar[$par] = $mat;
+                    }
+                }
+            }
+        }
+
+        // 4. Resolución en memoria de inserciones y actualizaciones
+        $cursosNuevos = [];
+        $apoderadosNuevos = [];
+        $apoderadosNuevosIndices = [];
+        $apoderadosCorreoActualizar = [];
+        $estudiantesNuevos = [];
+        $matriculasNuevas = [];
+        $matriculasActualizar = [];
+
+        foreach ($filasValidas as $fila) {
+            $claveCurso = $fila['clave_curso'];
+            if (isset($cursosDuplicados[$claveCurso])) {
+                IdentidadSyscol::rechazar('NOMINA', $fila['numero'], 'El año, grado y letra coinciden con más de un curso.');
+            }
+
+            if (isset($cursosExistentes[$claveCurso])) {
+                $cursoId = $cursosExistentes[$claveCurso];
+            } else {
+                $cursoId = (string) Str::uuid();
+                $cursosExistentes[$claveCurso] = $cursoId;
+                $cursosNuevos[] = [
                     'id' => $cursoId,
-                    ...$identidad['curso'],
+                    ...$fila['curso'],
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ];
             }
-
             $this->cursosProcesados[$cursoId] = true;
 
-            // 2. Buscar o crear el Apoderado
+            // Apoderado (respetando la regla de no colisionar por teléfono cuando el correo difiere)
             $apoderadoId = null;
+            $correoApoderado = $fila['correo_apoderado'];
+            $telefonoApoderado = $fila['telefono_apoderado'];
             if ($correoApoderado || $telefonoApoderado) {
-                $apoderado = $correoApoderado
-                    ? DB::table('apoderados')->where('correo', $correoApoderado)->first()
-                    : null;
-                if (! $apoderado && $telefonoApoderado) {
-                    $consultaTelefono = DB::table('apoderados')->where('telefono', $telefonoApoderado);
-                    if ($correoApoderado !== null) {
-                        // Evitar colisionar con otro apoderado que ya tiene un correo distinto asignado
-                        $consultaTelefono->whereNull('correo');
+                $apoderado = $correoApoderado ? ($apoderadosPorCorreo[$correoApoderado] ?? null) : null;
+                if (! $apoderado && $telefonoApoderado && isset($apoderadosPorTelefono[$telefonoApoderado])) {
+                    foreach ($apoderadosPorTelefono[$telefonoApoderado] as $candidato) {
+                        if ($correoApoderado !== null && ! empty($candidato->correo)) {
+                            continue;
+                        }
+                        $apoderado = $candidato;
+                        break;
                     }
-                    $apoderado = $consultaTelefono->first();
                 }
-                $apoderadoId = $apoderado ? $apoderado->id : (string) Str::uuid();
 
                 if (! $apoderado) {
-                    DB::table('apoderados')->insert([
+                    $apoderadoId = (string) Str::uuid();
+                    $nuevoRegistro = (object) [
+                        'id' => $apoderadoId,
+                        'correo' => $correoApoderado,
+                        'telefono' => $telefonoApoderado,
+                        'es_nuevo' => true,
+                    ];
+                    $apoderadosNuevosIndices[$apoderadoId] = count($apoderadosNuevos);
+                    $apoderadosNuevos[] = [
                         'id' => $apoderadoId,
                         'nombre' => 'Apoderado no registrado',
                         'correo' => $correoApoderado,
                         'telefono' => $telefonoApoderado,
                         'created_at' => $now,
                         'updated_at' => $now,
-                    ]);
-                } elseif ($correoApoderado && empty($apoderado->correo)) {
-                    DB::table('apoderados')
-                        ->where('id', $apoderado->id)
-                        ->update(['correo' => $correoApoderado, 'updated_at' => $now]);
-                }
-            }
-
-            // 3. Buscar o crear el Estudiante
-            $estudiante = DB::table('estudiantes')->where('identificadorInterno', $runToken)->first();
-            $estudianteId = $estudiante ? $estudiante->id : (string) Str::uuid();
-
-            if (! $estudiante) {
-                DB::table('estudiantes')->insert([
-                    'id' => $estudianteId,
-                    'nombres' => trim((string) ($row['nombres'] ?? '')),
-                    'apellidos' => trim((string) ($row['apellidos'] ?? '')),
-                    'identificadorInterno' => $runToken,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]);
-            }
-
-            // 4. Conectar todo en la Matrícula
-            $matriculas = DB::table('matriculas')
-                ->where('estudiante_id', $estudianteId)
-                ->where('curso_id', $cursoId)
-                ->limit(2)->get();
-            if ($matriculas->count() > 1) {
-                IdentidadSyscol::rechazar('NOMINA', $numero, 'El estudiante tiene más de una matrícula en ese curso.');
-            }
-            $matriculaExistente = $matriculas->first();
-            $retirado = ! empty($row['fecha_retiro']);
-
-            if (! $matriculaExistente) {
-                // Formatear correctamente la fecha desde Excel
-                $fechaIngreso = $identidad['curso']['anioEscolar'].'-01-01';
-                if (! empty($row['fecha_incorporacion'])) {
-                    if (is_numeric($row['fecha_incorporacion'])) {
-                        $fechaIngreso = Carbon::instance(ExcelDate::excelToDateTimeObject($row['fecha_incorporacion']))->toDateString();
-                    } else {
-                        $fechaTexto = trim((string) $row['fecha_incorporacion']);
-                        if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $fechaTexto, $m) === 1) {
-                            $fechaIngreso = Carbon::createFromDate((int) $m[3], (int) $m[2], (int) $m[1])->toDateString();
+                    ];
+                    if ($correoApoderado !== null) {
+                        $apoderadosPorCorreo[$correoApoderado] = $nuevoRegistro;
+                    }
+                    if ($telefonoApoderado !== null) {
+                        $apoderadosPorTelefono[$telefonoApoderado][] = $nuevoRegistro;
+                    }
+                } else {
+                    $apoderadoId = $apoderado->id;
+                    if ($correoApoderado && empty($apoderado->correo)) {
+                        $apoderado->correo = $correoApoderado;
+                        $apoderadosPorCorreo[$correoApoderado] = $apoderado;
+                        if ($apoderado->es_nuevo) {
+                            $apoderadosNuevos[$apoderadosNuevosIndices[$apoderadoId]]['correo'] = $correoApoderado;
                         } else {
-                            $fechaIngreso = Carbon::parse($fechaTexto)->toDateString();
+                            $apoderadosCorreoActualizar[$apoderadoId] = $correoApoderado;
                         }
                     }
                 }
+            }
 
-                DB::table('matriculas')->insert([
-                    'id' => (string) Str::uuid(),
+            // Estudiante
+            $runToken = $fila['run'];
+            if (isset($estudiantesPorRun[$runToken])) {
+                $estudianteId = $estudiantesPorRun[$runToken];
+            } else {
+                $estudianteId = (string) Str::uuid();
+                $estudiantesPorRun[$runToken] = $estudianteId;
+                $estudiantesNuevos[] = [
+                    'id' => $estudianteId,
+                    'nombres' => $fila['nombres'],
+                    'apellidos' => $fila['apellidos'],
+                    'identificadorInterno' => $runToken,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
+            // Matrícula
+            $parMatricula = "{$cursoId}:{$estudianteId}";
+            if (isset($matriculasDuplicadas[$parMatricula])) {
+                IdentidadSyscol::rechazar('NOMINA', $fila['numero'], 'El estudiante tiene más de una matrícula en ese curso.');
+            }
+
+            $matriculaExistente = $matriculasPorPar[$parMatricula] ?? null;
+            $retirado = $fila['retirado'];
+            $asistencia = $fila['asistencia'];
+
+            if (! $matriculaExistente) {
+                $matriculaId = (string) Str::uuid();
+                $fechaIngreso = $this->parsearFechaIngreso($fila['fecha_incorporacion'], $fila['curso']['anioEscolar']);
+                $matriculasNuevas[] = [
+                    'id' => $matriculaId,
                     'estudiante_id' => $estudianteId,
                     'curso_id' => $cursoId,
                     'apoderado_id' => $apoderadoId,
@@ -181,26 +359,140 @@ class NominaSheetImport implements ToCollection, WithHeadingRow
                     'asistencia_pct' => $asistencia,
                     'created_at' => $now,
                     'updated_at' => $now,
-                ]);
+                ];
+                $matriculasPorPar[$parMatricula] = (object) [
+                    'id' => $matriculaId,
+                    'curso_id' => $cursoId,
+                    'estudiante_id' => $estudianteId,
+                    'apoderado_id' => $apoderadoId,
+                    'vigente' => ! $retirado,
+                    'asistencia_pct' => $asistencia,
+                ];
+            } else {
+                $matriculaId = (string) $matriculaExistente->id;
+                $cambios = [];
+                if ($retirado && $matriculaExistente->vigente) {
+                    $cambios = ['estado' => 'RETIRADO', 'vigente' => false];
+                }
+                if ($asistencia !== null && (float) ($matriculaExistente->asistencia_pct ?? -1) !== $asistencia) {
+                    $cambios['asistencia_pct'] = $asistencia;
+                }
+                if ($apoderadoId !== null && $matriculaExistente->apoderado_id !== $apoderadoId) {
+                    $cambios['apoderado_id'] = $apoderadoId;
+                }
+                if ($cambios !== []) {
+                    $matriculasActualizar[] = ['id' => $matriculaId, 'cambios' => $cambios];
+                }
+            }
 
+            $this->matriculasPlanilla[$fila['clave_matricula']] = [
+                'curso_id' => $cursoId,
+                'estudiante_id' => $estudianteId,
+                'matricula_id' => $matriculaId,
+            ];
+        }
+
+        // 5. Escritura por lotes respetando dependencias de llaves foráneas
+        foreach (array_chunk($cursosNuevos, self::TAMANO_LOTE) as $lote) {
+            DB::table('cursos')->insert($lote);
+        }
+        foreach (array_chunk($apoderadosNuevos, self::TAMANO_LOTE) as $lote) {
+            DB::table('apoderados')->insert($lote);
+        }
+        foreach ($apoderadosCorreoActualizar as $apoderadoId => $correoNuevo) {
+            DB::table('apoderados')
+                ->where('id', $apoderadoId)
+                ->update(['correo' => $correoNuevo, 'updated_at' => $now]);
+        }
+        foreach (array_chunk($estudiantesNuevos, self::TAMANO_LOTE) as $lote) {
+            DB::table('estudiantes')->insert($lote);
+        }
+        foreach (array_chunk($matriculasNuevas, self::TAMANO_LOTE) as $lote) {
+            DB::table('matriculas')->insert($lote);
+        }
+        foreach ($matriculasActualizar as $actualizacion) {
+            DB::table('matriculas')
+                ->where('id', $actualizacion['id'])
+                ->update([...$actualizacion['cambios'], 'updated_at' => $now]);
+        }
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $filasValidas
+     * @param  array<string, string>  $cursosExistentes
+     * @param  array<string, bool>  $cursosDuplicados
+     * @param  list<string>  $runs
+     */
+    private function completarAsistenciasEnLote(
+        array $filasValidas,
+        array $cursosExistentes,
+        array $cursosDuplicados,
+        array $runs,
+        mixed $now
+    ): void {
+        $estudiantesPorRun = [];
+        foreach (array_chunk($runs, self::TAMANO_LOTE) as $loteRuns) {
+            $encontrados = DB::table('estudiantes')
+                ->whereIn('identificadorInterno', $loteRuns)
+                ->get(['id', 'identificadorInterno']);
+            foreach ($encontrados as $est) {
+                $estudiantesPorRun[(string) $est->identificadorInterno] = (string) $est->id;
+            }
+        }
+
+        $matriculasSinAsistencia = [];
+        $cursoIds = array_values($cursosExistentes);
+        $estudianteIds = array_values($estudiantesPorRun);
+        if ($cursoIds !== [] && $estudianteIds !== []) {
+            foreach (array_chunk($estudianteIds, self::TAMANO_LOTE) as $loteEstIds) {
+                $filasMat = DB::table('matriculas')
+                    ->whereIn('curso_id', $cursoIds)
+                    ->whereIn('estudiante_id', $loteEstIds)
+                    ->whereNull('asistencia_pct')
+                    ->get(['id', 'curso_id', 'estudiante_id']);
+                foreach ($filasMat as $mat) {
+                    $matriculasSinAsistencia["{$mat->curso_id}:{$mat->estudiante_id}"][] = (string) $mat->id;
+                }
+            }
+        }
+
+        foreach ($filasValidas as $fila) {
+            $claveCurso = $fila['clave_curso'];
+            if (isset($cursosDuplicados[$claveCurso])) {
+                IdentidadSyscol::rechazar('NOMINA', $fila['numero'], 'El año, grado y letra coinciden con más de un curso.');
+            }
+            $this->matriculasPlanilla[$fila['clave_matricula']] = true;
+
+            $cursoId = $cursosExistentes[$claveCurso] ?? null;
+            $estudianteId = $estudiantesPorRun[$fila['run']] ?? null;
+            if (! $cursoId || ! $estudianteId || $fila['asistencia'] === null) {
                 continue;
             }
 
-            $cambios = [];
-            if ($retirado && $matriculaExistente->vigente) {
-                $cambios = ['estado' => 'RETIRADO', 'vigente' => false];
-            }
-            if ($asistencia !== null && (float) ($matriculaExistente->asistencia_pct ?? -1) !== $asistencia) {
-                $cambios['asistencia_pct'] = $asistencia;
-            }
-            if ($apoderadoId !== null && $matriculaExistente->apoderado_id !== $apoderadoId) {
-                $cambios['apoderado_id'] = $apoderadoId;
-            }
-            if ($cambios !== []) {
-                DB::table('matriculas')->where('id', $matriculaExistente->id)
-                    ->update([...$cambios, 'updated_at' => $now]);
+            $idsActualizar = $matriculasSinAsistencia["{$cursoId}:{$estudianteId}"] ?? [];
+            if ($idsActualizar !== []) {
+                DB::table('matriculas')
+                    ->whereIn('id', $idsActualizar)
+                    ->whereNull('asistencia_pct')
+                    ->update(['asistencia_pct' => $fila['asistencia'], 'updated_at' => $now]);
             }
         }
+    }
+
+    private function parsearFechaIngreso(mixed $valor, int $anioEscolar): string
+    {
+        if (empty($valor)) {
+            return $anioEscolar.'-01-01';
+        }
+        if (is_numeric($valor)) {
+            return Carbon::instance(ExcelDate::excelToDateTimeObject($valor))->toDateString();
+        }
+        $fechaTexto = trim((string) $valor);
+        if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $fechaTexto, $m) === 1) {
+            return Carbon::createFromDate((int) $m[3], (int) $m[2], (int) $m[1])->toDateString();
+        }
+
+        return Carbon::parse($fechaTexto)->toDateString();
     }
 
     private function asistencia(mixed $valor): ?float
